@@ -94,7 +94,8 @@ were signed in before the lockout then work again without the password.
 Jellyfin does not count while an account is disabled, so it reaches the limit only by a lockout. One case looks the same: an
 administrator enables a locked guest in the dashboard, which keeps the count, and disables them again before they have signed
 in. So `unlock` asks first. It never enables a guest that does not look locked without a separate yes, or `--by-hand` in a
-script, and never one whose time is over.
+script, and never one whose time is over. Extending such a guest lets them in again, also if an administrator had disabled
+them.
 
 ### Signing out all devices
 

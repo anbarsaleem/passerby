@@ -43,7 +43,8 @@ func checkState(g Guest) error {
 	case g.Administrator || g.Damaged || g.Unreadable:
 		return fmt.Errorf("%s: %w", who, core.ErrNotManaged)
 	case g.Left <= raceWindow:
-		return RefusedError{text: "the time of " + who + " is over, or ends in a moment: extend it first"}
+		return RefusedError{text: "the time of " + who + " is over, or ends in a moment. " +
+			"Extending a user whose time is over lets them in again, also if an administrator had disabled them"}
 	}
 	return nil
 }
