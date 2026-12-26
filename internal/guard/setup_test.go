@@ -12,6 +12,7 @@ import (
 	"net/url"
 	"strings"
 	"sync"
+	"sync/atomic"
 	"testing"
 	"time"
 
@@ -26,18 +27,21 @@ var start = time.Date(2030, 1, 2, 3, 0, 0, 0, time.UTC)
 // env is a guard before a fake server. What the model takes for media is answered
 // by the test, as the fake knows few of these routes; the fake answers the rest.
 type env struct {
-	t     testing.TB
-	fake  *fakejellyfin.Server
-	front *httptest.Server // The fake server with media.
-	guard *Guard
-	url   string
-	clock *fakeclock.Clock
-	log   *syncBuffer
+	t      testing.TB
+	fake   *fakejellyfin.Server
+	front  *httptest.Server // The fake server with media.
+	toFake http.Handler
+	guard  *Guard
+	url    string
+	clock  *fakeclock.Clock
+	log    *syncBuffer
 
 	films, film, film2, hidden, channel string
 	admin, sam, guest                   core.Secret
 	guestID, samID, adminID             string
 	key                                 core.Secret
+
+	handling atomic.Int32 // Requests that the guard still works on.
 
 	mu       sync.Mutex
 	arrived  []*http.Request // Only what the guard passed on, not its checks.
@@ -49,6 +53,7 @@ type env struct {
 type options struct {
 	base    string // Such as /jellyfin.
 	trusted string
+	grants  Grants
 }
 
 func newEnv(t testing.TB, o options) *env {
@@ -82,6 +87,7 @@ func newEnv(t testing.TB, o options) *env {
 		p.Out.URL.Path = strings.TrimPrefix(p.In.URL.Path, o.base)
 		p.Out.URL.RawPath = ""
 	}, ErrorHandler: func(http.ResponseWriter, *http.Request, error) { panic(http.ErrAbortHandler) }}
+	e.toFake = toFake
 	e.front = httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		check := r.Header.Get("User-Agent") == "jellyttl"
 		e.mu.Lock()
@@ -111,15 +117,21 @@ func newEnv(t testing.TB, o options) *env {
 		t.Fatal(err)
 	}
 	e.guard, err = New(Options{
-		Server: e.front.URL + o.base, Trusted: trusted, Clock: e.clock, Log: slog.New(slog.NewTextHandler(e.log, nil)),
+		Server: e.front.URL + o.base, Trusted: trusted, Grants: o.grants, Clock: e.clock, Log: slog.New(slog.NewTextHandler(e.log, nil)),
 	})
 	if err != nil {
 		t.Fatal(err)
 	}
 	server := httptest.NewUnstartedServer(e.guard)
 	server.Config = e.guard.newServer(t.Context())
+	server.Config.Handler = http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		e.handling.Add(1)
+		defer e.handling.Add(-1)
+		e.guard.ServeHTTP(w, r)
+	})
 	server.Start()
 	t.Cleanup(server.Close)
+	t.Cleanup(server.CloseClientConnections) // Close would wait for running answers.
 	t.Cleanup(e.guard.transport.CloseIdleConnections)
 	e.url = server.URL
 	t.Cleanup(func() {
@@ -200,6 +212,15 @@ func (e *env) requests() (arrived, checks []*http.Request) {
 	e.mu.Lock()
 	defer e.mu.Unlock()
 	return append([]*http.Request(nil), e.arrived...), append([]*http.Request(nil), e.checks...)
+}
+
+func (e *env) eventually(what string, ok func() bool) {
+	e.t.Helper()
+	for deadline := time.Now().Add(5 * time.Second); !ok(); time.Sleep(time.Millisecond) {
+		if time.Now().After(deadline) {
+			e.t.Fatalf("this does not happen: %s", what)
+		}
+	}
 }
 
 func (e *env) forget() {

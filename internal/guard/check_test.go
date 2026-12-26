@@ -5,7 +5,6 @@ import (
 	"errors"
 	"fmt"
 	"net/http"
-	"net/netip"
 	"strings"
 	"sync"
 	"sync/atomic"
@@ -49,17 +48,23 @@ func TestCacheAge(t *testing.T) {
 	}
 }
 
-var client = netip.MustParseAddr("203.0.113.1")
-
 type yes bool
 
 func (y yes) approved() bool { return bool(y) }
 
+func ask1(ctx context.Context, c *cache[yes], key cacheKey, ask func(context.Context) (yes, error)) (yes, error) {
+	e, err := c.begin(ctx, key, time.Time{}, func() (func(), bool) { return func() {}, true }, ask)
+	if err != nil {
+		return false, err
+	}
+	return e.wait(ctx)
+}
+
 func TestCacheLimit(t *testing.T) {
 	clock := fakeclock.New(start)
-	c := newCache[yes](clock, newLimiter(maxChecks, maxChecksEach))
+	c := newCache[yes](clock)
 	get := func(i int) {
-		if _, err := c.get(t.Context(), keyOf(fmt.Sprint(i)), client, func(context.Context) (yes, error) { return i%2 == 0, nil }); err != nil {
+		if _, err := ask1(t.Context(), c, keyOf(fmt.Sprint(i)), func(context.Context) (yes, error) { return i%2 == 0, nil }); err != nil {
 			t.Error(err)
 		}
 	}
@@ -80,7 +85,7 @@ func TestCacheLimit(t *testing.T) {
 }
 
 func TestCacheAsksOnce(t *testing.T) {
-	c := newCache[yes](core.RealClock{}, newLimiter(maxChecks, maxChecksEach))
+	c := newCache[yes](core.RealClock{})
 	var asked atomic.Int32
 	release := make(chan struct{})
 	ask := func(ctx context.Context) (yes, error) {
@@ -91,7 +96,7 @@ func TestCacheAsksOnce(t *testing.T) {
 	gone, leave := context.WithCancel(t.Context())
 	first := make(chan error, 1)
 	go func() {
-		_, err := c.get(gone, keyOf("k"), client, ask)
+		_, err := ask1(gone, c, keyOf("k"), ask)
 		first <- err
 	}()
 	for asked.Load() == 0 {
@@ -104,7 +109,7 @@ func TestCacheAsksOnce(t *testing.T) {
 	var wg sync.WaitGroup
 	for range 50 {
 		wg.Go(func() {
-			if ok, err := c.get(t.Context(), keyOf("k"), client, ask); !ok.approved() || err != nil {
+			if ok, err := ask1(t.Context(), c, keyOf("k"), ask); !ok.approved() || err != nil {
 				t.Errorf("got %v, %v", ok, err)
 			}
 		})
@@ -118,11 +123,11 @@ func TestCacheAsksOnce(t *testing.T) {
 }
 
 func TestCacheForgetsFailures(t *testing.T) {
-	c := newCache[yes](core.RealClock{}, newLimiter(maxChecks, maxChecksEach))
+	c := newCache[yes](core.RealClock{})
 	broken := errors.New("broken")
 	for want := 1; want <= 2; want++ {
 		asked := 0
-		_, err := c.get(t.Context(), keyOf("k"), client, func(context.Context) (yes, error) { asked++; return true, broken })
+		_, err := ask1(t.Context(), c, keyOf("k"), func(context.Context) (yes, error) { asked++; return true, broken })
 		if asked != 1 || !errors.Is(err, broken) {
 			t.Errorf("round %d: asked %d times, %v", want, asked, err)
 		}
@@ -133,7 +138,7 @@ func TestCacheForgetsFailures(t *testing.T) {
 // its way.
 func TestCacheCountsFromTheQuestion(t *testing.T) {
 	clock := fakeclock.New(start)
-	c := newCache[yes](clock, newLimiter(maxChecks, maxChecksEach))
+	c := newCache[yes](clock)
 	asked := 0
 	ask := func(context.Context) (yes, error) {
 		asked++
@@ -141,7 +146,7 @@ func TestCacheCountsFromTheQuestion(t *testing.T) {
 		return true, nil
 	}
 	for range 2 {
-		if _, err := c.get(t.Context(), keyOf("k"), client, ask); err != nil {
+		if _, err := ask1(t.Context(), c, keyOf("k"), ask); err != nil {
 			t.Fatal(err)
 		}
 	}
@@ -193,7 +198,7 @@ func TestServerTrouble(t *testing.T) {
 		e.want(403, "GET", paths[1], e.sam) // It could be a guest's.
 	}
 	e.answer(nil, func(http.ResponseWriter, *http.Request) { panic(http.ErrAbortHandler) })
-	e.guard.callers, e.guard.items = newCache[caller](e.clock, newLimiter(maxChecks, maxChecksEach)), newCache[item](e.clock, newLimiter(maxChecks, maxChecksEach))
+	e.guard.callers, e.guard.items = newCache[caller](e.clock), newCache[item](e.clock)
 	each("dropped", 502)
 
 	e.answer(nil, nil)

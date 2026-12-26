@@ -49,51 +49,81 @@ func checkFailed(route string, err error) *refusal {
 	return &refusal{http.StatusBadGateway, "the server cannot be reached or gave an unexpected answer", route}
 }
 
-// check returns nil if the request may go through.
-func (g *Guard) check(w http.ResponseWriter, r *http.Request) *refusal {
+// check returns a refusal or a pass, never both.
+func (g *Guard) check(w http.ResponseWriter, r *http.Request) (*pass, *refusal) {
 	if r.Header.Get(loopHeader) == g.id {
-		return &refusal{http.StatusLoopDetected, "the server's address leads back to the guard", ""}
+		return nil, &refusal{http.StatusLoopDetected, "the server's address leads back to the guard", ""}
 	}
 	at, ok := parseTarget(r.RequestURI, g.base)
 	if !ok || !plainRequest(r) {
-		return ambiguous("")
+		return nil, ambiguous("")
 	}
 	if r.Method == http.MethodOptions {
-		return nil // A browser asks this without a token, and Jellyfin never sends content for it.
+		return &pass{}, nil // A browser asks this without a token, and Jellyfin never sends content for it.
 	}
 	to, ids := findRoute(r.Method, at.segments)
-	if to.kind == open {
-		return nil
+	webSocket := r.Header["Upgrade"] != nil // Someone has to own it.
+	if to.kind == open && !webSocket {
+		return &pass{}, nil
 	}
 
 	query, ok := parameters(at.query)
-	if !ok {
-		return ambiguous(to.pattern)
-	}
 	token, state := findToken(r.Header, query)
+	if to.kind == playbackInfo || to.kind == openLive {
+		if !ok || state != oneToken {
+			return &pass{}, nil // Jellyfin decides alone, and nobody gets a grant.
+		}
+		return g.passOf(r, credential{token, g.clientAddr(r)}, caller{}, to, ids, query), nil
+	}
+	if !ok {
+		return nil, ambiguous(to.pattern)
+	}
 	switch state {
 	case oneToken:
 	case noToken:
-		// A temporary grant for players that send no token would be looked up here,
-		// for the kinds media and live only.
-		return &refusal{http.StatusUnauthorized, "a sign-in is needed", to.pattern}
+		if to.kind == open {
+			return &pass{}, nil
+		}
+		return g.checkGrant(r, at, to, ids, query)
 	case badToken:
-		return notValid(to.pattern)
+		return nil, notValid(to.pattern)
 	default:
-		return &refusal{http.StatusBadRequest, "the request has more than one token", to.pattern}
+		return nil, &refusal{http.StatusBadRequest, "the request has more than one token", to.pattern}
 	}
 
 	who := credential{token, g.clientAddr(r)}
-	c, err := g.caller(r.Context(), who)
-	if err != nil {
-		return checkFailed(to.pattern, err)
+	if to.kind == media {
+		if id, ok := parseID(ids[0]); ok {
+			g.prepareItem(r.Context(), who, id)
+		}
 	}
-	if !c.valid {
-		return notValid(to.pattern)
+	c, no := g.checkCaller(r.Context(), who, to)
+	if no == nil {
+		no = g.checkRight(w, r, who, c, at, to, ids, query)
 	}
-	if c.expired(g.callers.clock.Now()) {
-		return &refusal{http.StatusUnauthorized, "the time of this user is over", to.pattern}
+	if no != nil {
+		return nil, no
 	}
+	return g.passOf(r, who, c, to, ids, query), nil
+}
+
+func (g *Guard) checkCaller(ctx context.Context, who credential, to route) (caller, *refusal) {
+	c, err := g.caller(ctx, who)
+	switch {
+	case err != nil:
+		return c, checkFailed(to.pattern, err)
+	case !c.valid:
+		return c, notValid(to.pattern)
+	case c.expired(g.clock.Now()):
+		return c, &refusal{http.StatusUnauthorized, "the time of this user is over", to.pattern}
+	}
+	return c, nil
+}
+
+func (g *Guard) checkRight(
+	w http.ResponseWriter, r *http.Request, who credential, c caller, at target, to route, ids []string, query map[string][]string,
+) *refusal {
+	ok := true
 	switch to.kind {
 	case media:
 		return g.checkMedia(r.Context(), who, c, to, ids, query)
@@ -116,7 +146,7 @@ func (g *Guard) check(w http.ResponseWriter, r *http.Request) *refusal {
 		if !c.guest {
 			return nil
 		}
-		release, ok := g.playlists.take(who.from)
+		release, ok := g.playlists.take(network(who.from))
 		if !ok {
 			return checkFailed(to.pattern, errBusy)
 		}

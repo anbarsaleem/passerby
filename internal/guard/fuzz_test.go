@@ -6,6 +6,7 @@ import (
 	"log/slog"
 	"net/http"
 	"net/http/httptest"
+	"net/netip"
 	"slices"
 	"strings"
 	"testing"
@@ -18,6 +19,8 @@ const (
 	guestToken       = "0a0a"
 	adminToken       = "0b0b"
 	expiredToken     = "0c0c" // Of a guest whom nobody has removed.
+	tvToken          = "0d0d" // Of a user who may watch live TV.
+	grantAddress     = "203.0.113.7"
 )
 
 // tinyServer answers checks for one guest and one admin, and notes media that
@@ -30,14 +33,14 @@ type tinyServer struct {
 func (s *tinyServer) RoundTrip(r *http.Request) (*http.Response, error) {
 	answer := func(status int, body any) (*http.Response, error) {
 		data, err := json.Marshal(body)
-		return &http.Response{StatusCode: status, Header: http.Header{}, Body: io.NopCloser(strings.NewReader(string(data)))}, err
+		return &http.Response{StatusCode: status, Request: r, Header: http.Header{}, Body: io.NopCloser(strings.NewReader(string(data)))}, err
 	}
 	if r.URL.Opaque != "" {
 		s.passed = append(s.passed, r)
 		return answer(200, nil)
 	}
 	token := strings.TrimSuffix(strings.TrimPrefix(r.Header.Get("Authorization"), `MediaBrowser Token="`), `"`)
-	if token != guestToken && token != adminToken && token != expiredToken {
+	if token != guestToken && token != adminToken && token != expiredToken && token != tvToken {
 		return answer(401, nil)
 	}
 	path := strings.TrimPrefix(r.URL.Path, s.base)
@@ -50,7 +53,7 @@ func (s *tinyServer) RoundTrip(r *http.Request) (*http.Response, error) {
 			tags = []string{"jellyttl.v1.exp=1767225600.act=delete.by="}
 		}
 		return answer(200, map[string]any{"Id": strings.Repeat("3", 32), "Policy": map[string]any{
-			"IsAdministrator": token == adminToken, "BlockedTags": tags, "EnableLiveTvAccess": false,
+			"IsAdministrator": token == adminToken, "BlockedTags": tags, "EnableLiveTvAccess": token == tvToken,
 		}})
 	}
 	id := strings.TrimPrefix(path, "/Items/")
@@ -74,10 +77,15 @@ func FuzzGuard(f *testing.F) {
 		"http://x/Videos/" + hiddenID + "/stream", "/Videos/" + seenID + "/master.m3u8?ApiKey=" + adminToken, "/Users/Me", "/System/Restart",
 		"/Videos/" + seenID + "/stream?api_key=" + adminToken + "&mediaSourceId=" + hiddenID + "&MediaSourceId=" + seenID,
 	}
+	const part = conversion + "/" + conversion
+	addresses = append(addresses, "/Videos/"+seenID+"/hls/"+part+"1.ts", "/Videos/"+seenID+"/hls/"+part+"1.ts?mediaSourceId="+hiddenID,
+		"/Videos/"+seenID+"/hls/"+conversion+"/"+other+"1.ts", "/Videos/"+hiddenID+"/hls/"+part+"1.ts", "/LiveTv/LiveStreamFiles/file1/stream.ts",
+		"/Videos/"+seenID+"/stream?liveStreamId=live1", "/Videos/"+seenID+"/stream?liveStreamId=live2", "/Videos/"+seenID+"/stream?ApiKey=ffff",
+		"/Videos/"+seenID+"/stream?ApiKey=", "/Audio/"+seenID+"/hls/x/stream.mp3", "/Items/"+seenID+"/PlaybackInfo", "/LiveStreams/Open?itemId="+hiddenID)
 	for _, address := range addresses {
 		for _, method := range []string{"GET", "HEAD", "get", "POST", "OPTIONS"} {
-			for who := range uint8(5) {
-				f.Add(method, address, who, who%2 == 0)
+			for who := range uint8(10) {
+				f.Add(method, address, who, who%4 < 2)
 			}
 		}
 	}
@@ -96,7 +104,16 @@ func FuzzGuard(f *testing.F) {
 			t.Fatal(err)
 		}
 		g.proxy.Transport = s
+		// Three grants that must not open more than what they name.
+		g.trusted = []netip.Prefix{netip.MustParsePrefix("192.0.2.1/32")} // The peer that httptest makes up.
+		named := names{live: []string{"live1"}, files: []string{"file1"}, playlists: []string{conversion}}
+		for _, token := range []string{guestToken, expiredToken, tvToken} {
+			g.grants.add(credential{token, netip.MustParseAddr(grantAddress)}, token, seenID, "", named)
+			g.grants.add(credential{token, netip.MustParseAddr(grantAddress)}, token, hiddenID, "", named)
+		}
 		r := httptest.NewRequest("GET", "/", nil)
+		granted := who%10 < 5
+		r.Header.Set("X-Forwarded-For", map[bool]string{true: grantAddress, false: "203.0.113.8"}[granted])
 		r.Method, r.RequestURI = method, address
 		token := []string{"", guestToken, adminToken, "ffff", expiredToken}[who%5]
 		if token != "" {
@@ -125,9 +142,39 @@ func FuzzGuard(f *testing.F) {
 			if c == nil {
 				continue
 			}
+			if token == "" && granted && c.granted(method, address, base) {
+				continue
+			}
 			if seen == nil || c.live && token != adminToken || slices.ContainsFunc(c.ids, func(id string) bool { return !slices.Contains(seen, id) }) {
 				t.Errorf("%s %s with token %q reaches %+v", method, address, token, *c)
 			}
 		}
 	})
+}
+
+// granted repeats in a simple way what the grants in FuzzGuard may open. It wants
+// the usual spelling: everything else has to be refused.
+func (c *content) granted(method, uri, base string) bool {
+	if method != "GET" && method != "HEAD" {
+		return false
+	}
+	path, query, _ := strings.Cut(uri, "?")
+	segments, _ := modelPath(path, base)
+	values := modelQuery(query)
+	if t := first(values["apikey"]) + first(values["api_key"]); t != "" {
+		return false
+	}
+	if live := first(values["livestreamid"]); live != "" && !strings.EqualFold(live, "live1") {
+		return false
+	}
+	switch c.route {
+	case "LiveTv/LiveStreamFiles/{live}/stream.*":
+		return strings.EqualFold(segments[2], "file1")
+	case "Videos/{any}/hls/*/*":
+		file := strings.ToLower(segments[4])
+		return modelID(segments[1]) == seenID && strings.EqualFold(segments[3], conversion) && strings.HasPrefix(file, conversion) && !strings.HasSuffix(file, ".m3u8")
+	case "Audio/{any}/hls/*/stream.mp3", "Audio/{any}/hls/*/stream.aac", "LiveTv/LiveRecordings/{live}/stream":
+		return false
+	}
+	return slices.Contains(openContent, c.route) && !slices.ContainsFunc(c.ids, func(id string) bool { return id != seenID })
 }

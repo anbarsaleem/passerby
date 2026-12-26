@@ -7,6 +7,7 @@ import (
 	"net"
 	"net/http"
 	"net/netip"
+	"slices"
 	"strings"
 	"sync"
 	"testing"
@@ -22,7 +23,7 @@ func TestLimiter(t *testing.T) {
 	take := func(from string, want bool) {
 		t.Helper()
 		addr, _ := netip.ParseAddr(from)
-		release, ok := l.take(addr)
+		release, ok := l.take(network(addr))
 		if ok != want {
 			t.Errorf("%q: %t", from, ok)
 		}
@@ -43,8 +44,8 @@ func TestLimiter(t *testing.T) {
 	for _, release := range releases[1:] {
 		release()
 	}
-	if l.total != 0 || len(l.clients) != 0 {
-		t.Errorf("%d and %v are left", l.total, l.clients)
+	if l.total != 0 || len(l.owners) != 0 {
+		t.Errorf("%d and %v are left", l.total, l.owners)
 	}
 }
 
@@ -90,13 +91,13 @@ func TestFloodOfTokens(t *testing.T) {
 			}
 		}
 	}
-	flood("203.0.113.1", maxChecksEach+20)
+	flood("203.0.113.1", maxNewChecksEach+20)
 	refused(20)
-	for i := range maxChecks/maxChecksEach - 1 {
-		flood(fmt.Sprintf("203.0.113.%d", i+2), maxChecksEach)
+	for i := range maxNewChecks/maxNewChecksEach - 1 {
+		flood(fmt.Sprintf("203.0.113.%d", i+2), maxNewChecksEach)
 	}
 	for deadline := time.Now().Add(3 * time.Second); ; time.Sleep(time.Millisecond) {
-		if _, checks := e.requests(); len(checks) == maxChecks {
+		if _, checks := e.requests(); len(checks) == maxNewChecks {
 			break
 		} else if time.Now().After(deadline) {
 			t.Fatalf("%d checks wait", len(checks))
@@ -115,12 +116,121 @@ func TestFloodOfTokens(t *testing.T) {
 			t.Errorf("status %d", status)
 		}
 	}
-	if _, checks := e.requests(); len(checks) != maxChecks {
+	if _, checks := e.requests(); len(checks) != maxNewChecks {
 		t.Errorf("%d checks", len(checks))
 	}
 	e.answer(nil, nil)
 	if status, _ := e.send("GET", film, from(e.guest, "203.0.113.1"), ""); status != 200 {
 		t.Errorf("after the flood: status %d", status)
+	}
+}
+
+// TestFloodFromOneAddress: with a proxy that names nobody, all users share one
+// address with whoever sends made-up tokens.
+func TestFloodFromOneAddress(t *testing.T) {
+	e := newEnv(t, options{})
+	film := "/Videos/" + e.film + "/stream"
+	e.want(200, "GET", film, e.sam)
+	e.want(200, "GET", film, e.guest)
+	e.clock.Advance(time.Minute) // Their answers are old, but not forgotten.
+	release := make(chan struct{})
+	hold := func(token string) http.HandlerFunc {
+		return func(w http.ResponseWriter, r *http.Request) {
+			if strings.Contains(r.Header.Get("Authorization"), token) {
+				<-release
+				w.WriteHeader(http.StatusUnauthorized)
+				return
+			}
+			e.toFake.ServeHTTP(w, r)
+		}
+	}
+	e.answer(nil, hold("ff00"))
+	var wg sync.WaitGroup
+	for i := range 3 * maxNewChecksEach {
+		wg.Go(func() { e.send("GET", film, bearer(core.NewSecret(fmt.Sprintf("ff00%d", i))), "") })
+	}
+	total := func(l *limiter) int {
+		l.mu.Lock()
+		defer l.mu.Unlock()
+		return l.total
+	}
+	held := func(token string) int {
+		_, checks := e.requests()
+		return len(slices.DeleteFunc(checks, func(r *http.Request) bool { return !strings.Contains(r.Header.Get("Authorization"), token) }))
+	}
+	e.eventually("the places are taken", func() bool { return held("ff00") == maxNewChecksEach })
+	e.want(503, "GET", film, core.NewSecret("ff01"))
+	e.want(200, "GET", film, e.sam)
+	e.want(200, "GET", film, e.guest)
+
+	// A known user cannot take the places of the others either.
+	e.answer(nil, hold(e.guest.Reveal()))
+	e.clock.Advance(approvalAge - 1)
+	for i := range 2 * maxKnownChecksEach {
+		item := e.fake.AddItem(e.films, fmt.Sprint("Part ", i))
+		wg.Go(func() { e.send("GET", "/Videos/"+item+"/stream", bearer(e.guest), "") })
+	}
+	e.eventually("the places of the user are taken", func() bool { return total(e.guard.places.proven) == maxKnownChecksEach })
+	e.clock.Advance(approvalAge)
+	e.want(200, "GET", film, e.sam)
+	e.wantRunning(0) // A running answer would keep the sign-in known.
+	e.clock.Advance(knownAge)
+	e.want(503, "GET", film, e.sam) // Now it could be anyone.
+	close(release)
+	wg.Wait()
+	e.answer(nil, nil)
+	e.want(200, "GET", film, e.sam)
+	if len(e.guard.places.known) > 2 {
+		t.Errorf("%d tokens are known", len(e.guard.places.known))
+	}
+	if n := total(e.guard.places.unknown) + total(e.guard.places.proven); n != 0 {
+		t.Errorf("%d places are still taken", n)
+	}
+}
+
+func TestKnownTokens(t *testing.T) {
+	e := newEnv(t, options{})
+	p := e.guard.places
+	for i := range cacheSize + 10 {
+		p.learn(fmt.Sprint(i), caller{valid: true, id: "u"})
+	}
+	if len(p.known) != cacheSize {
+		t.Errorf("%d tokens", len(p.known))
+	}
+	e.clock.Advance(knownAge)
+	p.learn("last", caller{valid: true, id: "u"})
+	if _, ok := p.userOf("last"); !ok || len(p.known) != 1 {
+		t.Errorf("%d tokens after a while", len(p.known))
+	}
+	p.learn("last", caller{})
+	if _, ok := p.userOf("last"); ok {
+		t.Error("an ended sign-in is still known")
+	}
+}
+
+// TestAsksAtTheSameTime: the user and the item, but only for a known sign-in.
+func TestAsksAtTheSameTime(t *testing.T) {
+	e := newEnv(t, options{})
+	e.want(200, "GET", "/Videos/"+e.film+"/stream", e.sam)
+	e.clock.Advance(approvalAge)
+	both := make(chan struct{}, 2)
+	e.answer(nil, func(w http.ResponseWriter, r *http.Request) {
+		both <- struct{}{}
+		for deadline := time.Now().Add(3 * time.Second); len(both) < 2; time.Sleep(time.Millisecond) {
+			if time.Now().After(deadline) {
+				t.Error("one waits for the other")
+				break
+			}
+		}
+		e.toFake.ServeHTTP(w, r)
+	})
+	e.want(200, "GET", "/Videos/"+e.film2+"/stream", e.sam)
+	e.answer(nil, nil)
+	e.forget()
+	e.want(401, "GET", "/Videos/"+e.film+"/stream", core.NewSecret("0123"))
+	time.Sleep(10 * time.Millisecond)
+	if _, checks := e.requests(); len(checks) != 1 {
+		t.Errorf("%d checks for a made-up token", len(checks))
 	}
 }
 
@@ -201,8 +311,9 @@ func TestExpiredGuest(t *testing.T) {
 	}
 	e.clock.Advance(approvalAge)
 	each(401, e.guest)
-	if _, checks := e.requests(); len(checks) != 1 {
-		t.Errorf("%d checks for one token", len(checks))
+	_, checks := e.requests()
+	if n := len(slices.DeleteFunc(checks, func(r *http.Request) bool { return r.URL.Path != "/Users/Me" })); n != 1 {
+		t.Errorf("%d checks for one token", n)
 	}
 
 	set := func(edit func(p *core.Policy) error) {
