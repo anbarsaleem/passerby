@@ -39,7 +39,7 @@ func (e *LeftoverError) Error() string {
 // undo deletes a user that Create just made, or else disables it. It runs even
 // if ctx is cancelled. Only call it with an ID that Create is known to own.
 func (s *Service) undo(ctx context.Context, name, id string, cause error) error {
-	s.progress("Something went wrong, deleting the new user again")
+	s.progress(fmt.Sprintf("Something went wrong, removing the new user %q (ID %s). Stopping now would leave it behind", name, id))
 	if s.persist(ctx, func(ctx context.Context) error { return s.deleteForSure(ctx, id) }) == nil {
 		return fmt.Errorf("the new user %q was deleted again: %w", name, cause)
 	}
@@ -51,8 +51,8 @@ func (s *Service) undo(ctx context.Context, name, id string, cause error) error 
 // admin may have taken the name meanwhile, so only an account that is new and
 // accepts our random password is deleted.
 func (s *Service) undoUnknown(ctx context.Context, p plan, password core.Secret, cause error) error {
-	s.progress("No answer, looking for the new user")
 	name := p.req.Name
+	s.progress(fmt.Sprintf("No answer, looking for the new user %q to remove it. Stopping now could leave it behind", name))
 	var id, state string
 	err := s.persist(ctx, func(ctx context.Context) error {
 		state = "The user list could not be read"

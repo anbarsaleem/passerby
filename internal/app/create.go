@@ -77,6 +77,10 @@ func (s *Service) Create(ctx context.Context, req CreateRequest) (Created, error
 	}
 	s.progress("Creating the user")
 	user, err := s.client.CreateUser(ctx, req.Name, password)
+	if user.ID != "" && !p.existing[plainID(user.ID)] {
+		// First of all, so that the admin can find it if the process is killed now.
+		s.progress(fmt.Sprintf("Created user %q (ID %s), not restricted yet", req.Name, user.ID))
+	}
 	switch {
 	case user.ID != "" && p.existing[plainID(user.ID)]:
 		return Created{}, fmt.Errorf("create %q: the server answered with user ID %s, which existed before; that user was not changed",

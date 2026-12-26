@@ -521,3 +521,23 @@ func TestCreateUndoesInEveryCase(t *testing.T) {
 		}
 	}
 }
+
+func TestCreateNamesTheAccountBeforeAnythingElse(t *testing.T) {
+	e := newEnv(t)
+	e.fake.Fail("POST", "/Users/*/Policy", http.StatusBadGateway)
+	var id string
+	var said []string
+	e.OnProgress = func(text string) {
+		if u, exists := e.byName(t, "sam"); exists {
+			id = u.ID
+			said = append(said, text)
+		}
+	}
+	if _, err := e.Create(t.Context(), CreateRequest{Name: "sam", Limit: ttlOf("1h")}); err == nil {
+		t.Fatal("no error")
+	}
+	if len(said) != 3 || !strings.HasPrefix(said[0], "Created user \"sam\" (ID "+id) ||
+		!strings.Contains(said[2], id) || !strings.Contains(said[2], "Stopping now would leave it behind") {
+		t.Errorf("progress: %q", said)
+	}
+}
