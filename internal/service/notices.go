@@ -141,7 +141,7 @@ func (n *notices) setHealth(failing bool) {
 	n.mu.Lock()
 	defer n.mu.Unlock()
 	n.health.set(failing, "Health checks are not answered. Another program may be using the port and answering them. "+
-		"Users are still being removed.", "", n.clock.Now())
+		"Users are still being removed.", "health", n.clock.Now())
 }
 
 // update takes in how a pass went and sends what is due.

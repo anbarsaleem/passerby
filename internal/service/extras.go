@@ -25,10 +25,13 @@ func (s *service) openWebhook() error {
 // waitForWebhook tries again until the webhook's address can be read. err is why
 // it could not be read at the start.
 func (s *service) waitForWebhook(ctx context.Context, err error) error {
-	var logged time.Time
+	var (
+		logged time.Time
+		last   string
+	)
 	for ctx.Err() == nil {
-		if now := s.Clock.Now(); logged.IsZero() || now.Sub(logged) >= extraLogPause {
-			logged = now
+		if now := s.Clock.Now(); err.Error() != last || now.Sub(logged) >= extraLogPause {
+			logged, last = now, err.Error()
 			s.Log.Error("cannot read the webhook address, so nobody is told about trouble, will keep trying", "error", errorText(err))
 		}
 		s.wait(ctx, extraPause)

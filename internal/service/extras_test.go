@@ -130,3 +130,21 @@ func TestBadWebhookEndsAtTheStart(t *testing.T) {
 		t.Errorf("got %v", err)
 	}
 }
+
+func TestANewReasonForAnUnreadableWebhookIsLoggedAtOnce(t *testing.T) {
+	e := newEnv(t)
+	reasons := make(chan string, 3)
+	reasons <- "permission denied"
+	reasons <- "permission denied"
+	reasons <- "is empty"
+	e.openWebhook = func() (*Webhook, error) { return nil, errors.New(<-reasons) }
+	e.start()
+	e.clock.WaitForTimers(t, 2)
+	e.clock.Advance(time.Minute)
+	e.clock.WaitForTimers(t, 2)
+	e.clock.Advance(time.Minute)
+	eventually(t, "the new reason", func() bool { return strings.Contains(e.log.String(), "is empty") })
+	if n := strings.Count(e.log.String(), "permission denied"); n != 1 {
+		t.Errorf("the first reason was logged %d times", n)
+	}
+}

@@ -354,3 +354,18 @@ func TestServiceTellsAboutAnOutageAtTheStart(t *testing.T) {
 	eventually(t, "one message", func() bool { return c.count() == 1 })
 	contains(t, strings.Join(c.take(), "\n"), "not being removed", "unavailable")
 }
+
+func TestHealthTroubleIsToldAgainAfterUnansweredGoodNews(t *testing.T) {
+	e := newNoticeEnv(t)
+	fine := reaper.Result{}
+	e.n.setHealth(true)
+	e.pass(0, fine, nil)
+	e.want(e.pass(troubleDelay, fine, nil), "Health checks are not answered")
+	e.n.setHealth(false)
+	e.n.webhook.timeout = 50 * time.Millisecond
+	e.chat.setAnswer(func(_ http.ResponseWriter, r *http.Request) { <-r.Context().Done() })
+	e.pass(quietDelay, fine, nil)
+	e.chat.setAnswer(nil)
+	e.n.setHealth(true)
+	e.want(e.pass(troubleDelay, fine, nil), "Health checks are not answered")
+}
