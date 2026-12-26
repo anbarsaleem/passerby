@@ -43,16 +43,18 @@ only in the public repository, builds everything there and publishes without any
 
    ```sh
    gh run list --workflow release.yml --limit 1     # shows the ID of the run
-   gh run download ID_OF_THE_RUN --name files --dir from-ci
-   (cd from-ci && sha256sum --check checksums.txt)
-   diff dist/checksums.txt from-ci/checksums.txt    # the same as what you built in step 4
-   scripts/check-dist.sh from-ci
+   built=$(mktemp -d)                               # not in the repository, which must stay clean
+   gh run download ID_OF_THE_RUN --name files --dir "$built"
+   (cd "$built" && sha256sum --check checksums.txt)
+   diff dist/checksums.txt "$built/checksums.txt"   # the same as what you built in step 4
+   scripts/check-dist.sh "$built"
    ```
 
 6. On the page of the run, make sure that it is for the tagged commit, that this commit is on the main branch, and that all
    jobs of the workflow are there. Then approve the job for the image, and after it the one for the release. If something is
    wrong, reject it and delete the run: there is no release yet, but anyone with a GitHub account can download the files of
-   a run.
+   a run. If you had already approved the image, it is public, also as `latest`: delete that version on the page of the
+   package, and give `latest` back to the one before.
 
 ## What comes out
 

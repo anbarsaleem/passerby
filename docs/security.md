@@ -74,11 +74,11 @@ works in this order:
 If a step fails or you press Ctrl+C, jellyttl deletes the account, or disables it if that does not work, and tells you if
 neither did.
 
-**If jellyttl is killed between steps 1 and 2,** or the computer loses power, it cannot clean up. Then an account can stay
-that is no administrator but may see all libraries and download, and that has no end time. No service removes it, and
-`jellyttl list` does not show it. Its password was never shown or saved, so nobody knows it, but do not keep the account:
-delete it in Jellyfin's dashboard. The command `create` prints its name and ID before step 2. From step 2 on, the account
-has its limits and its end time, and is removed like every other guest.
+**If jellyttl is killed between steps 1 and 2,** for example with a second Ctrl+C, or the computer loses power, it cannot
+clean up. Then an account can stay that is no administrator but may see all libraries and download, and that has no end
+time. No service removes it, and `jellyttl list` does not show it. Its password was never shown or saved, so nobody knows
+it, but do not keep the account: delete it in Jellyfin's dashboard. The command `create` prints its name and ID before
+step 2. From then on, the account has its limits and its end time, and is removed like every other guest.
 
 jellyttl never gives a guest the permissions for administration, for deleting media or for controlling other people's
 devices. Jellyfin does not apply such limits everywhere, [see below](#what-jellyfin-leaves-open): guests can start library

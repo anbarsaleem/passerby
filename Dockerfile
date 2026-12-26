@@ -1,5 +1,5 @@
 # The digest names the image for all platforms. Keep the version in step with go.mod.
-FROM --platform=$BUILDPLATFORM golang:1.27.5-alpine@sha256:8a75a689dd0c842764e6df05ff6d8a06fd2c2824f3668352f747bef28e6b39fa AS build
+FROM --platform=$BUILDPLATFORM golang:1.27.5-alpine@sha256:8a75a689dd0c842764e6df05ff6d8a06fd2c2824f3668352f747bef28e6b39fa AS source
 ENV CGO_ENABLED=0 GOTOOLCHAIN=local HOME=/home/build
 WORKDIR /src
 RUN install -d -o 65532 -g 65532 /src /out "$HOME" /go
@@ -8,7 +8,14 @@ USER 65532:65532
 COPY go.mod go.sum ./
 RUN go mod download
 COPY . .
-RUN go vet ./... && go test ./...
+
+# In a stage of its own, so that no test can change what is built.
+FROM source AS test
+RUN go vet ./... && go test ./... && touch /out/passed
+
+FROM source AS build
+# Nothing is taken from there, but this makes the build wait for the tests.
+RUN --mount=type=bind,from=test,source=/out/passed,target=/tmp/passed true
 RUN scripts/third-party-licenses.sh /out/THIRD_PARTY_LICENSES.txt
 
 ARG TARGETOS TARGETARCH
