@@ -245,6 +245,8 @@ func checkName(name string) error {
 		// Some letters are invisible, which SanitizeText knows.
 		core.SanitizeTextLimit(name, maxNameLength) != name:
 		return errors.New(rule)
+	case userID.MatchString(plainID(name)):
+		return errors.New("a user name must not look like a user ID, which is 32 digits and letters from a to f")
 	}
 	return nil
 }

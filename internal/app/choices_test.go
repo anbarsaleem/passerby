@@ -101,3 +101,31 @@ func TestCheckHealthURL(t *testing.T) {
 		t.Error("no scheme is not an input error")
 	}
 }
+
+func TestNamesThatLookLikeIDs(t *testing.T) {
+	e := newEnv(t)
+	for _, name := range []string{strings.Repeat("0a", 16), strings.Repeat("0A", 16), "00000000-0000-0000-0000-00000000000a"} {
+		if err := CheckName(name); err == nil || !strings.Contains(err.Error(), "look like a user ID") {
+			t.Errorf("%q: %v", name, err)
+		}
+		if _, err := e.Show(t.Context(), name); !errors.Is(err, ErrNoUser) || !strings.Contains(err.Error(), "taken as an ID, never as a name") {
+			t.Errorf("%q: %v", name, err)
+		}
+	}
+	if err := CheckName(strings.Repeat("0a", 15)); err != nil {
+		t.Error(err)
+	}
+}
+
+func TestLocalAddress(t *testing.T) {
+	for address, want := range map[string]bool{
+		"http://127.0.0.1:8096": true, "http://[::1]:8096": true, "http://10.1.2.3": true, "http://[fd00::1]": true, "http://100.64.0.1": true,
+		"http://169.254.1.1": true, "http://[::ffff:10.0.0.1]": true, "http://localhost:8096": true, "https://media/jellyfin": true,
+		"https://Jellyfin.LOCAL.:8096": true, "https://jellyfin.lan": true,
+		"https://jellyfin.example.com": false, "https://203.0.113.5": false, "https://[2001:db8::1]:8920": false, "https://local.example.com": false,
+	} {
+		if got := LocalAddress(address); got != want {
+			t.Errorf("%s: %v", address, got)
+		}
+	}
+}

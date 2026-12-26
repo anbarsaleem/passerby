@@ -80,6 +80,9 @@ func findUser(users []core.User, text string) (core.User, error) {
 	}
 	switch len(found) {
 	case 0:
+		if userID.MatchString(plainID(text)) {
+			return core.User{}, fmt.Errorf("user %q: %w (text like this is taken as an ID, never as a name)", core.SanitizeText(text), ErrNoUser)
+		}
 		return core.User{}, fmt.Errorf("user %q: %w", core.SanitizeText(text), ErrNoUser)
 	case 1:
 		return found[0], nil

@@ -109,6 +109,10 @@ func (u userCLI) create() *cobra.Command {
 			if err != nil {
 				return userInput(err)
 			}
+			if app.LocalAddress(created.Address) {
+				created.Warnings = append(created.Warnings, "guests outside this network cannot use this address. "+
+					"If the server has a public one, save it with \"jellyttl server add NAME --url URL\" and create guests with --server NAME")
+			}
 			u.warn(created.Warnings)
 			if flags.json {
 				err = u.printJSON(createdToJSON(created))
