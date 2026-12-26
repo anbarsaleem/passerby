@@ -12,6 +12,15 @@ Temporary users are only removed while something looks for them. Choose one way:
 All of them need an API key: in Jellyfin, open Dashboard, then API Keys. The key has full admin rights, so keep it in a file
 that only the service can read. jellyttl refuses a key file that other users can read.
 
+Pin the server, so that the key is never sent to another one that answers at the same address. Look up its ID:
+
+```sh
+curl -s https://jellyfin.example.com/System/Info/Public   # the value of "Id"
+```
+
+Put the address and the ID into `JELLYTTL_URL` and `JELLYTTL_SERVER_ID` in the file you use, before the first start. With the
+placeholder left in place, nothing is removed and the log says that the ID is wrong.
+
 The clocks of this machine and the server must agree. From 5 minutes of difference no user is changed.
 
 ## Container
@@ -23,6 +32,7 @@ docker build -t jellyttl:local PATH_TO_THE_REPOSITORY
 sudo install -d -m 0711 secrets
 sudo install -o 65532 -g 65532 -m 0400 /dev/null secrets/jellyfin-api-key
 sudo tee secrets/jellyfin-api-key >/dev/null   # paste the key, press Enter, then Ctrl+D
+"${EDITOR:-vi}" compose.yaml                   # set JELLYTTL_URL and JELLYTTL_SERVER_ID
 docker compose up -d
 docker compose logs
 ```
@@ -43,18 +53,38 @@ sudo install -m 0755 jellyttl /usr/local/bin/
 sudo install -d -m 0700 /etc/jellyttl
 sudo install -m 0600 /dev/null /etc/jellyttl/jellyfin-api-key
 sudo tee /etc/jellyttl/jellyfin-api-key >/dev/null   # paste the key, press Enter, then Ctrl+D
+```
+
+Then, for the service:
+
+```sh
 sudo cp jellyttl.service /etc/systemd/system/
+sudoedit /etc/systemd/system/jellyttl.service        # set JELLYTTL_URL and JELLYTTL_SERVER_ID
 sudo systemctl daemon-reload
-sudo systemctl enable --now jellyttl
+sudo systemctl enable --now jellyttl.service
 journalctl -u jellyttl
 ```
 
-Set the address of your server in the unit file first. systemd copies the key when the service starts, so restart the service
-after replacing it. For the timer, copy the two `jellyttl-reap` files instead and enable `jellyttl-reap.timer`.
+Or for the timer:
+
+```sh
+sudo cp jellyttl-reap.service jellyttl-reap.timer /etc/systemd/system/
+sudoedit /etc/systemd/system/jellyttl-reap.service   # set JELLYTTL_URL and JELLYTTL_SERVER_ID
+sudo systemctl daemon-reload
+sudo systemctl enable --now jellyttl-reap.timer
+journalctl -u jellyttl-reap
+```
+
+systemd copies the key when the service starts, so restart `jellyttl.service` after replacing it. The timer needs nothing.
 
 ## cron
 
-For a user who has saved the server with `jellyttl server add`:
+Save the server first, as the user whose crontab it is. This also pins the server's ID, which it shows: compare it with the one
+you looked up.
+
+```sh
+jellyttl server add home --url https://jellyfin.example.com --api-key-file PATH_TO_THE_KEY
+```
 
 ```cron
 * * * * * /usr/local/bin/jellyttl reap >/dev/null
@@ -64,6 +94,7 @@ Errors go to standard error, which cron can mail. If a user could not be removed
 
 ## Notices
 
-`jellyttl serve` can post to a Discord or Slack webhook when users are not being removed. Put the webhook's address in a file, with
-the same owner and mode as the key, and name the file in `JELLYTTL_WEBHOOK_URL_FILE` or `--webhook-url-file`. There is at most one
-message per problem per hour, so the news that a problem is over can take up to an hour. The log has it at once.
+`jellyttl serve` can post to a Discord or Slack webhook when users are not being removed, or when the clocks disagree or cannot be
+compared. Put the webhook's address in a file, with the same owner and mode as the key, and name the file in
+`JELLYTTL_WEBHOOK_URL_FILE` or `--webhook-url-file`. A problem is reported at most once per hour, and again after a day if it
+lasts. The news that it is over comes at once.

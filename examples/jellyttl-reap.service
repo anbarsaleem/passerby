@@ -14,8 +14,8 @@ DynamicUser=yes
 LoadCredential=jellyfin-api-key:/etc/jellyttl/jellyfin-api-key
 Environment=JELLYTTL_API_KEY_FILE=%d/jellyfin-api-key
 Environment=JELLYTTL_URL=https://jellyfin.example.com
-# The first run shows the ID. No other server is trusted then.
-#Environment=JELLYTTL_SERVER_ID=0123456789abcdef0123456789abcdef
+# Required: no other server is trusted. README.md shows how to find the ID.
+Environment=JELLYTTL_SERVER_ID=PUT_THE_SERVER_ID_HERE
 #Environment=JELLYTTL_ALLOW_HTTP=true
 CapabilityBoundingSet=
 LockPersonality=yes

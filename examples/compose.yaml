@@ -7,8 +7,8 @@ services:
     environment:
       JELLYTTL_URL: https://jellyfin.example.com
       JELLYTTL_API_KEY_FILE: /run/secrets/jellyfin-api-key
-      # The log of the first start shows the ID. No other server is trusted then.
-      # JELLYTTL_SERVER_ID: 0123456789abcdef0123456789abcdef
+      # Required: no other server is trusted. README.md shows how to find the ID.
+      JELLYTTL_SERVER_ID: PUT_THE_SERVER_ID_HERE
       # For an address such as http://jellyfin:8096 on a private network.
       # JELLYTTL_ALLOW_HTTP: "true"
       # JELLYTTL_WEBHOOK_URL_FILE: /run/secrets/webhook-url
