@@ -10,6 +10,7 @@ import (
 	"log/slog"
 	"net/http"
 	"net/http/httptest"
+	"net/netip"
 	"net/url"
 	"slices"
 	"strings"
@@ -32,8 +33,19 @@ type guarded struct {
 
 func startGuard(t *testing.T, s *Server) *guarded {
 	t.Helper()
-	x := &guarded{t: t, s: s, clock: fakeclock.New(time.Now())}
-	g, err := guard.New(guard.Options{Server: s.URL, Clock: x.clock, Log: slog.New(slog.DiscardHandler)})
+	clock := fakeclock.New(time.Now())
+	x := startGuardWith(t, s, clock)
+	x.clock = clock
+	return x
+}
+
+// startGuardWith takes the test for a proxy, so that it can name any client.
+func startGuardWith(t *testing.T, s *Server, clock core.Clock) *guarded {
+	t.Helper()
+	x := &guarded{t: t, s: s}
+	g, err := guard.New(guard.Options{
+		Server: s.URL, Trusted: []netip.Prefix{netip.MustParsePrefix("127.0.0.1/32")}, Clock: clock, Log: slog.New(slog.DiscardHandler),
+	})
 	if err != nil {
 		t.Fatal(err)
 	}
