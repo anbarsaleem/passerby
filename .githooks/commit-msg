@@ -1,0 +1,19 @@
+#!/bin/sh
+# Blocks a commit whose message contains a private string.
+#
+# The whole file is checked, including comment lines and any diff added by
+# "git commit --verbose", because whether git strips those depends on settings.
+set -u
+. "$(dirname -- "$0")/lib.sh"
+setup
+
+# pre-commit has already warned if there is no list.
+[ "$have_list" = 1 ] || exit 0
+
+prepare "$1" "$tmp/message"
+check_file "$tmp/message" "the commit message"
+
+if [ "$found" != 0 ]; then
+	say "commit blocked"
+	exit 1
+fi

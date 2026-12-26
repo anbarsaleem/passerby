@@ -1,0 +1,52 @@
+#!/bin/sh
+# Blocks a commit that would publish private strings, a private email address,
+# a local timezone, or a credential that gitleaks recognises.
+set -u
+. "$(dirname -- "$0")/lib.sh"
+setup
+
+# check_identity ROLE GIT_VARIABLE
+check_identity() {
+	ident=$(git var "$2") || die "cannot read the $1 identity"
+	email=${ident#*<}
+	email=${email%%>*}
+	case $(printf '%s' "$email" | tr '[:upper:]' '[:lower:]') in
+	?*@users.noreply.github.com) ;;
+	*)
+		say "the $1 email is not a users.noreply.github.com address"
+		found=1
+		;;
+	esac
+	if [ "${ident##* }" != "+0000" ]; then
+		say "the $1 timezone is not UTC: commit with TZ=UTC set"
+		found=1
+	fi
+	printf '%s\n' "$ident" >"$tmp/ident"
+	check_file "$tmp/ident" "the $1 name or email"
+}
+
+if [ "$have_list" = 1 ]; then
+	check_identity author GIT_AUTHOR_IDENT
+	check_identity committer GIT_COMMITTER_IDENT
+
+	base=$(git rev-parse --verify --quiet 'HEAD^{tree}') ||
+		base=$(git hash-object -t tree /dev/null)
+	git -c core.quotePath=false diff-index --cached --raw --no-abbrev --no-renames \
+		--no-relative --ignore-submodules=none "$base" -- >"$tmp/raw" ||
+		die "cannot list the staged files"
+	check_changes "$tmp/raw" ""
+else
+	say "no private string list found, skipping that check (see CONTRIBUTING.md)"
+fi
+
+if command -v gitleaks >/dev/null 2>&1; then
+	if ! gitleaks git --pre-commit --staged --redact --no-banner --log-level warn >&2; then
+		say "gitleaks reported a problem"
+		found=1
+	fi
+fi
+
+if [ "$found" != 0 ]; then
+	say "commit blocked"
+	exit 1
+fi
