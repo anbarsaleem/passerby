@@ -25,10 +25,13 @@ import (
 )
 
 const (
-	urlVariable = "JELLYTTL_TEST_URL"
-	setUpLimit  = 4 * time.Minute
-	callLimit   = 30 * time.Second
-	maxAnswer   = 8 << 20
+	urlVariable   = "JELLYTTL_TEST_URL"
+	mediaVariable = "JELLYTTL_TEST_MEDIA"
+	defaultMedia  = "/media"
+	setUpLimit    = 4 * time.Minute
+	callLimit     = 30 * time.Second
+	maxAnswer     = 8 << 20
+	scanAgain     = 20 // Polls.
 )
 
 // Server is a real Jellyfin that the harness set up.
@@ -43,8 +46,9 @@ type Server struct {
 	Movies, Shows  core.Library
 	Movie, Episode string // Item ids.
 
-	http *http.Client
-	poll time.Duration
+	http  *http.Client
+	media string
+	poll  time.Duration
 }
 
 var shared struct {
@@ -64,11 +68,16 @@ func Start(t testing.TB) *Server {
 	shared.once.Do(func() {
 		ctx, cancel := context.WithTimeout(context.Background(), setUpLimit)
 		defer cancel()
-		shared.server, shared.err = setUp(ctx, address, time.Second)
+		shared.server, shared.err = setUp(ctx, address, os.Getenv(mediaVariable), time.Second)
 	})
 	if shared.err != nil {
 		t.Fatalf("cannot set up the test server: %v", shared.err)
 	}
+	t.Cleanup(func() {
+		if t.Failed() {
+			t.Logf("this failed with Jellyfin %s", shared.server.Version)
+		}
+	})
 	return shared.server
 }
 
@@ -131,7 +140,7 @@ func loopbackURL(address string) (string, error) {
 	return base, nil
 }
 
-func setUp(ctx context.Context, address string, poll time.Duration) (*Server, error) {
+func setUp(ctx context.Context, address, media string, poll time.Duration) (*Server, error) {
 	base, err := loopbackURL(address)
 	if err != nil {
 		return nil, err
@@ -146,7 +155,11 @@ func setUp(ctx context.Context, address string, poll time.Duration) (*Server, er
 				return http.ErrUseLastResponse
 			},
 		},
-		poll: poll,
+		media: strings.TrimRight(media, "/"),
+		poll:  poll,
+	}
+	if s.media == "" {
+		s.media = defaultMedia
 	}
 	if err := s.waitUntilNew(ctx); err != nil {
 		return nil, err
@@ -201,14 +214,14 @@ func (s *Server) completeWizard(ctx context.Context) error {
 	return nil
 }
 
-// addMedia adds the libraries, which the server must have under /media, and
-// waits until it has scanned them.
+// addMedia adds the libraries from the server's media folder and waits until it
+// has scanned them.
 func (s *Server) addMedia(ctx context.Context) error {
 	for _, l := range []struct{ name, kind, path string }{
-		{"Movies", "movies", "/media/movies"},
-		{"Shows", "tvshows", "/media/shows"},
+		{"Movies", "movies", s.media + "/movies"},
+		{"Shows", "tvshows", s.media + "/shows"},
 	} {
-		query := url.Values{"name": {l.name}, "collectionType": {l.kind}, "refreshLibrary": {"true"}}
+		query := url.Values{"name": {l.name}, "collectionType": {l.kind}, "refreshLibrary": {"false"}}
 		options := map[string]any{"LibraryOptions": map[string]any{
 			"Enabled": true, "EnableRealtimeMonitor": false, "EnableInternetProviders": false,
 			"PathInfos": []any{map[string]string{"Path": l.path}},
@@ -234,7 +247,16 @@ func (s *Server) addMedia(ctx context.Context) error {
 		return errors.New("the new libraries are not in the list")
 	}
 
+	polls := 0
 	return s.until(ctx, "the library scan", func() (bool, error) {
+		// One scan for both libraries: the server may drop a request that comes in
+		// while it scans.
+		if polls%scanAgain == 0 {
+			if err := s.must(ctx, http.MethodPost, "/Library/Refresh", nil, nil); err != nil {
+				return false, err
+			}
+		}
+		polls++
 		var found struct {
 			Items []struct {
 				ID, Type     string
@@ -289,6 +311,21 @@ func (s *Server) must(ctx context.Context, method, path string, in, out any) err
 }
 
 func (s *Server) do(ctx context.Context, token core.Secret, method, path string, in any) (int, []byte, error) {
+	// A token brings its own device. Naming another one would add a session.
+	auth := `MediaBrowser Token="` + url.QueryEscape(token.Reveal()) + `"`
+	if token.IsEmpty() {
+		auth = deviceHeader(rand.Text())
+	}
+	return s.send(ctx, http.Header{"Authorization": {auth}}, method, path, in)
+}
+
+// deviceHeader is for a sign-in, which ends an earlier one on the same device.
+func deviceHeader(id string) string {
+	return `MediaBrowser Client="jellyttl-tests", Device="tests", DeviceId="` + id + `", Version="1"`
+}
+
+// send adds nothing to the header but the content type.
+func (s *Server) send(ctx context.Context, header http.Header, method, path string, in any) (int, []byte, error) {
 	ctx, cancel := context.WithTimeout(ctx, callLimit)
 	defer cancel()
 	var body io.Reader
@@ -303,16 +340,10 @@ func (s *Server) do(ctx context.Context, token core.Secret, method, path string,
 	if err != nil {
 		return 0, nil, err
 	}
+	req.Header = header.Clone()
 	if in != nil {
 		req.Header.Set("Content-Type", "application/json")
 	}
-	// Every sign-in is a new device, because signing in again on one may end the
-	// earlier session.
-	auth := `MediaBrowser Client="jellyttl-tests", Device="tests", DeviceId="` + rand.Text() + `", Version="1"`
-	if !token.IsEmpty() {
-		auth += `, Token="` + url.QueryEscape(token.Reveal()) + `"`
-	}
-	req.Header.Set("Authorization", auth)
 	resp, err := s.http.Do(req)
 	if err != nil {
 		return 0, nil, err
