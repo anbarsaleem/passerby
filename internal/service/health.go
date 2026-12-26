@@ -26,6 +26,7 @@ type health struct {
 	clock   core.Clock
 	limit   time.Duration
 	version string
+	guard   bool
 
 	mu   sync.Mutex
 	last time.Time
@@ -43,12 +44,13 @@ type healthStatus struct {
 	// LastSuccess is null before the first successful pass.
 	LastSuccess *time.Time `json:"last_success"`
 	Version     string     `json:"version"`
+	Guard       bool       `json:"guard"` // Whether it is on.
 }
 
 func (h *health) status() (int, healthStatus) {
 	h.mu.Lock()
 	defer h.mu.Unlock()
-	body := healthStatus{Status: "unhealthy", Version: h.version}
+	body := healthStatus{Status: "unhealthy", Version: h.version, Guard: h.guard}
 	if h.last.IsZero() {
 		return http.StatusServiceUnavailable, body
 	}

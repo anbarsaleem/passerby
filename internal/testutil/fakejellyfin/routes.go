@@ -99,7 +99,11 @@ func (s *Server) routes() {
 			c.fail(http.StatusBadRequest) // An API key has to name a user.
 			return
 		}
-		c.json(map[string]any{"Id": i.id, "Name": i.name, "ServerId": s.info.ID, "ParentId": i.library, "MediaType": "Video", "Type": "Movie"})
+		kind := "Movie"
+		if i.channel {
+			kind = "TvChannel"
+		}
+		c.json(map[string]any{"Id": i.id, "Name": i.name, "ServerId": s.info.ID, "ParentId": i.library, "MediaType": "Video", "Type": kind})
 	}))
 	s.route("GET /Items/{id}/File", signedIn, s.withItem(serveMedia))
 	s.route("GET /Items/{id}/Download", signedIn, func(c *call) {
@@ -159,7 +163,7 @@ func (s *Server) withSession(h func(*call, *session)) func(*call) {
 func (s *Server) withItem(h func(*call, item)) func(*call) {
 	return func(c *call) {
 		i, ok := s.items[c.id()]
-		if !ok || !canSee(c.who.user(), i.library) {
+		if !ok || !i.channel && !canSee(c.who.user(), i.library) {
 			c.fail(http.StatusNotFound)
 			return
 		}

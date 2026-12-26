@@ -55,6 +55,16 @@ func parseBaseURL(raw string, allowInsecure bool) (*url.URL, error) {
 	return u, nil
 }
 
+// Transport checks an address by the same rules as New and returns it with a new
+// transport that keeps to them.
+func Transport(address string, allowInsecure bool) (*url.URL, *http.Transport, error) {
+	u, err := parseBaseURL(address, allowInsecure)
+	if err != nil {
+		return nil, nil, err
+	}
+	return u, newTransport(u.Scheme == "http", allowInsecure), nil
+}
+
 func trimmedURL(u *url.URL) string {
 	return u.Scheme + "://" + u.Host + strings.TrimRight(u.EscapedPath(), "/")
 }

@@ -41,6 +41,7 @@ type env struct {
 	listen      func(context.Context) (net.Listener, error)
 	openWebhook func() (*Webhook, error)
 	id          string // Expected server ID.
+	guard       func(context.Context) error
 }
 
 func newEnv(t *testing.T) *env {
@@ -105,6 +106,7 @@ func (e *env) start() (cancel func(), wait func() error) {
 	opts := Options{
 		Link: e.link(), Clock: e.clock, Log: slog.New(slog.NewTextHandler(e.log, nil)), Version: "v1.2.3",
 		Listen: func(context.Context) (net.Listener, error) { return listener, nil }, OpenWebhook: e.openWebhook,
+		Guard: e.guard,
 	}
 	if e.listen != nil {
 		_ = listener.Close()

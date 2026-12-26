@@ -291,7 +291,7 @@ func TestHealthTellsLittle(t *testing.T) {
 	e.start()
 	e.clock.WaitForTimers(t, 1)
 	_, body := e.status()
-	want := map[string]any{"status": "ok", "version": "v1.2.3", "last_success": "2030-01-02T03:00:00Z"}
+	want := map[string]any{"status": "ok", "version": "v1.2.3", "last_success": "2030-01-02T03:00:00Z", "guard": false}
 	if len(body) != len(want) {
 		t.Errorf("got %v", body)
 	}
