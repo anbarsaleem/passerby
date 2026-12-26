@@ -26,7 +26,7 @@ func TestAmbiguousAddresses(t *testing.T) {
 		"GET /Artists/%252e%252e%252fVideos/" + id + "/stream", `GET /Artists/x%5C..%5CVideos/` + id + "/stream", "GET /Artists/%2525252525252e",
 		"GET /jellyfin/Videos/" + id + "/stream", "GET /emby/Videos/" + id + "/stream", "GET /a/b/audio/" + id + "/stream",
 		"POST /jellyfin/System/Restart", "GET /jellyfin/LiveTv/LiveStreamFiles/x/stream.ts", "GET /x/y%2FVideos/" + id + "/stream",
-		"GET http://x/Videos/" + id + "/stream", "GET http://x/web/index.html", "OPTIONS *", "GET x",
+		"GET http://x/Videos/" + id + "/stream", "GET http://x/web/index.html", "GET /Artists/Zo\xc3\xab", "GET /web/index.html?\xff", "OPTIONS *", "GET x",
 		"get /Videos/" + id + "/stream", "Get /web/index.html", "TRACE /", "CONNECT x:80", "PROPFIND /", "QUERY /Items",
 	} {
 		if got := e.raw(line + " HTTP/1.1\r\n" + host + "\r\n"); !slices.Equal(got, []int{400}) {

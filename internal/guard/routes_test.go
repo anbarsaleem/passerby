@@ -75,6 +75,7 @@ func TestLiveTV(t *testing.T) {
 	e.want(403, "GET", "/Videos/"+e.film+"/stream?LiveStreamId=x", e.guest)
 	e.want(200, "GET", "/Videos/"+e.film+"/stream?LiveStreamId=x", e.sam)
 	e.want(400, "GET", "/Videos/"+e.film+"/stream?mediaSourceId=tuner_1", e.sam)
+	e.want(200, "GET", "/Videos/"+e.film+"/stream?mediaSourceId=tuner_1", e.key) // It may see everything.
 }
 
 func TestEveryIDCounts(t *testing.T) {

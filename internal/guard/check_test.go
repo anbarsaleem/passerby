@@ -182,6 +182,13 @@ func TestServerTrouble(t *testing.T) {
 	})
 	e.want(502, "GET", paths[0], e.sam)
 	e.want(403, "GET", paths[1], e.sam)
+	for _, policy := range []string{`{"IsAdministrator":false}`, `{"IsAdministrator":false,"BlockedTags":1}`, `{"BlockedTags":[]}`} {
+		e.clock.Advance(approvalAge)
+		e.answer(nil, func(w http.ResponseWriter, _ *http.Request) {
+			_, _ = w.Write([]byte(`{"Id":"` + strings.Repeat("a", 32) + `","Policy":` + policy + `}`))
+		})
+		e.want(403, "GET", paths[1], e.sam) // It could be a guest's.
+	}
 	e.answer(nil, func(http.ResponseWriter, *http.Request) { panic(http.ErrAbortHandler) })
 	e.guard.callers, e.guard.items = newCache[caller](e.clock), newCache[item](e.clock)
 	each("dropped", 502)
@@ -209,7 +216,12 @@ func TestServerSlow(t *testing.T) {
 
 func TestLoop(t *testing.T) {
 	e := newEnv(t, options{})
-	h := http.Header{loopHeader: {e.guard.id}}
+	e.want(200, "GET", "/Videos/"+e.film+"/stream", e.guest)
+	arrived, checks := e.requests()
+	h := http.Header{loopHeader: arrived[0].Header[loopHeader]}
+	if h[loopHeader] == nil || checks[0].Header.Get(loopHeader) != h[loopHeader][0] {
+		t.Error("a request does not say that it comes from the guard")
+	}
 	if status, _ := e.send("GET", "/", h, ""); status != http.StatusLoopDetected {
 		t.Errorf("status %d", status)
 	}

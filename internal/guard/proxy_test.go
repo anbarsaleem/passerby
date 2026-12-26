@@ -95,6 +95,7 @@ func TestStreaming(t *testing.T) {
 	e := newEnv(t, options{})
 	next, ended := make(chan struct{}), make(chan struct{})
 	e.answer(func(w http.ResponseWriter, r *http.Request) {
+		w.Header().Set("Content-Length", "1000000") // Without one, the proxy flushes by itself.
 		for {
 			_, _ = io.WriteString(w, "part")
 			_ = http.NewResponseController(w).Flush()
@@ -328,6 +329,41 @@ func TestRunCutsEndlessRequests(t *testing.T) {
 		t.Error("the client takes the answer for complete")
 	}
 	<-ended
+}
+
+// TestRunEndsWebSockets: Shutdown does not know them.
+func TestRunEndsWebSockets(t *testing.T) {
+	e := newEnv(t, options{})
+	e.answer(func(w http.ResponseWriter, _ *http.Request) {
+		conn, rw, err := http.NewResponseController(w).Hijack()
+		if err != nil {
+			t.Error(err)
+			return
+		}
+		_, _ = rw.WriteString("HTTP/1.1 101 Switching Protocols\r\nConnection: Upgrade\r\nUpgrade: websocket\r\n\r\nhello")
+		_ = rw.Flush()
+		_, _ = io.Copy(io.Discard, conn)
+		_ = conn.Close()
+	}, nil)
+	address, stop, done := e.runGuard()
+	conn, err := net.Dial("tcp", address)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer func() { _ = conn.Close() }()
+	_ = conn.SetDeadline(time.Now().Add(stopTimeout + 5*time.Second))
+	_, _ = io.WriteString(conn, "GET /socket HTTP/1.1\r\nHost: x\r\nConnection: Upgrade\r\nUpgrade: websocket\r\n\r\n")
+	r := bufio.NewReader(conn)
+	if _, err := r.ReadString('o'); err != nil { // Of hello or Protocols: it is open.
+		t.Fatal(err)
+	}
+	stop()
+	if err := <-done; err != nil {
+		t.Error(err)
+	}
+	if _, err := io.Copy(io.Discard, r); err != nil {
+		t.Errorf("the connection stays open: %v", err)
+	}
 }
 
 func TestRunNeedsItsPort(t *testing.T) {

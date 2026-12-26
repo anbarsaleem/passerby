@@ -181,10 +181,9 @@ func (g *Guard) serve(ctx context.Context, listener net.Listener) error {
 	grace, cancel := context.WithTimeout(requests, stopTimeout)
 	defer cancel()
 	if server.Shutdown(grace) != nil {
-		cut()
 		_ = server.Close()
 	}
-	return nil
+	return nil // Now the rest is cut.
 }
 
 // newServer has no limit for a whole request or answer: a film takes hours.
