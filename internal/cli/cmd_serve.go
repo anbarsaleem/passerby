@@ -26,7 +26,8 @@ const (
 	envWebhookFile  = "JELLYTTL_WEBHOOK_URL_FILE"
 )
 
-const sourceHelp = "Without --server, the server can also come from the environment:\n" +
+const sourceHelp = "Instead of a saved server, the server can come from the environment. These\n" +
+	"variables win over the default server and cannot be combined with --server:\n" +
 	"  " + envURL + "           address of the server\n" +
 	"  " + envKeyFile + "  file with an API key\n" +
 	"  " + envServerID + "     ID the server must have (recommended)\n" +
@@ -45,11 +46,17 @@ func serveCommands(deps *Deps) []*cobra.Command {
 			if err != nil {
 				return err
 			}
-			link, hint, err := openLink(deps, server)
+			target, err := openLink(deps, server)
 			if err != nil {
 				return err
 			}
-			opts := service.Options{Link: link, Clock: deps.Clock, Log: log, Version: deps.Version.Version}
+			log.Info("using this server", "address", target.address, "from", target.from)
+			if target.overridden {
+				log.Warn("the environment variables win over the saved servers, which are not used")
+			}
+			opts := service.Options{
+				Link: target.link, Hint: target.hint, Clock: deps.Clock, Log: log, Version: deps.Version.Version,
+			}
 			if webhookFile == "" {
 				webhookFile = deps.Getenv(envWebhookFile)
 			}
@@ -64,7 +71,7 @@ func serveCommands(deps *Deps) []*cobra.Command {
 					return fmt.Errorf("cannot answer health checks: %w", err)
 				}
 			}
-			return hint(service.Run(cmd.Context(), opts))
+			return service.Run(cmd.Context(), opts)
 		},
 	}
 	serverFlag(serve, &server)
@@ -125,28 +132,55 @@ func openWebhook(path string) (*service.Webhook, error) {
 	return service.NewWebhook(address.Token)
 }
 
-// openLink finds the server for commands that run unattended. hint adds the
-// solution to an error, if there is one.
-func openLink(deps *Deps, name string) (link *app.Link, hint func(error) error, err error) {
-	var source app.Source
-	if name == "" && usesEnvironment(deps) {
-		hint = environmentHint
-		source, err = environmentServer(deps)
-	} else {
-		var store *config.Store
-		if store, err = config.Open(deps.Getenv); err != nil {
-			return nil, nil, fmt.Errorf("%w, or set %s and %s", err, envURL, envKeyFile)
+// target is the server that an unattended command works on.
+type target struct {
+	link *app.Link
+	hint func(error) error // Adds the solution to an error, if there is one.
+
+	address, from string // For the log.
+	overridden    bool   // There are saved servers, but the environment wins.
+}
+
+// openLink finds the server without contacting it.
+func openLink(deps *Deps, name string) (target, error) {
+	if usesEnvironment(deps) {
+		if name != "" {
+			return target{}, errors.New("--server and the JELLYTTL_ variables for a server contradict each other: use only one of them")
 		}
-		hint = func(err error) error { return connectHint(err, store, name) }
-		source, err = app.SavedServer(store, name)
-		if errors.Is(err, config.ErrNoDefault) {
-			return nil, nil, fmt.Errorf("%w, or set %s and %s", hint(err), envURL, envKeyFile)
+		source, address, err := environmentServer(deps)
+		if err != nil {
+			return target{}, environmentHint(err)
 		}
+		store, err := config.Open(deps.Getenv)
+		return target{
+			link: app.NewLink(source, deps.Clock, deps.Version.Version), hint: environmentHint,
+			address: address, from: "environment variables", overridden: err == nil && len(store.Servers()) > 0,
+		}, nil
 	}
+	store, err := config.Open(deps.Getenv)
 	if err != nil {
-		return nil, nil, hint(err)
+		return target{}, fmt.Errorf("%w, or set %s and %s", err, envURL, envKeyFile)
 	}
-	return app.NewLink(source, deps.Clock, deps.Version.Version), hint, nil
+	hint := func(err error) error { return connectHint(err, store, name) }
+	if name == "" {
+		server, err := store.Default()
+		if err != nil {
+			return target{}, fmt.Errorf("%w, or set %s and %s", hint(err), envURL, envKeyFile)
+		}
+		name = server.Name
+	}
+	source, err := app.SavedServer(store, name)
+	if err != nil {
+		return target{}, hint(err)
+	}
+	server, err := store.Server(name)
+	if err != nil {
+		return target{}, err
+	}
+	return target{
+		link: app.NewLink(source, deps.Clock, deps.Version.Version), hint: hint,
+		address: server.URL, from: fmt.Sprintf("saved server %q", name),
+	}, nil
 }
 
 func usesEnvironment(deps *Deps) bool {
@@ -158,27 +192,27 @@ func usesEnvironment(deps *Deps) bool {
 	return false
 }
 
-func environmentServer(deps *Deps) (app.Source, error) {
+func environmentServer(deps *Deps) (source app.Source, address string, err error) {
 	if deps.Getenv("JELLYTTL_API_KEY") != "" {
-		return app.Source{}, fmt.Errorf("JELLYTTL_API_KEY is not supported, because others can see it there: "+
+		return app.Source{}, "", fmt.Errorf("JELLYTTL_API_KEY is not supported, because others can see it there: "+
 			"put the key in a file and set %s to its path", envKeyFile)
 	}
 	url, keyFile := deps.Getenv(envURL), deps.Getenv(envKeyFile)
 	if url == "" || keyFile == "" {
-		return app.Source{}, fmt.Errorf("set both %s and %s, or choose a saved server with --server", envURL, envKeyFile)
+		return app.Source{}, "", fmt.Errorf("set both %s and %s, or choose a saved server with --server", envURL, envKeyFile)
 	}
 	allowHTTP := false
 	if text := deps.Getenv(envAllowHTTP); text != "" {
-		var err error
 		if allowHTTP, err = strconv.ParseBool(text); err != nil {
-			return app.Source{}, fmt.Errorf("%s must be true or false", envAllowHTTP)
+			return app.Source{}, "", fmt.Errorf("%s must be true or false", envAllowHTTP)
 		}
 	}
-	source, err := app.DirectServer(url, keyFile, deps.Getenv(envServerID), allowHTTP)
+	source, err = app.DirectServer(url, keyFile, deps.Getenv(envServerID), allowHTTP)
 	if err != nil {
-		return app.Source{}, fmt.Errorf("%s: %w", envURL, err)
+		return app.Source{}, "", fmt.Errorf("%s: %w", envURL, err)
 	}
-	return source, nil
+	address, err = config.NormalizeURL(url)
+	return source, address, err
 }
 
 func environmentHint(err error) error {
@@ -196,13 +230,13 @@ func environmentHint(err error) error {
 // connectOnce is connect for commands that run unattended. It also compares the
 // clocks and accepts a server from the environment.
 func connectOnce(ctx context.Context, deps *Deps, name string) (app.Connection, error) {
-	link, hint, err := openLink(deps, name)
+	target, err := openLink(deps, name)
 	if err != nil {
 		return app.Connection{}, err
 	}
-	checked, err := link.Check(ctx)
+	checked, err := target.link.Check(ctx)
 	if err != nil {
-		return app.Connection{}, hint(err)
+		return app.Connection{}, target.hint(err)
 	}
 	if warning := checked.Clock.Warning(); warning != "" {
 		_, _ = fmt.Fprintln(deps.Err, "Warning:", warning)

@@ -10,13 +10,15 @@ import (
 	"sync"
 	"time"
 
+	"github.com/anbarsaleem/jellyttl/internal/app"
 	"github.com/anbarsaleem/jellyttl/internal/core"
 	"github.com/anbarsaleem/jellyttl/internal/reaper"
 )
 
 const (
 	troubleDelay = 5 * time.Minute
-	// noticePause is the shortest time between two messages about one problem.
+	// noticePause is the shortest time between two reports of one problem. The news
+	// that it is over does not wait.
 	noticePause   = time.Hour
 	reminderPause = 24 * time.Hour
 	// retryPause doubles with each failure, up to noticePause.
@@ -36,12 +38,13 @@ type problem struct {
 	text   string
 	key    string // Changes when there is something new to tell.
 
-	told     bool // The last message said that it is wrong.
-	toldKey  string
-	toldAt   time.Time
-	next     time.Time // No message before this.
-	failures int
-	busy     bool // A message is on its way.
+	told       bool // The last message said that it is wrong.
+	toldKey    string
+	toldAt     time.Time
+	nextReport time.Time // No report before this.
+	nextOver   time.Time // The same for the news that it is over.
+	failures   int
+	busy       bool // A message is on its way.
 }
 
 func (p *problem) set(active bool, text, key string, now time.Time) {
@@ -59,16 +62,16 @@ func (p *problem) set(active bool, text, key string, now time.Time) {
 
 // message returns what to send now, or nothing.
 func (p *problem) message(now time.Time) string {
-	if p.busy || now.Before(p.next) {
+	if p.busy {
 		return ""
 	}
 	if !p.active {
-		if !p.told {
+		if !p.told || now.Before(p.nextOver) {
 			return ""
 		}
 		return fmt.Sprintf("%s (since %s)", p.over, p.ended.UTC().Format("2006-01-02 15:04 UTC"))
 	}
-	if now.Sub(p.since) < p.delay || p.told && p.toldKey == p.key && now.Sub(p.toldAt) < reminderPause {
+	if now.Before(p.nextReport) || now.Sub(p.since) < p.delay || p.told && p.toldKey == p.key && now.Sub(p.toldAt) < reminderPause {
 		return ""
 	}
 	return p.text
@@ -88,6 +91,7 @@ type notices struct {
 	pass      problem
 	failed    problem
 	malformed problem
+	clocks    problem
 }
 
 func newNotices(webhook *Webhook, clock core.Clock, log *slog.Logger) *notices {
@@ -97,6 +101,7 @@ func newNotices(webhook *Webhook, clock core.Clock, log *slog.Logger) *notices {
 		pass:      problem{delay: troubleDelay, over: "Expired users are being removed again."},
 		failed:    problem{over: "No expired user is left waiting for removal."},
 		malformed: problem{over: "Every temporary user has a readable expiry again."},
+		clocks:    problem{delay: troubleDelay, over: "The clocks of this machine and the server agree again."},
 	}
 }
 
@@ -106,7 +111,7 @@ func (n *notices) close() {
 }
 
 // update takes in how a pass went and sends what is due.
-func (n *notices) update(res reaper.Result, err error) {
+func (n *notices) update(res reaper.Result, err error, clock app.ClockCheck) {
 	if n.webhook == nil {
 		return
 	}
@@ -127,8 +132,10 @@ func (n *notices) update(res reaper.Result, err error) {
 		list, key = listUsers(res.Malformed)
 		n.malformed.set(len(res.Malformed) > 0,
 			"The expiry of these users cannot be read, so they are never removed. Look at them in the dashboard: "+list, key, now)
+		kind := clockKind(clock)
+		n.clocks.set(kind != "", "Users may be removed at the wrong time: "+clock.Warning(), kind, now)
 	}
-	for _, p := range []*problem{&n.pass, &n.failed, &n.malformed} {
+	for _, p := range []*problem{&n.pass, &n.failed, &n.malformed, &n.clocks} {
 		if message := p.message(now); message != "" {
 			p.busy = true
 			active, key := p.active, p.key
@@ -146,17 +153,24 @@ func (n *notices) send(p *problem, message string, active bool, key string) {
 	defer n.mu.Unlock()
 	now := n.clock.Now()
 	p.busy = false
+	next := &p.nextOver
+	if active {
+		next = &p.nextReport
+	}
 	switch {
 	case err == nil:
-		p.told, p.toldKey, p.toldAt = active, key, now
-		p.next, p.failures = now.Add(noticePause), 0
+		p.told, p.failures = active, 0
+		if active {
+			p.toldKey, p.toldAt = key, now
+			p.nextReport, p.nextOver = now.Add(noticePause), time.Time{}
+		}
 		return
 	case errors.Is(err, errMaybePosted):
 		// It counts as a message, but is sent again after the pause.
 		p.told, p.toldKey = true, ""
-		p.next = now.Add(noticePause)
+		*next = now.Add(noticePause)
 	default:
-		p.next = now.Add(min(retryPause<<min(p.failures, 10), noticePause))
+		*next = now.Add(min(retryPause<<min(p.failures, 10), noticePause))
 		p.failures++
 	}
 	n.log.Warn("a notice could not be delivered to the webhook, will try again", "error", err.Error())

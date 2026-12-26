@@ -58,6 +58,13 @@ func (e *env) setKey(key core.Secret) {
 	}
 }
 
+func (e *env) rename(from, to string) {
+	e.t.Helper()
+	if err := os.Rename(from, to); err != nil {
+		e.t.Fatal(err)
+	}
+}
+
 func (e *env) guest(name string, in time.Duration) string {
 	id := e.fake.AddUser(name, "pw", false)
 	e.fake.EditPolicy(id, func(p *core.Policy) {

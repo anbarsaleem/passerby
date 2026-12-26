@@ -10,6 +10,7 @@ import (
 	"testing"
 	"time"
 
+	"github.com/anbarsaleem/jellyttl/internal/app"
 	"github.com/anbarsaleem/jellyttl/internal/core"
 	"github.com/anbarsaleem/jellyttl/internal/reaper"
 	"github.com/anbarsaleem/jellyttl/internal/testutil/fakeclock"
@@ -22,10 +23,12 @@ type noticeEnv struct {
 	n     *notices
 	clock *fakeclock.Clock
 	log   *buffer
+	// clocks is what every pass finds.
+	clocks app.ClockCheck
 }
 
 func newNoticeEnv(t *testing.T) *noticeEnv {
-	e := &noticeEnv{T: t, clock: fakeclock.New(start), log: &buffer{}}
+	e := &noticeEnv{T: t, clock: fakeclock.New(start), log: &buffer{}, clocks: app.ClockCheck{Known: true}}
 	var hook *Webhook
 	e.chat, hook = newChat(t)
 	e.n = newNotices(hook, e.clock, slog.New(slog.NewTextHandler(e.log, nil)))
@@ -42,7 +45,7 @@ func newNoticeEnv(t *testing.T) *noticeEnv {
 func (e *noticeEnv) pass(d time.Duration, res reaper.Result, err error) []string {
 	e.Helper()
 	e.clock.Advance(d)
-	e.n.update(res, err)
+	e.n.update(res, err, e.clocks)
 	e.n.sending.Wait()
 	return e.chat.take()
 }
@@ -74,10 +77,7 @@ func TestTroubleIsToldAfterFiveMinutesAndWhenOver(t *testing.T) {
 	e.want(e.pass(5*time.Minute-1, reaper.Result{}, down))
 	e.want(e.pass(1, reaper.Result{}, down), "the server is unavailable: connection failed")
 	e.want(e.pass(time.Minute, reaper.Result{}, down))
-	// Even the good news waits for an hour after the last message.
-	e.want(e.pass(time.Minute, reaper.Result{}, nil))
-	e.want(e.pass(58*time.Minute-1, reaper.Result{}, nil))
-	e.want(e.pass(1, reaper.Result{}, nil), "being removed again. (since 2030-01-02 03:07 UTC)")
+	e.want(e.pass(time.Minute, reaper.Result{}, nil), "being removed again. (since 2030-01-02 03:07 UTC)")
 	e.want(e.pass(24*time.Hour, reaper.Result{}, nil))
 }
 
@@ -89,25 +89,61 @@ func TestShortTroubleIsNotTold(t *testing.T) {
 	}
 }
 
-func TestAtMostOneMessagePerProblemPerHour(t *testing.T) {
+func TestReportsAreAnHourApartAndTheEndIsToldAtOnce(t *testing.T) {
 	e := newNoticeEnv(t)
-	var sent []time.Duration
+	var lastReport time.Time
+	reports, told := 0, false
 	for i := range 24 * 60 { // A day of trouble that comes, goes and changes.
 		res := reaper.Result{}
 		if i%3 != 0 {
 			res = failed(reaper.User{ID: fmt.Sprint(i % 7), Name: "sam"})
 		}
-		for range e.pass(time.Minute, res, nil) {
-			sent = append(sent, e.clock.Now().Sub(start))
+		got := e.pass(time.Minute, res, nil)
+		wantOver := told && len(res.Failed) == 0
+		switch {
+		case len(got) > 1, wantOver != (len(got) == 1 && strings.Contains(got[0], "No expired user is left")):
+			t.Fatalf("minute %d: got %q, want the end told: %v", i, got, wantOver)
+		case wantOver:
+			told = false
+		case len(got) == 1:
+			now := e.clock.Now()
+			if reports > 0 && now.Sub(lastReport) < time.Hour {
+				t.Errorf("reports at %v and %v", lastReport, now)
+			}
+			reports, lastReport, told = reports+1, now, true
 		}
 	}
-	if len(sent) < 12 {
-		t.Errorf("only %d messages", len(sent))
+	if reports < 20 {
+		t.Errorf("only %d reports", reports)
 	}
-	for i := 1; i < len(sent); i++ {
-		if sent[i]-sent[i-1] < time.Hour {
-			t.Errorf("messages at %v and %v", sent[i-1], sent[i])
-		}
+}
+
+func TestRefusedEndIsSentAgain(t *testing.T) {
+	e := newNoticeEnv(t)
+	e.want(e.pass(0, failed(sam), nil), "sam")
+	e.chat.setAnswer(func(w http.ResponseWriter, _ *http.Request) { w.WriteHeader(http.StatusBadGateway) })
+	e.pass(time.Minute, reaper.Result{}, nil)
+	e.chat.setAnswer(nil)
+	e.want(e.pass(time.Minute-1, reaper.Result{}, nil))
+	e.want(e.pass(1, reaper.Result{}, nil), "No expired user is left")
+	e.want(e.pass(time.Minute, failed(sam), nil)) // Reported less than an hour ago.
+	e.want(e.pass(time.Hour, failed(sam), nil), "sam")
+}
+
+func TestClockTroubleIsTold(t *testing.T) {
+	for want, clock := range map[string]app.ClockCheck{
+		"does not report its time": {},
+		"clock is 2m0s ahead of":   {Known: true, Ahead: 2 * time.Minute},
+		"clock is 1m0s behind":     {Known: true, Ahead: -time.Minute},
+	} {
+		e := newNoticeEnv(t)
+		e.clocks = clock
+		e.want(e.pass(0, reaper.Result{}, nil))
+		e.want(e.pass(5*time.Minute, reaper.Result{}, nil), want)
+		e.want(e.pass(time.Minute, reaper.Result{}, nil))
+		e.clocks = app.ClockCheck{Known: true, Ahead: 59 * time.Second}
+		e.want(e.pass(time.Minute, reaper.Result{}, core.ErrUnavailable)) // Says nothing about clocks.
+		e.want(e.pass(time.Minute, reaper.Result{}, nil), "agree again")
 	}
 }
 

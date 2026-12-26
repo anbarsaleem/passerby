@@ -66,7 +66,7 @@ type Source struct {
 }
 
 // SavedServer reads a saved server. An empty name means the one that is the
-// default now.
+// default now. It fails if the server is unknown or its address is not allowed.
 func SavedServer(store *config.Store, name string) (Source, error) {
 	if name == "" {
 		server, err := store.Default()
@@ -74,6 +74,13 @@ func SavedServer(store *config.Store, name string) (Source, error) {
 			return Source{}, err
 		}
 		name = server.Name
+	}
+	server, err := store.Server(name)
+	if err == nil {
+		err = checkAddress(server)
+	}
+	if err != nil {
+		return Source{}, fmt.Errorf("server %q: %w", name, err)
 	}
 	return Source{func() (config.Server, core.Credential, error) {
 		server, credential, err := store.Load(name)
@@ -92,10 +99,18 @@ func DirectServer(url, keyFile, serverID string, allowInsecure bool) (Source, er
 		return Source{}, err
 	}
 	server := config.Server{URL: url, ServerID: serverID, DeviceID: "jellyttl-service", AllowInsecure: allowInsecure}
+	if err := checkAddress(server); err != nil {
+		return Source{}, err
+	}
 	return Source{func() (config.Server, core.Credential, error) {
 		credential, err := config.ReadCredentialFile(keyFile, core.CredentialAPIKey)
 		return server, credential, err
 	}}, nil
+}
+
+func checkAddress(server config.Server) error {
+	_, err := newClient(server, core.Credential{}, "")
+	return err
 }
 
 // Link is a connection for long use, checked again before each use. It is not
@@ -145,12 +160,9 @@ func (l *Link) Check(ctx context.Context) (Checked, error) {
 
 	want := l.server.ServerID
 	if want == "" {
-		if l.pinned == "" {
-			l.pinned = info.ID
-		}
 		want = l.pinned
 	}
-	if info.ID != want {
+	if want != "" && info.ID != want {
 		return Checked{}, fmt.Errorf("%w: the credential was not sent", core.ErrServerMismatch)
 	}
 	if !l.verified {
@@ -158,6 +170,9 @@ func (l *Link) Check(ctx context.Context) (Checked, error) {
 			return Checked{}, err
 		}
 		l.verified = true
+		if want == "" { // Not earlier: a server that refuses the key is the wrong one.
+			l.pinned = info.ID
+		}
 	}
 	return Checked{
 		Connection: Connection{Client: l.client, Server: l.server, Identity: l.identity},

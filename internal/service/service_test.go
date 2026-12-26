@@ -1,7 +1,6 @@
 package service
 
 import (
-	"errors"
 	"net/http"
 	"slices"
 	"strings"
@@ -54,8 +53,8 @@ func TestWaitsForAServerThatStartsLater(t *testing.T) {
 			t.Fatalf("pause %d was longer than %ds", i, pause)
 		}
 	}
-	if n := strings.Count(e.log.String(), "level=WARN"); n != 1 {
-		t.Errorf("%d warnings, want 1:\n%s", n, e.log)
+	if n := strings.Count(e.log.String(), "level=ERROR"); n != 1 {
+		t.Errorf("%d errors, want 1:\n%s", n, e.log)
 	}
 	e.door.SetTarget(e.fake.URL())
 	e.step(time.Minute)
@@ -76,23 +75,67 @@ func TestStopsWhileWaitingForTheServer(t *testing.T) {
 	}
 }
 
-func TestWrongConfigurationEndsAtOnce(t *testing.T) {
+func TestTroubleAtTheStartIsToldAndRetried(t *testing.T) {
 	for name, tc := range map[string]struct {
-		change func(*env)
-		want   error
+		change, repair func(*env)
+		want           string
 	}{
-		"server ID": {func(e *env) { e.id = "expected" }, core.ErrServerMismatch},
-		"key":       {func(e *env) { e.setKey(core.NewSecret("wrong")) }, core.ErrUnauthorized},
-		"not admin": {func(e *env) { e.fake.Fail("GET", "/Auth/Providers", 403) }, core.ErrNotAdmin},
-		"no file":   {func(e *env) { e.keyPath += "-missing" }, nil},
+		"server ID": {
+			func(e *env) { e.door.SetTarget(fakejellyfin.New(e.t).URL()) },
+			func(e *env) { e.door.SetTarget(e.fake.URL()) }, core.ErrServerMismatch.Error(),
+		},
+		"key": {
+			func(e *env) { e.setKey(core.NewSecret("wrong")) },
+			func(e *env) { e.setKey(e.fake.AddAPIKey()) }, core.ErrUnauthorized.Error(),
+		},
+		"not admin": {
+			func(e *env) { e.setKey(e.fake.AddSession(e.fake.AddUser("kim", "pw", false), "tv").Token) },
+			func(e *env) { e.setKey(e.fake.AddAPIKey()) }, core.ErrNotAdmin.Error(),
+		},
+		"no key file": {
+			func(e *env) { e.rename(e.keyPath, e.keyPath+".away") },
+			func(e *env) { e.rename(e.keyPath+".away", e.keyPath) }, "cannot read the credential file",
+		},
 	} {
 		t.Run(name, func(t *testing.T) {
 			e := newEnv(t)
+			c, hook := newChat(t)
+			e.webhook = hook
+			guest := e.guest("sam", -time.Hour)
 			tc.change(e)
-			_, wait := e.start()
-			err := wait()
-			if err == nil || tc.want != nil && !errors.Is(err, tc.want) {
-				t.Errorf("got %v", err)
+			cancel, wait := e.start()
+			e.clock.WaitForTimers(t, 1)
+			e.wantStatus(503)
+			contains(t, e.log.String(), "level=ERROR", "will keep trying", tc.want)
+			for _, pause := range []time.Duration{1, 2, 4, 8, 16, 32, 60, 60, 60} { // 243 seconds.
+				calls := e.door.Calls()
+				e.step(pause * time.Second)
+				if e.door.Calls() == calls && name != "no key file" { // Without a key nobody is asked.
+					t.Errorf("no new try after %d seconds", pause)
+				}
+			}
+			if c.count() != 0 {
+				t.Error("told before 5 minutes were over")
+			}
+			e.step(time.Minute)
+			eventually(t, "a notice", func() bool { return c.count() == 1 })
+			contains(t, strings.Join(c.take(), ""), "not being removed", tc.want)
+			if n := strings.Count(e.log.String(), "level=ERROR"); n != 1 {
+				t.Errorf("%d errors logged:\n%s", n, e.log)
+			}
+			if !e.exists(guest) {
+				t.Fatal("removed without permission")
+			}
+
+			tc.repair(e)
+			e.step(time.Minute)
+			if e.exists(guest) {
+				t.Error("not removed after the repair")
+			}
+			e.wantStatus(200)
+			cancel()
+			if err := wait(); err != nil {
+				t.Error(err)
 			}
 		})
 	}

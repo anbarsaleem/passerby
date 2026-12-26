@@ -104,6 +104,19 @@ func TestLinkPinsTheFirstServerItFinds(t *testing.T) {
 	}
 }
 
+func TestAServerThatRefusesTheKeyIsNotPinned(t *testing.T) {
+	right, wrong := fakejellyfin.New(t), fakejellyfin.New(t)
+	door := frontdoor.New(t, core.RealClock{}, wrong.URL())
+	link := directLink(t, core.RealClock{}, door.URL(), "", right.AddAPIKey())
+	if _, err := link.Check(t.Context()); !errors.Is(err, core.ErrUnauthorized) {
+		t.Errorf("got %v", err)
+	}
+	door.SetTarget(right.URL())
+	if checked, err := link.Check(t.Context()); err != nil || checked.FoundID != right.Info().ID {
+		t.Errorf("got %+v, %v", checked, err)
+	}
+}
+
 func TestLinkSendsTheKeyOnlyWhereItBelongs(t *testing.T) {
 	fake := fakejellyfin.New(t)
 	link := directLink(t, core.RealClock{}, fake.URL(), "expected", fake.AddAPIKey())

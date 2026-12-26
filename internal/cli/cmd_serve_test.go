@@ -4,6 +4,7 @@ import (
 	"bytes"
 	"context"
 	"encoding/json"
+	"io"
 	"net"
 	"os"
 	"path/filepath"
@@ -147,13 +148,15 @@ func TestServeConfigurationErrors(t *testing.T) {
 		"bad address":     {func(e *serveEnv) { e.env[envURL] = "https://alex:hunter2@jellyfin.example.com" }, "", 1, envURL + ": the address must not contain"},
 		"plain HTTP":      {func(e *serveEnv) { e.env[envURL] = "http://jellyfin:8096" }, "", 1, "set JELLYTTL_ALLOW_HTTP=true"},
 		"bad switch":      {func(e *serveEnv) { e.env[envAllowHTTP] = "maybe" }, "", 1, "must be true or false"},
-		"wrong server":    {func(e *serveEnv) { e.env[envServerID] = "other" }, "", 1, "check JELLYTTL_URL and JELLYTTL_SERVER_ID"},
-		"wrong key":       {func(e *serveEnv) { e.env[envKeyFile] = e.file("key", "hunter2") }, "", 1, "put a valid API key in the file"},
+		"public HTTP": {func(e *serveEnv) {
+			e.env[envURL], e.env[envAllowHTTP] = "http://203.0.113.5", "true"
+		}, "", 1, "only possible on a private network"},
 		"bad webhook":     {func(e *serveEnv) { e.env[envWebhookFile] = e.file("hook", "http://203.0.113.5/hunter2") }, "", 1, "must use https://"},
 		"no webhook file": {func(e *serveEnv) { e.env[envWebhookFile] = "/nonexistent/hunter2" }, "", 1, "webhook address file"},
 		"log format":      {nil, "--log-format xml", 2, "must be text or json"},
 		"health address":  {nil, "--health-listen 127.0.0.1:bad", 1, "cannot answer health checks"},
-		"saved server":    {nil, "--server home", 1, "no saved server"},
+		"saved server":    {func(e *serveEnv) { e.env = map[string]string{"HOME": e.env["HOME"]} }, "--server home", 1, "no saved server"},
+		"both kinds":      {nil, "--server home", 1, "contradict each other"},
 	} {
 		t.Run(name, func(t *testing.T) {
 			e := newServeEnv(t, core.RealClock{})
@@ -171,6 +174,73 @@ func TestServeConfigurationErrors(t *testing.T) {
 				t.Errorf("code %d, err %q", code, errOut)
 			}
 		})
+	}
+}
+
+// serveUntil runs serve until its log contains want, and returns the log.
+func (e *serveEnv) serveUntil(want string, args ...string) string {
+	e.t.Helper()
+	ctx, cancel := context.WithCancel(e.t.Context())
+	defer cancel()
+	log := &syncBuffer{}
+	done := make(chan int, 1)
+	go func() {
+		done <- Run(ctx, append([]string{"serve", "--health-listen", "off"}, args...), &Deps{
+			In: strings.NewReader(""), Out: io.Discard, Err: log, Clock: e.clock,
+			Getenv: func(name string) string { return e.env[name] }, IsTerminal: func(any) bool { return false },
+		})
+	}()
+	for deadline := time.Now().Add(5 * time.Second); !strings.Contains(log.String(), want); time.Sleep(10 * time.Millisecond) {
+		if time.Now().After(deadline) {
+			e.t.Errorf("%q was never logged:\n%s", want, log)
+			break
+		}
+	}
+	cancel()
+	if code := <-done; code != ExitOK {
+		e.t.Errorf("code %d:\n%s", code, log)
+	}
+	if strings.Contains(log.String(), "hunter2") {
+		e.t.Errorf("a secret was logged:\n%s", log)
+	}
+	return log.String()
+}
+
+func TestServeKeepsTryingAndSaysHowToSolveIt(t *testing.T) {
+	e := newServeEnv(t, core.RealClock{})
+	id := e.env[envServerID]
+	e.env[envServerID] = "other"
+	if log := e.serveUntil("check JELLYTTL_URL and JELLYTTL_SERVER_ID"); !strings.Contains(log, "will keep trying") {
+		t.Errorf("log: %s", log)
+	}
+	e.env[envServerID], e.env[envKeyFile] = id, e.file("key", "hunter2")
+	e.serveUntil("put a valid API key in the file")
+	e.env[envKeyFile] += "-missing"
+	e.serveUntil("cannot read the credential file")
+}
+
+func TestServeSaysWhichServerItUses(t *testing.T) {
+	e := newServeEnv(t, core.RealClock{})
+	const wins = "win over the saved servers"
+	log := e.serveUntil("connected to the server")
+	if !strings.Contains(log, `address=`+e.door.URL()+` from="environment variables"`) || strings.Contains(log, wins) {
+		t.Errorf("environment: %s", log)
+	}
+
+	code, _, errOut := e.run(t.Context(), "server", "add", "home", "--url", e.fake.URL(), "--api-key-file", e.env[envKeyFile])
+	if code != ExitOK {
+		t.Fatal(errOut)
+	}
+	if log := e.serveUntil("connected to the server"); !strings.Contains(log, wins) || !strings.Contains(log, "address="+e.door.URL()) {
+		t.Errorf("both: %s", log)
+	}
+
+	e.env = map[string]string{"HOME": e.env["HOME"]}
+	for _, args := range [][]string{nil, {"--server", "home"}} {
+		log := e.serveUntil("connected to the server", args...)
+		if !strings.Contains(log, `address=`+e.fake.URL()+` from="saved server \"home\""`) || strings.Contains(log, wins) {
+			t.Errorf("saved, %q: %s", args, log)
+		}
 	}
 }
 

@@ -35,6 +35,8 @@ type Options struct {
 	Health net.Listener
 	// Webhook may be nil.
 	Webhook *Webhook
+	// Hint adds the solution to an error for the log, if there is one. It may be nil.
+	Hint func(error) error
 }
 
 type service struct {
@@ -44,12 +46,13 @@ type service struct {
 
 	foundLogged  bool
 	connected    bool
-	trouble      string // The kind of trouble that was logged last and is not over.
+	trouble      string         // The kind of trouble that was logged last and is not over.
+	clock        app.ClockCheck // Of the last check that went well.
 	clockWarning string
 }
 
-// Run works until ctx ends, and then returns nil. It returns an error at once if
-// the server cannot be used as configured.
+// Run works until ctx ends, and then returns nil. It keeps trying whatever is wrong
+// with the server or the credential: if it ended, expired users would keep access.
 func Run(ctx context.Context, opts Options) error {
 	if opts.Interval <= 0 {
 		opts.Interval = defaultInterval
@@ -96,9 +99,7 @@ func runAll(ctx context.Context, parts []func(context.Context) error) error {
 }
 
 func (s *service) reap(ctx context.Context) error {
-	if err := s.connect(ctx); err != nil || ctx.Err() != nil {
-		return err
-	}
+	s.connect(ctx)
 	return reaper.New(nil, s.Clock, reaper.Options{
 		Interval: s.Interval,
 		Log:      s.Log,
@@ -111,19 +112,12 @@ func (s *service) reap(ctx context.Context) error {
 	}).Run(ctx)
 }
 
-// connect waits for a server that is not up yet. Any other trouble at the start
-// is a mistake in the configuration and ends the program.
-func (s *service) connect(ctx context.Context) error {
+// connect returns once the server can be used, or ctx ends.
+func (s *service) connect(ctx context.Context) {
 	for pause := firstPause; ; pause = min(2*pause, longestPause) {
 		_, err := s.check(ctx)
-		switch {
-		case ctx.Err() != nil:
-			return nil
-		case err == nil, errors.Is(err, app.ErrClock):
-			return nil
-		// A proxy may answer 404 while Jellyfin is down.
-		case !errors.Is(err, core.ErrUnavailable) && !errors.Is(err, core.ErrNotFound):
-			return err
+		if ctx.Err() != nil || err == nil || errors.Is(err, app.ErrClock) {
+			return
 		}
 		s.logTrouble(err)
 		s.after(reaper.Result{}, err)
@@ -148,7 +142,10 @@ func (s *service) prepare(ctx context.Context) (reaper.Server, error) {
 func (s *service) logTrouble(err error) {
 	if kind := kindOf(err); kind != s.trouble {
 		s.trouble = kind
-		s.Log.Warn("cannot remove expired users, will keep trying", "error", errorText(err))
+		if s.Hint != nil {
+			err = s.Hint(err)
+		}
+		s.Log.Error("cannot remove expired users, will keep trying", "error", errorText(err))
 	}
 }
 
@@ -163,7 +160,8 @@ func (s *service) check(ctx context.Context) (reaper.Server, error) {
 	if err != nil {
 		return nil, err
 	}
-	s.logClock(checked.Clock)
+	s.clock = checked.Clock
+	s.logClock()
 	if s.trouble != "" {
 		s.trouble = ""
 		s.Log.Info("the server can be used again")
@@ -183,14 +181,8 @@ func (s *service) logConnection(checked app.Checked) {
 	}
 }
 
-func (s *service) logClock(clock app.ClockCheck) {
-	kind, warning := "", clock.Warning()
-	switch {
-	case !clock.Known:
-		kind = "unknown"
-	case warning != "":
-		kind = "off"
-	}
+func (s *service) logClock() {
+	kind := clockKind(s.clock)
 	if kind == s.clockWarning {
 		return
 	}
@@ -198,8 +190,19 @@ func (s *service) logClock(clock app.ClockCheck) {
 	if kind == "" {
 		s.Log.Info("the clocks agree again")
 	} else {
-		s.Log.Warn(warning)
+		s.Log.Warn(s.clock.Warning())
 	}
+}
+
+// clockKind is empty if the clocks agree.
+func clockKind(clock app.ClockCheck) string {
+	switch {
+	case !clock.Known:
+		return "unknown"
+	case clock.Warning() != "":
+		return "off"
+	}
+	return ""
 }
 
 // after takes in how a pass went.
@@ -218,7 +221,7 @@ func (s *service) after(res reaper.Result, err error) {
 	if err == nil && len(res.Failed) == 0 {
 		s.health.succeeded()
 	}
-	s.notices.update(res, err)
+	s.notices.update(res, err, s.clock)
 }
 
 // kindOf groups errors, so that each kind is logged once and not on every pass.
