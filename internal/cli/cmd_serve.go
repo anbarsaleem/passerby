@@ -27,6 +27,7 @@ const (
 	envWebhookFile  = "JELLYTTL_WEBHOOK_URL_FILE"
 	envGuardListen  = "JELLYTTL_GUARD_LISTEN"
 	envGuardTrusted = "JELLYTTL_GUARD_TRUSTED_PROXIES"
+	envGuardGrants  = "JELLYTTL_GUARD_GRANTS"
 )
 
 const sourceHelp = "Instead of a saved server, the server can come from the environment. These\n" +
@@ -37,7 +38,7 @@ const sourceHelp = "Instead of a saved server, the server can come from the envi
 	"  " + envAllowHTTP + "    \"true\" permits plain HTTP on a private network"
 
 func serveCommands(deps *Deps) []*cobra.Command {
-	var server, listen, webhookFile, guardListen, guardTrusted, format string
+	var server, listen, webhookFile, guardListen, guardTrusted, guardGrants, format string
 	serve := &cobra.Command{
 		Use:   "serve",
 		Short: "Keep removing users as they expire",
@@ -79,8 +80,12 @@ func serveCommands(deps *Deps) []*cobra.Command {
 			if guardListen == "" && guardTrusted != "" {
 				return errors.New("trusted proxies are given, but the guard is off: set --guard-listen or " + envGuardListen + " too")
 			}
+			guardGrants = flagOrEnv(deps, guardGrants, envGuardGrants)
+			if guardListen == "" && guardGrants != "" {
+				return errors.New("a setting for grants is given, but the guard is off: set --guard-listen or " + envGuardListen + " too")
+			}
 			if guardListen != "" {
-				g, err := newGuard(deps, log, target, guardListen, guardTrusted)
+				g, err := newGuard(deps, log, target, guardListen, guardTrusted, guardGrants)
 				if err != nil {
 					return err
 				}
@@ -97,6 +102,9 @@ func serveCommands(deps *Deps) []*cobra.Command {
 		"address for the guard, a proxy in front of the server that asks for a sign-in for media, such as 127.0.0.1:8097 (or set "+envGuardListen+")")
 	serve.Flags().StringVar(&guardTrusted, "guard-trusted-proxies", "",
 		"addresses or networks, separated by commas, of proxies that tell the guard the client's address (or set "+envGuardTrusted+")")
+	serve.Flags().StringVar(&guardGrants, "guard-grants", "",
+		"who may play without a token what a sign-in at the same address has started: public (default, for public addresses that\n"+
+			"a trusted proxy names), all (also private addresses and clients without a proxy) or off (or set "+envGuardGrants+")")
 	serve.Flags().StringVar(&format, "log-format", "text", "text or json")
 
 	var checked string
@@ -124,7 +132,7 @@ func flagOrEnv(deps *Deps, flag, variable string) string {
 	return deps.Getenv(variable)
 }
 
-func newGuard(deps *Deps, log *slog.Logger, target target, listen, trusted string) (*guard.Guard, error) {
+func newGuard(deps *Deps, log *slog.Logger, target target, listen, trusted, grants string) (*guard.Guard, error) {
 	if !validListenAddress(listen) {
 		return nil, errors.New("the address for the guard must look like 127.0.0.1:8097")
 	}
@@ -132,8 +140,12 @@ func newGuard(deps *Deps, log *slog.Logger, target target, listen, trusted strin
 	if err != nil {
 		return nil, fmt.Errorf("the guard's trusted proxies: %w", err)
 	}
+	who, err := guard.ParseGrants(grants)
+	if err != nil {
+		return nil, fmt.Errorf("the guard's grants %w", err)
+	}
 	return guard.New(guard.Options{
-		Server: target.address, AllowInsecure: target.insecure, Listen: listen, Trusted: proxies, Clock: deps.Clock, Log: log,
+		Server: target.address, AllowInsecure: target.insecure, Listen: listen, Trusted: proxies, Grants: who, Clock: deps.Clock, Log: log,
 	})
 }
 

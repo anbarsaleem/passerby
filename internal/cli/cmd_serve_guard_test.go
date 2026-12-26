@@ -28,9 +28,9 @@ func TestServeWithTheGuard(t *testing.T) {
 		address := freeAddress(t)
 		args := []string{"serve", "--health-listen", "off"}
 		if byFlag {
-			args = append(args, "--guard-listen", address, "--guard-trusted-proxies", "192.0.2.1,198.51.100.0/24")
+			args = append(args, "--guard-listen", address, "--guard-trusted-proxies", "192.0.2.1,198.51.100.0/24", "--guard-grants", "off")
 		} else {
-			e.env[envGuardListen] = address
+			e.env[envGuardListen], e.env[envGuardGrants] = address, "all"
 		}
 		e.env[envKeyFile] += "-missing" // The guard must not need the key.
 
@@ -76,6 +76,8 @@ func TestServeGuardErrors(t *testing.T) {
 		"--guard-listen 8097": "the address for the guard must look like",
 		"--guard-listen 127.0.0.1:0 --guard-trusted-proxies proxy": `"proxy" is neither an address nor a network`,
 		"--guard-trusted-proxies 192.0.2.1":                        "the guard is off",
+		"--guard-grants all":                                       "a setting for grants is given, but the guard is off",
+		"--guard-listen 127.0.0.1:0 --guard-grants yes":            "the guard's grants must be public, all or off",
 		"--guard-listen " + taken.Addr().String():                  "the guard cannot start",
 	} {
 		e := newServeEnv(t, core.RealClock{})
