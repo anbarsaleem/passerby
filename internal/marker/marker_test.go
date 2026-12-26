@@ -55,7 +55,7 @@ func TestLookupNone(t *testing.T) {
 func TestLookupMalformed(t *testing.T) {
 	bad := []string{
 		"jellyttl", "jellyttl-fans", " " + good, good + " ", good + "\n", "\t" + good, strings.ToUpper(good),
-		"Jellyttl" + good[8:], good + ".x=1", good + "_",
+		"\ufeff" + good, "\u200b" + good, `"` + good + `"`, "x " + strings.ToUpper(good), "Jellyttl" + good[8:], good + ".x=1", good + "_",
 		strings.Replace(good, "v1", "v2", 1),
 		strings.Replace(good, "v1", "v01", 1),
 		strings.Replace(good, "delete", "Delete", 1),
