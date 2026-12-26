@@ -54,10 +54,12 @@ jobs:
             "/media/$movie"
           cp "$media/$movie" "$media/$episode"
 
+      # On the runner's own network and with the same media path, so that the
+      # tests can offer it a TV channel and add films.
       - name: Start Jellyfin
         run: |
-          docker run --detach --name jellyfin --publish 127.0.0.1:8096:8096 \
-            --mount "type=bind,src=$RUNNER_TEMP/media,dst=/media,readonly" "$IMAGE"
+          docker run --detach --name jellyfin --network host \
+            --mount "type=bind,src=$RUNNER_TEMP/media,dst=$RUNNER_TEMP/media,readonly" "$IMAGE"
           for _ in $(seq 90); do
             if [ "$(curl --silent --max-time 5 http://127.0.0.1:8096/health)" = Healthy ]; then
               exit 0
@@ -71,7 +73,13 @@ jobs:
         env:
           JELLYTTL_TEST_URL: http://127.0.0.1:8096
         shell: bash # Fails if a command before a pipe fails.
-        run: go test -tags integration -count 1 -timeout 8m -v ./test/integration/... | tee "$RUNNER_TEMP/tests.log"
+        run: |
+          export JELLYTTL_TEST_MEDIA="$RUNNER_TEMP/media"
+          go test -tags integration -count 1 -timeout 8m -v ./test/integration/... | tee "$RUNNER_TEMP/tests.log"
+          if grep -B1 -E '^ *--- SKIP' "$RUNNER_TEMP/tests.log"; then
+            echo "::error::Tests were skipped, but all of them should run here"
+            exit 1
+          fi
 
       # The only sign of a difference if this version may fail.
       - name: Name the failed tests

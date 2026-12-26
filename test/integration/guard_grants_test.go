@@ -17,6 +17,7 @@ import (
 	"path/filepath"
 	"slices"
 	"strings"
+	"sync/atomic"
 	"testing"
 	"time"
 
@@ -393,7 +394,9 @@ func (s *Server) tuner(t *testing.T, x *guarded) (channel string) {
 	server := httptest.NewServer(mux) // On loopback.
 	t.Cleanup(server.Close)
 	t.Cleanup(server.CloseClientConnections)
+	var asked atomic.Bool
 	mux.HandleFunc("/list.m3u", func(w http.ResponseWriter, _ *http.Request) {
+		asked.Store(true)
 		_, _ = fmt.Fprintf(w, "#EXTM3U\n#EXTINF:-1 tvg-id=\"news\" tvg-chno=\"1\",Test News\n%s/news.ts\n", server.URL)
 	})
 	mux.HandleFunc("/news.ts", func(w http.ResponseWriter, r *http.Request) {
@@ -408,6 +411,9 @@ func (s *Server) tuner(t *testing.T, x *guarded) (channel string) {
 	})
 	var host struct{ ID string }
 	if status := s.Call(t, s.AdminToken, "POST", "/LiveTv/TunerHosts", map[string]any{"Type": "m3u", "Url": server.URL + "/list.m3u"}, &host); status != 200 {
+		if !asked.Load() {
+			t.Skip("the server cannot reach this test, probably because it runs in a container with its own network")
+		}
 		t.Fatalf("adding a tuner: status %d", status)
 	}
 	t.Cleanup(func() {
