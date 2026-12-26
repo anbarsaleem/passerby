@@ -80,7 +80,8 @@ func otherTags(p core.Policy) ([]string, error) {
 // The word alone does not, because it can be an ordinary tag of a film.
 func resembles(tag string) bool {
 	tag = strings.ToLower(tag)
-	return strings.Contains(tag, prefix+".") || strings.Contains(tag, prefix) && strings.Contains(tag, "=")
+	return strings.Contains(tag, prefix+".") || strings.Contains(tag, prefix) && strings.Contains(tag, "=") ||
+		strings.Contains(tag, "v1.exp=") // What is left if someone types a comma, which splits the entry.
 }
 
 func encode(m core.Marker) (string, error) {

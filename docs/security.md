@@ -143,9 +143,9 @@ so for a guest who may change their own settings: Jellyfin ignores a policy that
 real server.
 
 **Administrators can.** Who removes the entry in Jellyfin's dashboard makes the account permanent, and passerby then leaves
-it alone. If the entry is damaged or there are two of them, passerby does not guess: it never removes that account, and
-shows it as `DAMAGED` so that you can look. The same goes for a guest whom someone made an administrator: it is shown as
-`ADMINISTRATOR` and never removed.
+it alone. If the entry is damaged but still recognisable, or there are two of them, passerby does not guess: it never removes
+that account, and shows it as `DAMAGED` so that you can look. The same goes for a guest whom someone made an administrator: it
+is shown as `ADMINISTRATOR` and never removed.
 
 ## The end of a guest's time
 
