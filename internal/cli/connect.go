@@ -23,7 +23,7 @@ func connect(ctx context.Context, deps *Deps, name string) (app.Connection, erro
 	if err != nil {
 		return app.Connection{}, err
 	}
-	conn, err := app.Connect(ctx, store, name, deps.Version.Version)
+	conn, err := app.Connect(ctx, store, deps.Clock, name, deps.Version.Version)
 	if err != nil {
 		return app.Connection{}, connectHint(err, store, name)
 	}

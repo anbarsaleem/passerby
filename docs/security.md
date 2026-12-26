@@ -57,7 +57,7 @@ see them, and never appear in logs or errors. The one password that is shown is 
 
 **Are you an administrator?** jellyttl looks at the account of the token, and also asks for something that Jellyfin gives
 only to administrators (`/Auth/Providers`). Only the second works for API keys. It does so when it connects and again before
-it creates, extends or revokes.
+it creates or changes a guest.
 
 `jellyttl server remove` signs the token out. An API key works until you delete it in Jellyfin's dashboard.
 
@@ -82,11 +82,48 @@ step 2. From then on, the account has its limits and its end time, and is remove
 
 jellyttl never gives a guest the permissions for administration, for deleting media or for controlling other people's
 devices. Jellyfin does not apply such limits everywhere, [see below](#what-jellyfin-leaves-open): guests can start library
-scans and send commands to sessions of API keys, and with Jellyfin 10.11 to all sessions.
+scans and send commands to sessions of API keys, and with Jellyfin 10.11 to all sessions. They can also change what is their
+own, such as favourites, played marks and playlists.
 
-After 10 wrong passwords in a row, Jellyfin disables the account, and only an administrator can enable it again in
-Jellyfin's dashboard. Someone who knows a guest's name could do that on purpose, so guests are hidden from the sign-in
-screen.
+After about 10 wrong passwords in a row, Jellyfin disables the account and refuses all its sign-ins. Someone who knows a
+guest's name could do that on purpose, so guests are hidden from the sign-in screen. `jellyttl unlock` enables the account again
+and sets Jellyfin's count of wrong passwords back to 0, as otherwise the next wrong one would lock it at once. Devices that
+were signed in before the lockout then work again without the password.
+
+**Locked, or disabled on purpose?** Jellyfin stores only that an account is disabled, not why. jellyttl looks at the count:
+Jellyfin does not count while an account is disabled, so it reaches the limit only by a lockout. One case looks the same: an
+administrator enables a locked guest in the dashboard, which keeps the count, and disables them again before they have signed
+in. So `unlock` asks first. It never enables a guest that does not look locked without a separate yes, or `--by-hand` in a
+script, and never one whose time is over. Extending such a guest lets them in again, also if an administrator had disabled
+them.
+
+### Signing out all devices
+
+`jellyttl sign-out` ends all sign-ins of a guest and keeps the account, the password, the permissions and the end time. It
+disables the account, which makes Jellyfin revoke the sign-ins of exactly this account, checks the account again and enables it.
+It does not remove devices in Jellyfin, because that would also sign out other people who use the same device. A film that is
+already being sent as one file can go on, [as at the end of the time](#what-jellyfin-leaves-open).
+
+**Sign-ins at the same moment.** Jellyfin revokes the sign-ins just before it stores that the account is disabled. Someone who
+signs in at that moment can get a sign-in that works again once the account is enabled. So jellyttl waits a second and has
+Jellyfin revoke once more. For that it must enable the account for an instant, and meanwhile sets its access schedule to no
+time at all, so that nobody gets in. In tests with Jellyfin 12.4 and up to 12 clients that signed in without a pause, 640 of 800
+sign-ins survived without this second step, and none of 800 with it. A gap remains: a sign-in that Jellyfin takes more than
+about a second to finish, on a very slow server, could still survive. If in doubt, sign the guest out again.
+
+It refuses a guest who is disabled already, so it does not enable someone whom an administrator disabled before. If an
+administrator disables the guest during the few seconds that it takes, jellyttl cannot tell that from its own change and may
+enable them again. Look at the guest afterwards if two people may be at work.
+
+Once it has begun, the first Ctrl+C does not stop it, but a second one does. If it is stopped, killed or loses the connection
+then, **the guest usually stays without access**. The list shows them as `disabled`. Run `jellyttl unlock`, and then
+`jellyttl sign-out` again, because devices may still be signed in. If that happened in the instant with the closed access
+schedule, `unlock` (or `extend`, once the time is over) removes that schedule. One that you had set yourself is then gone, so
+set it again in the dashboard.
+
+**After the end of the time** with the action "disable", the same can happen to a sign-in at just that moment: it has no access
+while the account is disabled, and works again if you extend the guest. It belongs to someone who knew the password, which
+works again then too. To be sure, run `jellyttl sign-out` after extending. Deleting an account ends such sign-ins for good.
 
 ## The expiry marker
 
@@ -107,7 +144,8 @@ real server.
 
 **Administrators can.** Who removes the entry in Jellyfin's dashboard makes the account permanent, and jellyttl then leaves
 it alone. If the entry is damaged or there are two of them, jellyttl does not guess: it never removes that account, and
-shows it as `DAMAGED` so that you can look.
+shows it as `DAMAGED` so that you can look. The same goes for a guest whom someone made an administrator: it is shown as
+`ADMINISTRATOR` and never removed.
 
 ## The end of a guest's time
 
@@ -127,10 +165,9 @@ jellyttl then refuses to create guests while the service is not healthy, and the
 shows that a service runs there and that its last look went well, but not which server it looks after. The service can also
 report trouble to [Discord or Slack](../examples/README.md#notices), but it cannot report that it is not running.
 
-**The clock.** `serve` and `reap` compare their clock with the time in the server's answers. From 1 minute of difference
-they warn. From 5 minutes they change nobody until the clocks agree, as a wrong clock could remove guests too early. If the
-answers have no time, because a proxy removes it, they warn and go on. `create` and `extend` use the clock of the computer
-you run them on and do not compare it.
+**The clock.** `serve`, `reap`, `create` and `extend` compare their clock with the time in the server's answers. From 1 minute of difference
+they warn. From 5 minutes they change nobody until the clocks agree, as a wrong clock could remove guests too early or give them
+the wrong end. If the answers have no time, because a proxy removes it, they warn and go on.
 
 ## What Jellyfin leaves open
 

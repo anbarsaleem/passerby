@@ -21,6 +21,8 @@ const (
 	creating taskKind = iota
 	extending
 	revoking
+	unlocking
+	signingOut
 )
 
 // task is a change to a user. If the interface ends before the person has seen
@@ -69,6 +71,10 @@ func (t *task) end(value any, err error) {
 		t.note = fmt.Sprintf("%s was created, but its password was not shown. Remove it with: jellyttl revoke %s", t.user(), t.id)
 	case app.Extended:
 		t.note = fmt.Sprintf("%s was changed before jellyttl stopped. It now expires %s", t.user(), localTime(t.clock, value.Guest.Expires))
+	case app.Unlocked:
+		t.note = fmt.Sprintf("%s was unlocked before jellyttl stopped", t.user())
+	case app.SignedOut:
+		t.note = fmt.Sprintf("%s was signed out on all devices before jellyttl stopped", t.user())
 	case app.Revoked:
 		t.note = fmt.Sprintf("%s was deleted before jellyttl stopped", t.user())
 	}
@@ -122,6 +128,8 @@ func (t *task) leftover() string {
 		return t.user() + " was new and could not be removed again in time. It may be able to sign in: delete it in the Jellyfin dashboard"
 	case t.kind == creating:
 		return "it is not known whether " + t.user() + " was created: look for it in the Jellyfin dashboard and delete it if nobody else made it"
+	case t.kind == signingOut:
+		return "it is not known whether " + t.user() + " was signed out: open jellyttl again, unlock the user if it is disabled, and sign it out again"
 	}
 	return "it is not known whether " + t.user() + " was changed: open jellyttl again and look at the list"
 }
@@ -199,7 +207,7 @@ func (u *ui) change(c *call, server string, t *task, work func(context.Context, 
 }
 
 func (u *ui) withService(ctx context.Context, server string, t *task, work func(context.Context, *app.Service) (any, error)) result {
-	conn, err := app.Connect(ctx, u.opts.Store, server, u.opts.Version)
+	conn, err := app.Connect(ctx, u.opts.Store, u.opts.Clock, server, u.opts.Version)
 	if err != nil {
 		return result{nil, err}
 	}

@@ -46,7 +46,7 @@ type choices struct {
 
 var (
 	endings = []string{
-		"Delete the account. Nothing of it is left on the server.",
+		"Delete the account. Its public playlists and activity log entries stay.",
 		"Disable the account. It stays, but nobody can sign in with it.",
 	}
 	endingActions = []core.ExpiryAction{core.ActionDelete, core.ActionDisable}

@@ -22,14 +22,8 @@ type Revoked struct {
 // Revoke ends a user's access now and deletes the user. Disabling first ends
 // the access even if the deletion then fails.
 func (s *Service) Revoke(ctx context.Context, user string) (Revoked, error) {
-	if _, err := s.client.VerifyAdmin(ctx); err != nil {
-		return Revoked{}, err
-	}
-	found, err := s.find(ctx, user)
+	found, err := s.findManaged(ctx, user)
 	if err != nil {
-		return Revoked{}, err
-	}
-	if _, err := managed(found); err != nil {
 		return Revoked{}, err
 	}
 	result := Revoked{ID: found.ID, Name: found.Name}

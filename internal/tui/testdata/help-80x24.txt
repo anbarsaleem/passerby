@@ -1,8 +1,8 @@
  jellyttl  Help
 ────────────────────────────────────────────────────────────────────────────────
 
-  jellyttl gives someone a Jellyfin account that can watch but not change
-  anything, and that ends by itself.
+  jellyttl gives someone a Jellyfin account that is for watching, not for
+  managing the server, and that ends by itself.
 
   The background service
   Users are only removed while jellyttl's background service runs. Without it,
@@ -14,11 +14,11 @@
   2. Run this command there and keep it running:
          jellyttl serve
 
-  Or let that computer's scheduler run "jellyttl reap" every few minutes.
+  Or let that computer's scheduler run "jellyttl reap" every minute.
 
   This screen can only check the service if it knows its health address. To
 
-  Lines 1 to 16 of 37. Press the down arrow for more.
+  Lines 1 to 16 of 43. Press the down arrow for more.
 
 ────────────────────────────────────────────────────────────────────────────────
  esc back to the list   up/down scroll   q quit

@@ -56,6 +56,9 @@ const (
 const (
 	// FieldLoginAttemptsBeforeLockout: -1 means off, the server turns 0 into 3.
 	FieldLoginAttemptsBeforeLockout IntField = "LoginAttemptsBeforeLockout"
+	// FieldInvalidLoginAttemptCount goes back to 0 with a correct password. The
+	// server does not count while the user is disabled.
+	FieldInvalidLoginAttemptCount IntField = "InvalidLoginAttemptCount"
 	// FieldMaxActiveSessions: 0 means no limit.
 	FieldMaxActiveSessions IntField = "MaxActiveSessions"
 	// FieldRemoteClientBitrateLimit is in bits per second, 0 means no limit.
@@ -260,6 +263,15 @@ func (p *Policy) SetList(f ListField, items []string) error {
 	p.set(string(f), encode(items))
 	return nil
 }
+
+// Raw returns a field that has no type here, as the server sent it.
+func (p Policy) Raw(name string) (json.RawMessage, bool) {
+	raw, ok := p.fields[name]
+	return bytes.Clone(raw), ok
+}
+
+// SetRaw sets such a field. The value must be valid JSON.
+func (p *Policy) SetRaw(name string, value json.RawMessage) { p.set(name, bytes.Clone(value)) }
 
 func (p *Policy) set(name string, value json.RawMessage) {
 	fields := maps.Clone(p.fields)

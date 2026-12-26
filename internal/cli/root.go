@@ -58,8 +58,8 @@ func newRoot(deps *Deps) *cobra.Command {
 	root := &cobra.Command{
 		Use:   "jellyttl",
 		Short: "Temporary, view-only users for Jellyfin",
-		Long: "jellyttl creates Jellyfin users that can watch but not change anything, and\n" +
-			"removes them when their time runs out.\n\n" +
+		Long: "jellyttl creates Jellyfin users that are for watching, not for managing the\n" +
+			"server, and removes them when their time runs out.\n\n" +
 			"Run it without arguments in a terminal for the interactive interface.",
 		Args:          usageArgs(cobra.NoArgs),
 		SilenceErrors: true, // Run prints them.

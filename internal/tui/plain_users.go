@@ -15,7 +15,7 @@ import (
 
 // connect makes a service that reports its progress, like the commands do.
 func (p plain) connect(ctx context.Context, server string) (*app.Service, error) {
-	conn, err := app.Connect(ctx, p.opts.Store, server, p.opts.Version)
+	conn, err := app.Connect(ctx, p.opts.Store, p.opts.Clock, server, p.opts.Version)
 	if err != nil {
 		return nil, err
 	}
@@ -430,6 +430,66 @@ func (p plain) extend(ctx context.Context, server string, guests []app.Guest) er
 		}
 		return p.page(func(out *page) { extendedLines(out, p.opts.Clock, extended) })
 	}
+}
+
+func (p plain) unlock(ctx context.Context, server string, guests []app.Guest) error {
+	service, g, err := p.chooseGuest(ctx, server, guests)
+	if err != nil {
+		return err
+	}
+	if err := app.CheckUnlock(g); err != nil {
+		return p.problem(ctx, err, explainChange)
+	}
+	if err := p.page(func(out *page) {
+		out.item("User:", core.SanitizeText(g.Name))
+		out.item("Ends:", endText(p.opts.Clock, g.Expires))
+		out.text(app.WhyDisabled(g))
+		out.item("ID:", core.SanitizeText(g.ID))
+	}); err != nil {
+		return err
+	}
+	ok, err := p.yes(ctx, unlockQuestion(g))
+	if err != nil {
+		return err
+	}
+	if !ok {
+		return p.say("Nothing was changed.")
+	}
+	unlocked, err := service.Unlock(ctx, g.ID, !g.Locked)
+	if err != nil {
+		return p.problem(ctx, err, explainChange)
+	}
+	return p.page(func(out *page) { unlockedLines(out, p.opts.Clock, unlocked) })
+}
+
+func (p plain) signOut(ctx context.Context, server string, guests []app.Guest) error {
+	service, g, err := p.chooseGuest(ctx, server, guests)
+	if err != nil {
+		return err
+	}
+	if err := app.CheckSignOut(g); err != nil {
+		return p.problem(ctx, err, explainChange)
+	}
+	if err := p.page(func(out *page) {
+		out.item("User:", core.SanitizeText(g.Name))
+		signOutDevices(out, g)
+		out.text(app.SignOutNeedsPassword)
+		out.item("ID:", core.SanitizeText(g.ID))
+	}); err != nil {
+		return err
+	}
+	ok, err := p.yes(ctx, signOutQuestion(g))
+	if err != nil {
+		return err
+	}
+	if !ok {
+		return p.say("Nothing was changed.")
+	}
+	signedOut, err := service.SignOut(ctx, g.ID)
+	if err != nil {
+		return p.problem(ctx, err, explainChange)
+	}
+	return p.page(func(out *page) { signedOutLines(out, p.opts.Clock, signedOut) })
 }
 
 func (p plain) revoke(ctx context.Context, server string, guests []app.Guest) error {

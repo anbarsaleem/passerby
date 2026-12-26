@@ -100,6 +100,231 @@ func TestExtendingADisabledUser(t *testing.T) {
 	}
 }
 
+// lock does what too many wrong passwords do.
+func (d *driver) lock(id string) {
+	d.fake.EditPolicy(id, func(p *core.Policy) {
+		p.SetInt(core.FieldLoginAttemptsBeforeLockout, 10)
+		p.SetInt(core.FieldInvalidLoginAttemptCount, 11)
+		p.SetBool(core.FieldIsDisabled, true)
+	})
+}
+
+func (d *driver) isDisabled(id string) bool {
+	d.t.Helper()
+	u, _ := d.fake.User(id)
+	off, err := u.Policy.IsDisabled()
+	if err != nil {
+		d.t.Fatal(err)
+	}
+	return off
+}
+
+func TestUnlocking(t *testing.T) {
+	for name, c := range map[string]struct {
+		disable          func(*driver, string)
+		status, question string
+	}{
+		"locked":  {(*driver).lock, "locked", "too many wrong passwords locked this user"},
+		"by hand": {(*driver).disable, "disabled", "This user was NOT locked by wrong passwords."},
+	} {
+		d := newDriver(t)
+		id := d.openGuest(time.Hour)
+		d.seeNot("unlock")
+		d.press("u")
+		d.see("> sam") // There is nothing to unlock.
+		c.disable(d, id)
+		d.press("r")
+		d.see("sam 1h " + c.status)
+		d.see("u unlock")
+		d.press("u")
+		d.see(c.question)
+		d.press("enter") // Means no.
+		d.see("> sam")
+		if d.changes() != 0 {
+			t.Fatalf("%s: something was changed without a yes", name)
+		}
+		d.see("u unlock")
+		d.press("enter")
+		d.see("Details of sam")
+		d.press("u")
+		d.see(c.question)
+		d.press("y")
+		d.see("Done. The guest can sign in again")
+		if d.isDisabled(id) {
+			t.Errorf("%s: still disabled", name)
+		}
+		if _, err := signIn(d, "sam", "pw"); err != nil {
+			t.Errorf("%s: %v", name, err)
+		}
+		d.press("enter")
+		d.see("sam 1h active")
+
+		// The same with plain questions.
+		c.disable(d, id)
+		ask := &script{answers: []string{"u", "1", "no", "u", "1", "yes", "u", "1", "q"}}
+		out := &output{}
+		if err := RunPlain(t.Context(), Options{Store: d.store, Clock: d.clock, Out: out}, ask); err != nil || len(ask.answers) != 0 {
+			t.Errorf("%v, %q", err, ask.answers)
+		}
+		text := strings.Join(strings.Fields(out.b.String()), " ")
+		for _, want := range []string{"Status: " + c.status, c.question, "Nothing was changed.", "Done. The guest can sign in again", "is not locked. Nothing was changed."} {
+			if !strings.Contains(text, want) {
+				t.Errorf("%s: missing %q in %s", name, want, text)
+			}
+		}
+	}
+}
+
+func TestUnlockingAUserThatChangedMeanwhile(t *testing.T) {
+	for name, c := range map[string]struct {
+		change func(*driver, string)
+		want   string
+	}{
+		"now by hand": {func(d *driver, id string) {
+			d.fake.EditPolicy(id, func(p *core.Policy) { p.SetInt(core.FieldInvalidLoginAttemptCount, 0) })
+		}, "was not locked by wrong passwords"},
+		"enabled": {func(d *driver, id string) {
+			d.fake.EditPolicy(id, func(p *core.Policy) { p.SetBool(core.FieldIsDisabled, false) })
+		}, "is not locked"},
+		"time over": {func(d *driver, id string) {
+			d.fake.EditPolicy(id, func(p *core.Policy) { _ = marker.Set(p, core.Marker{Expires: start, Action: core.ActionDelete}) })
+		}, "is over"},
+	} {
+		t.Run(name, func(t *testing.T) {
+			d := newDriver(t)
+			id := d.openGuest(time.Hour)
+			d.lock(id)
+			d.press("r")
+			d.see("u unlock")
+			d.press("u")
+			d.see("Unlock the user sam now?")
+			c.change(d, id)
+			d.press("y")
+			d.see(c.want)
+			d.see("Nothing was changed.")
+			if d.changes() != 0 {
+				t.Error("something was changed")
+			}
+			d.press("enter") // Look again: the screen refuses what does not fit.
+			if name != "now by hand" {
+				d.see("Nothing was changed.")
+			} else {
+				d.see("NOT locked")
+			}
+		})
+	}
+}
+
+func TestSigningOut(t *testing.T) {
+	d := newDriver(t)
+	id := d.openGuest(time.Hour)
+	other := d.addGuest("kim", 2*time.Hour, core.ActionDelete)
+	d.fake.AddSession(other, "Tablet")
+	d.fake.AddSession(id, "Living room")
+	sessions := func() (sam, all int) {
+		for _, x := range d.fake.Sessions() {
+			if x.UserID == id {
+				sam++
+			}
+			all++
+		}
+		return sam, all
+	}
+	open := func() {
+		t.Helper()
+		d.press("enter")
+		d.see("o sign out all devices")
+		d.press("o")
+		d.see("Sign out all devices of sam now?")
+	}
+	open()
+	d.see("Living room, Fake Client")
+	d.see("The guest needs the password to sign in again")
+	d.press("enter") // Means no.
+	d.see("> sam")
+	if d.changes() != 0 {
+		t.Fatal("something was changed without a yes")
+	}
+	open()
+	d.press("y")
+	d.hurry("the end", func() bool { return strings.Contains(d.flat(), "Done. All devices are signed out.") })
+	d.see("These devices were signed out: - Living room")
+	if sam, all := sessions(); sam != 0 || all != 1 || d.isDisabled(id) {
+		t.Errorf("%d of %d sessions, disabled %v", sam, all, d.isDisabled(id))
+	}
+	if _, err := signIn(d, "sam", "pw"); err != nil {
+		t.Error(err)
+	}
+	d.press("enter")
+	d.see("> sam 59m")
+
+	// It fails halfway.
+	open()
+	d.fake.Before("POST", "/Users/*/Policy", func() {
+		for range 3 {
+			d.fake.Fail("GET", "/Users/*", 502)
+		}
+	})
+	d.press("y")
+	d.hurry("the end", func() bool { return strings.Contains(d.flat(), "Unlock it if it is disabled, then sign it out again") })
+	d.seeNot("Nothing was changed")
+	d.seeNot("jellyttl unlock")
+	d.press("enter")
+	d.see("is disabled, so none of its devices has access: unlock it first. Nothing was changed.")
+	d.press("enter")
+	d.see("disabled -")
+	d.press("enter")
+	d.see("Details of sam")
+	d.seeNot("sign out all devices")
+	d.press("esc", "u")
+	d.see("or signing out its devices was interrupted")
+	d.press("y")
+	d.see("Done. The guest can sign in again")
+
+	// The same with plain questions.
+	d.fake.AddSession(id, "Kitchen")
+	ended := make(chan struct{})
+	go func() {
+		for {
+			select {
+			case <-ended:
+				return
+			case <-time.After(10 * time.Millisecond):
+				d.clock.Advance(100 * time.Millisecond)
+			}
+		}
+	}()
+	text, err := d.plain(t.Context(), "o", "1", "no", "o", "1", "yes", "q")
+	close(ended)
+	if err != nil {
+		t.Fatal(err)
+	}
+	contains(t, text, "Kitchen, Fake Client", "Nothing was changed.", "Done. All devices are signed out.")
+	if sam, _ := sessions(); sam != 0 || d.isDisabled(id) {
+		t.Errorf("%d sessions, disabled %v", sam, d.isDisabled(id))
+	}
+}
+
+func TestCancellingASignOutFinishesIt(t *testing.T) {
+	d := newDriver(t)
+	id := d.openGuest(time.Hour)
+	d.fake.AddSession(id, "Living room")
+	d.press("enter")
+	d.see("o sign out all devices")
+	d.press("o")
+	d.see("Sign out all devices of sam now?")
+	reached, release := d.hold("POST", "/Users/*/Policy")
+	d.press("y")
+	d.await("the request", reached)
+	d.press("esc")
+	d.see("so jellyttl finishes it")
+	release()
+	d.hurry("the end", func() bool { return strings.Contains(d.flat(), "Done. All devices are signed out.") })
+	if d.isDisabled(id) {
+		t.Error("the guest was left disabled")
+	}
+}
+
 func TestRevoking(t *testing.T) {
 	d := newDriver(t)
 	library := d.fake.AddLibrary("Movies", "movies")

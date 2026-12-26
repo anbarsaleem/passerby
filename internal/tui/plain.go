@@ -130,7 +130,7 @@ func (p plain) chooseServer(ctx context.Context) (string, error) {
 	return list[i].Name, nil
 }
 
-const plainMenu = "What next? Type r to refresh, d for details of a user, n for a new user, e to extend, x to revoke, " +
+const plainMenu = "What next? Type r to refresh, d for details of a user, n for a new user, e to extend, u to unlock, o to sign out all devices of a user, x to revoke, " +
 	"s to switch server, c for the health address of the background service, a to add a server, l to sign in again, h for help, or q to quit."
 
 // users shows one server until the person picks another, whose name it returns.
@@ -173,6 +173,12 @@ func (p plain) users(ctx context.Context, name string) (string, error) {
 		case "e":
 			err = p.extend(ctx, name, guests)
 			refresh = true
+		case "u":
+			err = p.unlock(ctx, name, guests)
+			refresh = true
+		case "o":
+			err = p.signOut(ctx, name, guests)
+			refresh = true
 		case "x":
 			err = p.revoke(ctx, name, guests)
 			refresh = true
@@ -201,7 +207,7 @@ func (p plain) list(ctx context.Context, service *app.Service, name string) (*ap
 	var err error
 	if service == nil {
 		var conn app.Connection
-		if conn, err = app.Connect(ctx, p.opts.Store, name, p.opts.Version); err == nil {
+		if conn, err = app.Connect(ctx, p.opts.Store, p.opts.Clock, name, p.opts.Version); err == nil {
 			service = app.New(conn, p.opts.Clock)
 		}
 	}
@@ -270,7 +276,7 @@ func (p plain) deps() app.SignInDeps {
 // addServer returns the name of the new server.
 func (p plain) addServer(ctx context.Context) (string, error) {
 	if len(p.opts.Store.Servers()) == 0 {
-		if err := p.say("Welcome! jellyttl creates Jellyfin users that can only watch, and removes them when their time runs out. " +
+		if err := p.say("Welcome! jellyttl creates Jellyfin users that are for watching, not for managing the server, and removes them when their time runs out. " +
 			"First, tell it where your Jellyfin server is."); err != nil {
 			return "", err
 		}

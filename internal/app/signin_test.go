@@ -188,7 +188,7 @@ func TestAnAdminIsSavedAndAnotherUserIsNot(t *testing.T) {
 			if in.Identity.UserID != e.admin || in.OldAPIKey || in.OldTokenErr != nil {
 				t.Errorf("got %+v", in)
 			}
-			conn, err := Connect(t.Context(), e.store, "home", "v1")
+			conn, err := Connect(t.Context(), e.store, core.RealClock{}, "home", "v1")
 			if err != nil || conn.Server.UserName != "alex" {
 				t.Fatalf("got %+v, %v", conn, err)
 			}
@@ -221,7 +221,7 @@ func TestAPIKeySignIn(t *testing.T) {
 	if e.requests(logoutPath) != 0 {
 		t.Error("an API key was signed out")
 	}
-	if _, err := Connect(t.Context(), e.store, "home", "v1"); err != nil {
+	if _, err := Connect(t.Context(), e.store, core.RealClock{}, "home", "v1"); err != nil {
 		t.Error(err)
 	}
 }
@@ -345,7 +345,7 @@ func TestCancelAtEachStep(t *testing.T) {
 				if n := e.own(); n != 0 {
 					t.Errorf("%s, %s: %d new tokens are still valid", name, step[1], n)
 				}
-				if _, err := Connect(t.Context(), e.store, "home", "v1"); err != nil {
+				if _, err := Connect(t.Context(), e.store, core.RealClock{}, "home", "v1"); err != nil {
 					t.Errorf("%s, %s: the earlier sign-in is lost: %v", name, step[1], err)
 				}
 			}
@@ -652,7 +652,7 @@ func TestFailedSaveSignsOut(t *testing.T) {
 			if err := os.WriteFile(path, good, 0o600); err != nil {
 				t.Fatal(err)
 			}
-			if _, err := Connect(t.Context(), e.store, "home", "v1"); err != nil {
+			if _, err := Connect(t.Context(), e.store, core.RealClock{}, "home", "v1"); err != nil {
 				t.Errorf("%s: the earlier sign-in is lost: %v", name, err)
 			}
 		}
@@ -710,7 +710,7 @@ func TestAHalfFinishedSaveIsUndone(t *testing.T) {
 	if list := openStoreIn(t, e.dir).Servers(); len(list) != 1 || list[0] != before {
 		t.Errorf("saved: %+v", list)
 	}
-	if _, err := Connect(t.Context(), e.store, "home", "v1"); err != nil {
+	if _, err := Connect(t.Context(), e.store, core.RealClock{}, "home", "v1"); err != nil {
 		t.Errorf("the API key is lost: %v", err)
 	}
 }
@@ -746,7 +746,7 @@ func TestLoginReplacesTheOldToken(t *testing.T) {
 		if now.Token.Equal(old.Token) || in.Server.DeviceID == first.Server.DeviceID || e.own() != 1 {
 			t.Errorf("%s: the old token was not replaced and signed out", name)
 		}
-		if _, err := Connect(t.Context(), e.store, "home", "v1"); err != nil {
+		if _, err := Connect(t.Context(), e.store, core.RealClock{}, "home", "v1"); err != nil {
 			t.Errorf("%s: %v", name, err)
 		}
 
@@ -847,7 +847,7 @@ func TestCancelledRemoveKeepsTheServer(t *testing.T) {
 	if _, err := RemoveServer(ctx, e.deps(), "home"); !errors.Is(err, context.Canceled) {
 		t.Errorf("got %v", err)
 	}
-	if _, err := Connect(t.Context(), e.store, "home", "v1"); err != nil {
+	if _, err := Connect(t.Context(), e.store, core.RealClock{}, "home", "v1"); err != nil {
 		t.Error(err)
 	}
 }
@@ -951,7 +951,7 @@ func TestRemoveKeepsAnEntryThatChangedMeanwhile(t *testing.T) {
 	if _, err := RemoveServer(t.Context(), e.deps(), "home"); !errors.Is(err, ErrServerChanged) {
 		t.Errorf("got %v", err)
 	}
-	if _, err := Connect(t.Context(), e.store, "home", "v1"); err != nil {
+	if _, err := Connect(t.Context(), e.store, core.RealClock{}, "home", "v1"); err != nil {
 		t.Errorf("the new sign-in is lost: %v", err)
 	}
 }

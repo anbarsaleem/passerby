@@ -20,7 +20,7 @@ import (
 func userCommands(deps *Deps) []*cobra.Command {
 	u := userCLI{deps}
 	return []*cobra.Command{
-		u.create(), u.list(), u.show(), u.extend(), u.revoke(), u.libraries(), u.presets(),
+		u.create(), u.list(), u.show(), u.extend(), u.unlock(), u.signOut(), u.revoke(), u.libraries(), u.presets(),
 	}
 }
 
@@ -254,11 +254,12 @@ func (u userCLI) extend() *cobra.Command {
 			if err != nil {
 				return userInput(err)
 			}
+			u.warn(e.Warnings)
 			if e.StillDisabled {
-				u.warn([]string{"the user is still disabled, because someone disabled it before its time ran out"})
+				u.warn([]string{stillDisabled(e.Guest)})
 			}
 			if flags.json {
-				return u.printJSON(extendedJSON{guestToJSON(e.Guest), jsonTime(e.Previous), e.Enabled, e.StillDisabled})
+				return u.printJSON(extendedJSON{guestToJSON(e.Guest), jsonTime(e.Previous), e.Enabled, e.StillDisabled, nonNil(e.Warnings)})
 			}
 			text := fmt.Sprintf("User %s (ID %s) now expires %s, in %s.\n", core.SanitizeText(e.Guest.Name), e.Guest.ID,
 				u.localTime(e.Guest.Expires), ttl.Format(e.Guest.Left))
@@ -273,6 +274,128 @@ func (u userCLI) extend() *cobra.Command {
 	return cmd
 }
 
+func stillDisabled(g app.Guest) string {
+	if g.Locked {
+		return "the user is still locked after too many wrong passwords, see \"jellyttl unlock\""
+	}
+	return "the user is still disabled: an administrator probably did that before its time ran out, or signing out its devices was interrupted, see \"jellyttl unlock\""
+}
+
+func (u userCLI) unlock() *cobra.Command {
+	var (
+		flags       userFlags
+		yes, byHand bool
+	)
+	cmd := &cobra.Command{
+		Use:   "unlock USER",
+		Short: "Let a temporary user in again after too many wrong passwords",
+		Long: "Unlock a temporary user, given by name or ID, that Jellyfin has disabled after too\n" +
+			"many wrong passwords. The password and the expiry stay as they are.\n\n" +
+			"jellyttl recognises a lockout by the number of wrong passwords that Jellyfin has\n" +
+			"counted. In rare cases an administrator disabled such a user on purpose, so this\n" +
+			"asks first. With --yes it does not ask, and refuses a user that was disabled for\n" +
+			"another reason unless you add --by-hand.",
+		Args: usageArgs(cobra.ExactArgs(1)),
+		RunE: func(cmd *cobra.Command, args []string) error {
+			if err := u.canConfirm(yes); err != nil {
+				return err
+			}
+			s, err := u.service(cmd.Context(), flags)
+			if err != nil {
+				return err
+			}
+			user := args[0]
+			if !yes {
+				g, err := s.Show(cmd.Context(), user)
+				if err != nil {
+					return err
+				}
+				if err := app.CheckUnlock(g); err != nil {
+					return err
+				}
+				text := fmt.Sprintf("%s\nUnlock user %s (ID %s)?\n", app.WhyDisabled(g), core.SanitizeText(g.Name), g.ID)
+				if err := u.confirm(cmd.Context(), text); err != nil {
+					return err
+				}
+				user, byHand = g.ID, !g.Locked // Exactly what was confirmed.
+			}
+			r, err := s.Unlock(cmd.Context(), user, byHand)
+			if refused, ok := errors.AsType[app.RefusedError](err); ok && refused.ByHand {
+				return fmt.Errorf("%w: use --by-hand to enable it anyway", err)
+			}
+			if err != nil {
+				return err
+			}
+			if flags.json {
+				return u.printJSON(unlockedJSON{guestToJSON(r.Guest), r.WasLocked})
+			}
+			return u.print(fmt.Sprintf("User %s (ID %s) can sign in again until %s.\n",
+				core.SanitizeText(r.Guest.Name), r.Guest.ID, u.localTime(r.Guest.Expires)))
+		},
+	}
+	flags.add(cmd)
+	cmd.Flags().BoolVar(&yes, "yes", false, "do not ask for confirmation")
+	cmd.Flags().BoolVar(&byHand, "by-hand", false, "with --yes, also enable a user that was not locked by wrong passwords")
+	return cmd
+}
+
+func (u userCLI) signOut() *cobra.Command {
+	var (
+		flags userFlags
+		yes   bool
+	)
+	cmd := &cobra.Command{
+		Use:   "sign-out USER",
+		Short: "Sign a temporary user out on all devices",
+		Long: "End all sign-ins of a temporary user, given by name or ID. The account, its\n" +
+			"password and its expiry stay, so the user can sign in again. This also helps when\n" +
+			"Jellyfin refuses a sign-in because too many devices are signed in.\n\n" +
+			"The user has no access for a few seconds. If this is killed just then, it stays\n" +
+			"so: run \"jellyttl unlock\", and then this again.",
+		Args: usageArgs(cobra.ExactArgs(1)),
+		RunE: func(cmd *cobra.Command, args []string) error {
+			if err := u.canConfirm(yes); err != nil {
+				return err
+			}
+			s, err := u.service(cmd.Context(), flags)
+			if err != nil {
+				return err
+			}
+			user := args[0]
+			if !yes {
+				g, err := s.Show(cmd.Context(), user)
+				if err != nil {
+					return err
+				}
+				if err := app.CheckSignOut(g); err != nil {
+					return err
+				}
+				var b strings.Builder
+				fmt.Fprintf(&b, "Sign user %s (ID %s) out on all devices?\n%s\n", core.SanitizeText(g.Name), g.ID, app.SignOutNeedsPassword)
+				writeSessions(&b, "Active sessions that will end:", g.Sessions)
+				if err := u.confirm(cmd.Context(), b.String()); err != nil {
+					return err
+				}
+				user = g.ID // Exactly the user that was confirmed.
+			}
+			r, err := s.SignOut(cmd.Context(), user)
+			if err != nil {
+				return err
+			}
+			if flags.json {
+				return u.printJSON(signedOutJSON{guestToJSON(r.Guest), sessionsToJSON(r.Sessions)})
+			}
+			var b strings.Builder
+			fmt.Fprintf(&b, "Signed user %s (ID %s) out on all devices. The password still works.\n", core.SanitizeText(r.Guest.Name), r.Guest.ID)
+			writeSessions(&b, "Sessions that ended:", r.Sessions)
+			return u.print(b.String())
+		},
+	}
+	flags.add(cmd)
+	cmd.Flags().BoolVar(&yes, "yes", false, "do not ask for confirmation")
+	return cmd
+}
+
 func (u userCLI) revoke() *cobra.Command {
 	var (
 		flags userFlags
@@ -284,8 +407,8 @@ func (u userCLI) revoke() *cobra.Command {
 		Long:  "Sign out a temporary user, given by name or ID, and delete the account.",
 		Args:  usageArgs(cobra.ExactArgs(1)),
 		RunE: func(cmd *cobra.Command, args []string) error {
-			if !yes && (!u.IsTerminal(u.In) || !u.IsTerminal(u.Err)) {
-				return usageError{errors.New("cannot ask for confirmation without a terminal: use --yes")}
+			if err := u.canConfirm(yes); err != nil {
+				return err
 			}
 			s, err := u.service(cmd.Context(), flags)
 			if err != nil {
@@ -329,12 +452,23 @@ func (u userCLI) revoke() *cobra.Command {
 	return cmd
 }
 
+func (u userCLI) canConfirm(yes bool) error {
+	if !yes && (!u.IsTerminal(u.In) || !u.IsTerminal(u.Err)) {
+		return usageError{errors.New("cannot ask for confirmation without a terminal: use --yes")}
+	}
+	return nil
+}
+
 func (u userCLI) confirmRevoke(ctx context.Context, g app.Guest) error {
 	var b strings.Builder
 	fmt.Fprintf(&b, "Delete user %s (ID %s)?\n", core.SanitizeText(g.Name), g.ID)
 	writeSessions(&b, "Active sessions that will end:", g.Sessions)
-	b.WriteString("Type yes to continue: ")
-	if _, err := fmt.Fprint(u.Err, b.String()); err != nil {
+	return u.confirm(ctx, b.String())
+}
+
+// confirm shows the question, whose parts from the server must be sanitised.
+func (u userCLI) confirm(ctx context.Context, question string) error {
+	if _, err := fmt.Fprint(u.Err, question+"Type yes to continue: "); err != nil {
 		return err
 	}
 	dropTyped(u.In)
@@ -490,7 +624,8 @@ func guestStatus(g app.Guest) string {
 		on   bool
 		text string
 	}{
-		{g.Damaged, "DAMAGED MARKER"}, {g.Unreadable, "UNREADABLE"}, {g.Administrator, "ADMINISTRATOR"}, {g.Overdue, "OVERDUE"}, {g.Disabled, "disabled"},
+		{g.Damaged, "DAMAGED MARKER"}, {g.Unreadable, "UNREADABLE"}, {g.Administrator, "ADMINISTRATOR"}, {g.Overdue, "OVERDUE"},
+		{g.Locked, "locked"}, {g.Disabled && !g.Locked, "disabled"},
 	} {
 		if f.on {
 			flags = append(flags, f.text)

@@ -23,8 +23,10 @@ type Extended struct {
 	Previous time.Time // The earlier expiry.
 	// Enabled means the user had expired and can sign in again.
 	Enabled bool
-	// StillDisabled means an admin had disabled the user, which was kept.
+	// StillDisabled means the user was disabled before its time ran out, by an
+	// admin or by wrong passwords (Guest.Locked), which was kept.
 	StillDisabled bool
+	Warnings      []string
 }
 
 // Extend changes when a user expires. A duration counts from the current expiry,
@@ -34,14 +36,12 @@ func (s *Service) Extend(ctx context.Context, user string, limit TimeLimit) (Ext
 	if _, err := limit.expiry(now, now); err != nil {
 		return Extended{}, err
 	}
-	if _, err := s.client.VerifyAdmin(ctx); err != nil {
-		return Extended{}, err
-	}
-	found, err := s.find(ctx, user)
+	warnings, err := s.checkClock()
 	if err != nil {
 		return Extended{}, err
 	}
-	if _, err := managed(found); err != nil {
+	found, err := s.findManaged(ctx, user)
+	if err != nil {
 		return Extended{}, err
 	}
 	u, m, err := s.readManaged(ctx, found.ID)
@@ -55,14 +55,19 @@ func (s *Service) Extend(ctx context.Context, user string, limit TimeLimit) (Ext
 	if err != nil {
 		return Extended{}, err
 	}
+	disabled = disabled || isClosed(u.Policy)
 	now = s.clock.Now()
-	result := Extended{Previous: m.Expires, Enabled: disabled && m.Expired(now)}
+	result := Extended{Previous: m.Expires, Enabled: disabled && m.Expired(now), Warnings: warnings}
 	result.StillDisabled = disabled && !result.Enabled
 	if m.Expires, err = limit.expiry(m.Expires, now); err != nil {
 		return Extended{}, err
 	}
 	next := u.Policy
 	next.SetBool(core.FieldIsDisabled, result.StillDisabled)
+	if result.Enabled {
+		next.SetInt(core.FieldInvalidLoginAttemptCount, 0) // Else the next wrong password could lock the user.
+		reopen(&next)
+	}
 	if err := marker.Set(&next, m); err != nil {
 		return Extended{}, err
 	}

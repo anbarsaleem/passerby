@@ -27,6 +27,9 @@ type Guest struct {
 	// Overdue means the time ran out and what should happen then has not.
 	Overdue  bool
 	Disabled bool
+	// Locked means that wrong passwords disabled the user before its time ran out.
+	// It can be wrong in rare cases, see lockedOut.
+	Locked bool
 	// Damaged means the marker cannot be trusted. Such a user is never removed or
 	// changed by jellyttl, so an admin must look at it.
 	Damaged bool
@@ -56,6 +59,13 @@ func (s *Service) guest(u core.User, sessions []core.Session) Guest {
 			g.Expires, g.OnExpiry, g.CreatedBy = m.Expires, m.Action, m.CreatedBy
 			g.Left = m.Expires.Sub(now)
 			g.Overdue = m.Expired(now) && (m.Action != core.ActionDisable || !g.Disabled)
+			if isClosed(u.Policy) {
+				g.Disabled = true
+				shown := u.Policy
+				shown.SetBool(core.FieldIsDisabled, true)
+				g.Permissions = policy.Describe(shown)
+			}
+			g.Locked = g.Disabled && !m.Expired(now) && lockedOut(u.Policy)
 		}
 	}
 	g.Sessions = sessionsOf(sessions, u.ID)

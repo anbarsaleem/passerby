@@ -58,6 +58,7 @@ func newUsersEnv(t *testing.T) *usersEnv {
 		Out: &e.out, Err: &e.err, Getenv: getenv, Clock: fakeclock.New(time.Date(2030, 1, 1, 12, 0, 0, 0, zone)),
 		IsTerminal: func(any) bool { return e.tty },
 	}
+	e.fake.SetClock(e.deps.Clock.Now)
 	return e
 }
 
@@ -128,7 +129,7 @@ func TestUserCommandUsage(t *testing.T) {
 	for _, args := range []string{
 		"create", "create sam", "create sam --ttl 1h --until 2030-02-01", "create sam --ttl 1x", "create sam --ttl 100d",
 		"create sam --ttl 1h --max-sessions 0", "create sam --ttl 1h --allow admin", "create sam --ttl 1h --on-expiry x",
-		"extend kim", "extend kim --ttl 100d", "revoke kim", "show", "list x", "presets x",
+		"extend kim", "extend kim --ttl 100d", "revoke kim", "unlock kim", "sign-out kim", "show", "list x", "presets x",
 	} {
 		if code := e.run(t.Context(), "", strings.Fields(args)...); code != ExitUsage || e.out.Len() != 0 {
 			t.Errorf("%s: code %d, out %q, err %q", args, code, e.out.String(), e.err.String())
@@ -178,6 +179,135 @@ func TestRevokeAsksFirst(t *testing.T) {
 	}
 	if _, ok := e.fake.User(id); ok {
 		t.Error("the user is still there")
+	}
+}
+
+func TestCreateAndExtendCompareTheClocks(t *testing.T) {
+	for ahead, want := range map[time.Duration]struct {
+		code int
+		say  string
+	}{
+		10 * time.Minute: {ExitFailure, "this machine's clock is 10m0s behind the server's. To go on, set the wrong one right"},
+		-2 * time.Minute: {ExitOK, "Warning: this machine's clock is 2m0s ahead of the server's"},
+	} {
+		e := newUsersEnv(t)
+		e.guest(t, "sam")
+		e.fake.SetClock(func() time.Time { return e.deps.Clock.Now().Add(ahead) })
+		for _, args := range []string{"create kim --ttl 1h --dry-run", "create kim --ttl 1h", "extend sam --ttl 1h", "extend sam --ttl 1h --json"} {
+			if code := e.run(t.Context(), "", strings.Fields(args)...); code != want.code || !strings.Contains(e.err.String(), want.say) {
+				t.Errorf("%v, %s: code %d, %s", ahead, args, code, e.err.String())
+			}
+		}
+		if want.code == ExitOK && !strings.Contains(e.out.String(), "2m0s ahead of the server") {
+			t.Errorf("the JSON has no warning: %s", e.out.String())
+		}
+	}
+}
+
+func TestUnlockAsksFirst(t *testing.T) {
+	e := newUsersEnv(t)
+	id := e.guest(t, "sam")
+	disabled := func() bool {
+		u, _ := e.fake.User(id)
+		off, err := u.Policy.IsDisabled()
+		return off || err != nil
+	}
+	disable := func(count int) {
+		e.fake.EditPolicy(id, func(p *core.Policy) {
+			p.SetInt(core.FieldLoginAttemptsBeforeLockout, 10)
+			p.SetInt(core.FieldInvalidLoginAttemptCount, count)
+			p.SetBool(core.FieldIsDisabled, true)
+		})
+	}
+	const byLockout, byHand = 11, 0
+	for name, c := range map[string]struct {
+		count       int
+		args, input string
+		tty, ok     bool
+		say         string
+	}{
+		"locked, no":        {byLockout, "", "no\n", true, false, "too many wrong passwords locked this user"},
+		"locked, yes":       {byLockout, "", "yes\n", true, true, "Unlock user sam (ID " + id + ")?"},
+		"locked, --yes":     {byLockout, "--yes", "", false, true, ""},
+		"by hand, no":       {byHand, "", "\n", true, false, "NOT locked by wrong passwords"},
+		"by hand, yes":      {byHand, "", "yes\n", true, true, "NOT locked by wrong passwords"},
+		"by hand, --yes":    {byHand, "--yes", "", false, false, "use --by-hand"},
+		"by hand, by flags": {byHand, "--yes --by-hand", "", false, true, ""},
+		"only --by-hand":    {byHand, "--by-hand", "", false, false, "use --yes"},
+	} {
+		disable(c.count)
+		e.tty = c.tty
+		code := e.run(t.Context(), c.input, append([]string{"unlock", "sam"}, strings.Fields(c.args)...)...)
+		if (code == ExitOK) != c.ok || disabled() == c.ok || !strings.Contains(e.err.String(), c.say) {
+			t.Errorf("%s: code %d, disabled %v, %s", name, code, disabled(), e.err.String())
+		}
+	}
+
+	disable(byLockout)
+	for _, tc := range []struct{ args, want string }{
+		{"list", " locked "}, {"show sam", "locked"}, {"list --json", `"locked": true`}, {"unlock sam --yes --json", `"was_locked": true`},
+	} {
+		if code := e.run(t.Context(), "", strings.Fields(tc.args)...); code != ExitOK || !strings.Contains(e.out.String(), tc.want) {
+			t.Errorf("%s: code %d, %s", tc.args, code, e.out.String())
+		}
+	}
+	disable(byLockout)
+	if code := e.run(t.Context(), "", "extend", "sam", "--ttl", "1h"); code != ExitOK || !strings.Contains(e.err.String(), "still locked") {
+		t.Errorf("extend: code %d, %s", code, e.err.String())
+	}
+}
+
+func TestSignOutAsksFirst(t *testing.T) {
+	e := newUsersEnv(t)
+	id := e.guest(t, "sam")
+	signedIn := func() int {
+		n := 0
+		for _, x := range e.fake.Sessions() {
+			if x.UserID == id {
+				n++
+			}
+		}
+		return n
+	}
+	e.fake.AddSession(id, hostile)
+	e.tty = true
+	if code := e.run(t.Context(), "no\n", "sign-out", "sam"); code != ExitFailure || signedIn() != 1 {
+		t.Errorf("no: code %d, %d sessions", code, signedIn())
+	}
+	if said := e.err.String(); !strings.Contains(said, "Sign user sam (ID "+id+") out on all devices?") ||
+		!strings.Contains(said, "needs the password") || strings.Contains(said, "\x1b") {
+		t.Errorf("prompt: %q", said)
+	}
+	clock, _ := e.deps.Clock.(*fakeclock.Clock)
+	go func() { // Two sign-outs that work, and one that tries three times.
+		for range 4 {
+			clock.WaitForTimers(t, 1)
+			clock.Advance(time.Second)
+		}
+	}()
+	if code := e.run(t.Context(), "yes\n", "sign-out", "sam"); code != ExitOK || signedIn() != 0 || !strings.Contains(e.out.String(), "The password still works.") {
+		t.Errorf("yes: code %d, %d sessions, %s", code, signedIn(), e.out.String())
+	}
+	e.tty = false
+	e.fake.AddSession(id, "tv")
+	if code := e.run(t.Context(), "", "sign-out", "sam", "--yes", "--json"); code != ExitOK || signedIn() != 0 ||
+		!json.Valid(e.out.Bytes()) || !strings.Contains(e.out.String(), `"device": "tv"`) {
+		t.Errorf("--yes: code %d, %s", code, e.out.String())
+	}
+
+	e.fake.Before("POST", "/Users/*/Policy", func() {
+		for range 3 {
+			e.fake.Fail("GET", "/Users/*", 502)
+		}
+	})
+	if code := e.run(t.Context(), "", "sign-out", "sam", "--yes"); code != ExitFailure || !strings.Contains(e.err.String(), "jellyttl unlock "+id) {
+		t.Errorf("interrupted: code %d, %s", code, e.err.String())
+	}
+	if code := e.run(t.Context(), "", "sign-out", "sam", "--yes"); code != ExitFailure || !strings.Contains(e.err.String(), "unlock it first") {
+		t.Errorf("a disabled user: code %d, %s", code, e.err.String())
+	}
+	if code := e.run(t.Context(), "", "unlock", "sam", "--yes", "--by-hand"); code != ExitOK {
+		t.Errorf("finishing: code %d, %s", code, e.err.String())
 	}
 }
 

@@ -246,8 +246,9 @@ func (s *Server) setPolicy(c *call, u *user) {
 		c.fail(http.StatusForbidden)
 		return
 	}
+	before := u.disabled()
 	u.policy = p
-	if u.disabled() {
+	if !before && u.disabled() {
 		s.endSessions(func(x *session) bool { return x.user == u })
 	}
 	c.done()

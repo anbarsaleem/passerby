@@ -6,7 +6,7 @@
 
   There are no temporary users yet.
 
-  Press n to create one. You choose how long it lasts, and it can watch but not change anything.
+  Press n to create one. You choose how long it lasts. It is for watching, not for managing the server.
 
   Other Jellyfin accounts are never shown here, and jellyttl never changes them.
 

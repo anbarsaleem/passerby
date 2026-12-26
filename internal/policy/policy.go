@@ -39,7 +39,7 @@ type Preset struct {
 func Presets() []Preset {
 	return []Preset{{
 		Name:        DefaultPreset,
-		Description: "View only: browse and play, nothing else.",
+		Description: "Browse and play, without any right to manage the server.",
 		Permissions: []string{"transcoding", "remote"},
 		MaxSessions: 2,
 	}}

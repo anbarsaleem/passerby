@@ -6,6 +6,8 @@ import (
 	"slices"
 	"strings"
 	"time"
+
+	"github.com/anbarsaleem/jellyttl/internal/core"
 )
 
 // clientInfo is what a client says about itself in the Authorization header.
@@ -107,10 +109,43 @@ func (s *Server) signInWithPassword(c *call) {
 	case u.disabled():
 		c.fail(http.StatusForbidden)
 	case u.password != in.Pw:
+		s.countWrongPassword(u)
 		c.fail(http.StatusUnauthorized)
 	default:
+		u.policy.SetInt(core.FieldInvalidLoginAttemptCount, 0)
+		if s.atLimit(u) { // Also on a device that is signed in.
+			c.fail(http.StatusForbidden)
+			return
+		}
 		c.json(s.signInJSON(u, info))
 	}
+}
+
+func (s *Server) atLimit(u *user) bool {
+	limit, err := u.policy.Int(core.FieldMaxActiveSessions)
+	n := 0
+	for _, x := range s.sessions {
+		if x.user == u {
+			n++
+		}
+	}
+	return err == nil && limit > 0 && n >= limit
+}
+
+// countWrongPassword locks the user at the limit. As on the real server, this
+// counts twice then, and the tokens work again once the user is enabled.
+func (s *Server) countWrongPassword(u *user) {
+	count, countErr := u.policy.Int(core.FieldInvalidLoginAttemptCount)
+	limit, limitErr := u.policy.Int(core.FieldLoginAttemptsBeforeLockout)
+	if countErr != nil || limitErr != nil {
+		return
+	}
+	count++
+	if limit > 0 && count >= limit {
+		count++
+		u.policy.SetBool(core.FieldIsDisabled, true)
+	}
+	u.policy.SetInt(core.FieldInvalidLoginAttemptCount, count)
 }
 
 func (s *Server) signInJSON(u *user, info clientInfo) map[string]any {

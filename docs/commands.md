@@ -8,8 +8,8 @@ Commands end with status 0 if they worked, 1 if they failed, 2 if they were type
 ## jellyttl
 
 ```text
-jellyttl creates Jellyfin users that can watch but not change anything, and
-removes them when their time runs out.
+jellyttl creates Jellyfin users that are for watching, not for managing the
+server, and removes them when their time runs out.
 
 Run it without arguments in a terminal for the interactive interface.
 
@@ -30,7 +30,9 @@ Available Commands:
   serve       Keep removing users as they expire
   server      Manage the servers jellyttl knows
   show        Show one temporary user
+  sign-out    Sign a temporary user out on all devices
   tui         Open the interactive interface
+  unlock      Let a temporary user in again after too many wrong passwords
   version     Print the version
   whoami      Show the server and the account in use
 
@@ -129,9 +131,10 @@ Flags:
 ## jellyttl reap
 
 ```text
-Ends the access of every user whose time has run out, then exits. Run it from
-cron if you do not use the background service. It fails if any user could not
-be dealt with, or has an expiry that cannot be read; the next run tries again.
+Ends the access of every user whose time has run out, then exits. If you do
+not use the background service, run it every minute, for example from cron. It
+fails if any user could not be dealt with, or has an expiry that cannot be read;
+the next run tries again.
 
 Instead of a saved server, the server can come from the environment. These
 variables win over the default server and cannot be combined with --server:
@@ -312,6 +315,26 @@ Flags:
       --server string   saved server to use instead of the default one
 ```
 
+## jellyttl sign-out
+
+```text
+End all sign-ins of a temporary user, given by name or ID. The account, its
+password and its expiry stay, so the user can sign in again. This also helps when
+Jellyfin refuses a sign-in because too many devices are signed in.
+
+The user has no access for a few seconds. If this is killed just then, it stays
+so: run "jellyttl unlock", and then this again.
+
+Usage:
+  jellyttl sign-out USER [flags]
+
+Flags:
+  -h, --help            help for sign-out
+      --json            print JSON
+      --server string   saved server to use instead of the default one
+      --yes             do not ask for confirmation
+```
+
 ## jellyttl tui
 
 ```text
@@ -328,6 +351,28 @@ Flags:
       --accessible      use plain questions and answers, for screen readers
   -h, --help            help for tui
       --server string   saved server to use instead of the default one
+```
+
+## jellyttl unlock
+
+```text
+Unlock a temporary user, given by name or ID, that Jellyfin has disabled after too
+many wrong passwords. The password and the expiry stay as they are.
+
+jellyttl recognises a lockout by the number of wrong passwords that Jellyfin has
+counted. In rare cases an administrator disabled such a user on purpose, so this
+asks first. With --yes it does not ask, and refuses a user that was disabled for
+another reason unless you add --by-hand.
+
+Usage:
+  jellyttl unlock USER [flags]
+
+Flags:
+      --by-hand         with --yes, also enable a user that was not locked by wrong passwords
+  -h, --help            help for unlock
+      --json            print JSON
+      --server string   saved server to use instead of the default one
+      --yes             do not ask for confirmation
 ```
 
 ## jellyttl version

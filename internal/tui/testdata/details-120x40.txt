@@ -37,4 +37,4 @@
 
 
 ────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────
- esc back to the list   up/down scroll   c copy the ID   r refresh   q quit
+ esc back to the list   up/down scroll   o sign out all devices   c copy the ID   r refresh   q quit
