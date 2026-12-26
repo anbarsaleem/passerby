@@ -49,12 +49,15 @@ func (s *Service) wait(ctx context.Context, d time.Duration) error {
 	}
 }
 
-// findUser looks for text as an ID or a name. A guest may have renamed
-// themselves to someone's ID, so more than one match is always refused.
+// findUser looks for text as an ID, then as a name. An ID wins, because a guest
+// may have renamed themselves to someone else's.
 func findUser(users []core.User, text string) (core.User, error) {
 	var found []core.User
 	for _, u := range users {
-		if plainID(u.ID) == plainID(text) || strings.EqualFold(u.Name, text) {
+		if plainID(u.ID) == plainID(text) {
+			return u, nil
+		}
+		if strings.EqualFold(u.Name, text) {
 			found = append(found, u)
 		}
 	}

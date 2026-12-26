@@ -3,6 +3,7 @@ package app
 import (
 	"context"
 	"errors"
+	"slices"
 	"strings"
 	"testing"
 	"time"
@@ -96,17 +97,19 @@ func ttlOf(d string) TimeLimit { return TimeLimit{TTL: d} }
 func TestFindUser(t *testing.T) {
 	const a, b, c = "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa", "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb", "cccccccccccccccccccccccccccccccc"
 	users := []core.User{{ID: a, Name: "Sam"}, {ID: b, Name: "sam"}, {ID: c, Name: a}, {ID: "dd", Name: "Kim"}}
-	for text, want := range map[string]string{"kim": "dd", "KIM": "dd", b: b, "BBBBBBBB-bbbb-bbbb-bbbb-bbbbbbbbbbbb": b, "ki": "", "": ""} {
+	for text, want := range map[string]string{"kim": "dd", "KIM": "dd", b: b, "BBBBBBBB-bbbb-bbbb-bbbb-bbbbbbbbbbbb": b, "ki": "", "": "", a: a} {
 		u, err := findUser(users, text)
 		if u.ID != want || (want == "") != errors.Is(err, core.ErrNotFound) {
 			t.Errorf("%q: got %+v, %v", text, u, err)
 		}
 	}
-	for text, ids := range map[string][]string{"SAM": {a, b}, a: {a, c}} {
-		_, err := findUser(users, text)
-		if err == nil || !strings.Contains(err.Error(), ids[0]) || !strings.Contains(err.Error(), ids[1]) {
-			t.Errorf("%q: %v", text, err)
-		}
+	// The ID wins in any order.
+	slices.Reverse(users)
+	if u, err := findUser(users, a); u.ID != a {
+		t.Errorf("a name won over the ID: %+v, %v", u, err)
+	}
+	if _, err := findUser(users, "SAM"); err == nil || !strings.Contains(err.Error(), a) || !strings.Contains(err.Error(), b) {
+		t.Errorf("ambiguous name: %v", err)
 	}
 }
 
