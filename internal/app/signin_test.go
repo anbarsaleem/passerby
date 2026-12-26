@@ -229,6 +229,7 @@ func TestInspect(t *testing.T) {
 		info.Version = version
 		e.fake.SetInfo(info)
 		found, err := Inspect(t.Context(), e.fake.URL()+"//", false, "v1")
+		found.Info.Date = time.Time{} // Not part of info.
 		if err != nil || found.Info != info || found.Tested != tested || found.URL != e.fake.URL() {
 			t.Errorf("%q: got %+v, %v", version, found, err)
 		}

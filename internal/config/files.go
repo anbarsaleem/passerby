@@ -83,13 +83,15 @@ func openRegular(root *os.Root, name string) (*os.File, os.FileInfo, error) {
 	return nil, nil, fmt.Errorf("%s keeps changing, try again", pathOf(root, name))
 }
 
+var errTooLarge = errors.New("is too large")
+
 func readLimited(r io.Reader, path string, limit int64) ([]byte, error) {
 	data, err := io.ReadAll(io.LimitReader(r, limit+1))
 	if err != nil {
 		return nil, err
 	}
 	if int64(len(data)) > limit {
-		return nil, fmt.Errorf("%s is too large", path)
+		return nil, fmt.Errorf("%s %w", path, errTooLarge)
 	}
 	return data, nil
 }

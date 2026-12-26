@@ -34,11 +34,12 @@ func (r *Reaper) notify(ctx context.Context, tasks []*task) {
 		return
 	}
 	ctx, cancel := context.WithTimeout(ctx, noticeLimit)
+	server := r.server // A call that hangs may outlive the pass.
 	done := make(chan struct{})
 	go func() {
 		defer close(done)
 		defer cancel()
-		r.notifySessions(ctx, enabled)
+		notifySessions(ctx, server, enabled)
 	}()
 	select {
 	case <-done:
@@ -46,8 +47,8 @@ func (r *Reaper) notify(ctx context.Context, tasks []*task) {
 	}
 }
 
-func (r *Reaper) notifySessions(ctx context.Context, userIDs map[string]bool) {
-	sessions, err := r.server.ListSessions(ctx)
+func notifySessions(ctx context.Context, server Server, userIDs map[string]bool) {
+	sessions, err := server.ListSessions(ctx)
 	if err != nil {
 		return
 	}
@@ -67,8 +68,8 @@ func (r *Reaper) notifySessions(ctx context.Context, userIDs map[string]bool) {
 			defer func() { <-free }()
 			messageCtx, cancel := context.WithTimeout(ctx, messageLimit)
 			defer cancel()
-			_ = r.server.SendMessage(messageCtx, s.ID, notice)
-			_ = r.server.StopPlayback(ctx, s.ID)
+			_ = server.SendMessage(messageCtx, s.ID, notice)
+			_ = server.StopPlayback(ctx, s.ID)
 		})
 	}
 }

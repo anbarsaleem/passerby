@@ -40,16 +40,6 @@ func TestExitCodesAndStreams(t *testing.T) {
 		{args: "server bogus", code: ExitUsage, err: `unknown command "bogus"`},
 		{args: "server", code: ExitOK, out: "server"},
 	}
-	for _, name := range []string{
-		"serve",
-	} {
-		tests = append(tests, struct {
-			args     string
-			terminal bool
-			code     int
-			out, err string
-		}{args: name, code: ExitFailure, err: name + ": not implemented yet"})
-	}
 	for _, tc := range tests {
 		code, out, errOut := run(t.Context(), tc.terminal, strings.Fields(tc.args)...)
 		if code != tc.code || !strings.Contains(out, tc.out) || !strings.Contains(errOut, tc.err) {

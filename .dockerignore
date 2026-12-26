@@ -1,0 +1,7 @@
+# Only what the build needs, so that no local file can end up in a layer.
+*
+!cmd
+!internal
+!go.mod
+!go.sum
+!LICENSE

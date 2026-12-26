@@ -12,6 +12,7 @@ import (
 	"github.com/anbarsaleem/jellyttl/internal/marker"
 	"github.com/anbarsaleem/jellyttl/internal/testutil/fakeclock"
 	"github.com/anbarsaleem/jellyttl/internal/testutil/fakejellyfin"
+	"github.com/anbarsaleem/jellyttl/internal/testutil/frontdoor"
 )
 
 var reapStart = time.Date(2030, 1, 2, 3, 0, 0, 0, time.UTC)
@@ -21,6 +22,8 @@ func reapSetup(t *testing.T) (*fakejellyfin.Server, func(args ...string) (int, s
 	t.Helper()
 	fake := fakejellyfin.New(t)
 	fake.AddUser("alex", "pw", true)
+	clock := fakeclock.New(reapStart)
+	door := frontdoor.New(t, clock, fake.URL())
 	dir := filepath.Join(t.TempDir(), "config")
 	getenv := func(key string) string {
 		if key == "JELLYTTL_CONFIG_DIR" {
@@ -32,7 +35,7 @@ func reapSetup(t *testing.T) (*fakejellyfin.Server, func(args ...string) (int, s
 	if err != nil {
 		t.Fatal(err)
 	}
-	err = store.Save(config.Server{Name: "home", URL: fake.URL(), ServerID: fake.Info().ID, AllowInsecure: true},
+	err = store.Save(config.Server{Name: "home", URL: door.URL(), ServerID: fake.Info().ID, AllowInsecure: true},
 		core.Credential{Kind: core.CredentialAPIKey, Token: fake.AddAPIKey()})
 	if err != nil {
 		t.Fatal(err)
@@ -40,7 +43,7 @@ func reapSetup(t *testing.T) (*fakejellyfin.Server, func(args ...string) (int, s
 	return fake, func(args ...string) (int, string, string) {
 		var out, errOut bytes.Buffer
 		code := Run(t.Context(), args, &Deps{
-			In: strings.NewReader(""), Out: &out, Err: &errOut, Clock: fakeclock.New(reapStart),
+			In: strings.NewReader(""), Out: &out, Err: &errOut, Clock: clock,
 			Getenv: getenv, IsTerminal: func(any) bool { return false },
 		})
 		return code, out.String(), errOut.String()
