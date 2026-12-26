@@ -6,7 +6,7 @@ import (
 	"strings"
 	"time"
 
-	"github.com/anbarsaleem/jellyttl/internal/core"
+	"github.com/anbarsaleem/passerby/internal/core"
 )
 
 // wireTime reads the server's dates. They are for display, so a missing or

@@ -9,10 +9,10 @@ import (
 
 	tea "charm.land/bubbletea/v2"
 
-	"github.com/anbarsaleem/jellyttl/internal/app"
-	"github.com/anbarsaleem/jellyttl/internal/config"
-	"github.com/anbarsaleem/jellyttl/internal/core"
-	"github.com/anbarsaleem/jellyttl/internal/ttl"
+	"github.com/anbarsaleem/passerby/internal/app"
+	"github.com/anbarsaleem/passerby/internal/config"
+	"github.com/anbarsaleem/passerby/internal/core"
+	"github.com/anbarsaleem/passerby/internal/ttl"
 )
 
 type step int
@@ -86,7 +86,7 @@ func newSetup(u *ui) *setup {
 	return &setup{u: u, step: stepAddress, address: newForm(
 		newField("Address of your Jellyfin server", "The one you open in a browser, such as https://jellyfin.example.com", "", false),
 		newField("Name", "Any short name, to tell your servers apart. You can keep this one.", freeName(u.opts.Store), false),
-		newField("Health address of jellyttl's background service (optional)",
+		newField("Health address of passerby's background service (optional)",
 			"Leave this empty if you do not know what it is.", "", false),
 	)}
 }
@@ -439,7 +439,7 @@ func (s *setup) keys() []hint {
 func (s *setup) view(width, _ int) string {
 	p := &page{width: width}
 	if s.next != nil {
-		p.text("Cancelling. If you were being signed in, jellyttl signs out again first...")
+		p.text("Cancelling. If you were being signed in, passerby signs out again first...")
 		return p.String()
 	}
 	switch s.step {
@@ -450,10 +450,10 @@ func (s *setup) view(width, _ int) string {
 			break
 		}
 		if len(s.u.opts.Store.Servers()) == 0 {
-			p.text("Welcome! jellyttl creates Jellyfin users that are for watching, not for managing the server, and removes them when their time runs out. " +
+			p.text("Welcome! passerby creates Jellyfin users that are for watching, not for managing the server, and removes them when their time runs out. " +
 				"First, tell it where your Jellyfin server is.")
 		} else {
-			p.text("Tell jellyttl where the Jellyfin server is.")
+			p.text("Tell passerby where the Jellyfin server is.")
 		}
 		p.gap()
 		s.address.view(p)
@@ -532,7 +532,7 @@ func foundText(flow *app.SignInFlow) string {
 func foundWarnings(flow *app.SignInFlow) []string {
 	var warnings []string
 	if found := flow.Found(); !found.Tested {
-		warnings = append(warnings, fmt.Sprintf("jellyttl is tested with Jellyfin %s, not with this version (%s). It may not work correctly.",
+		warnings = append(warnings, fmt.Sprintf("passerby is tested with Jellyfin %s, not with this version (%s). It may not work correctly.",
 			app.TestedVersion, app.DisplayVersion(found.Info.Version)))
 	}
 	if flow.Server().AllowInsecure {
@@ -613,19 +613,19 @@ func signedInWarnings(result app.SignedIn) []string {
 		warnings = append(warnings, "the API key used before still works. Delete it in Jellyfin's dashboard if you no longer need it.")
 	}
 	if result.OldTokenErr != nil {
-		warnings = append(warnings, "the earlier sign-in could not be ended. Remove the older device \"jellyttl\" in Jellyfin's dashboard.")
+		warnings = append(warnings, "the earlier sign-in could not be ended. Remove the older device \"passerby\" in Jellyfin's dashboard.")
 	}
 	return warnings
 }
 
 // serviceHelp says how to run the background service.
 func serviceHelp(p *page) {
-	p.text("Users are only removed while jellyttl's background service runs. Without it, nobody is removed, even when their time is over.")
+	p.text("Users are only removed while passerby's background service runs. Without it, nobody is removed, even when their time is over.")
 	p.gap()
 	p.item("1.", "Choose a computer that is always on, such as the one Jellyfin runs on. "+
-		"If that is not this one, install jellyttl there and add the server there too.")
+		"If that is not this one, install passerby there and add the server there too.")
 	p.item("2.", "Run this command there and keep it running:")
-	p.line("       " + bold.Render("jellyttl serve"))
+	p.line("       " + bold.Render("passerby serve"))
 	p.gap()
-	p.text("Or let that computer's scheduler run \"jellyttl reap\" every minute.")
+	p.text("Or let that computer's scheduler run \"passerby reap\" every minute.")
 }

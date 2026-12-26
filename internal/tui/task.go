@@ -8,8 +8,8 @@ import (
 
 	tea "charm.land/bubbletea/v2"
 
-	"github.com/anbarsaleem/jellyttl/internal/app"
-	"github.com/anbarsaleem/jellyttl/internal/core"
+	"github.com/anbarsaleem/passerby/internal/app"
+	"github.com/anbarsaleem/passerby/internal/core"
 )
 
 // maxResultText fits the longest user name, the ID and what to do.
@@ -68,15 +68,15 @@ func (t *task) end(value any, err error) {
 	switch value := value.(type) {
 	case app.Created:
 		t.id = value.Guest.ID
-		t.note = fmt.Sprintf("%s was created, but its password was not shown. Remove it with: jellyttl revoke %s", t.user(), t.id)
+		t.note = fmt.Sprintf("%s was created, but its password was not shown. Remove it with: passerby revoke %s", t.user(), t.id)
 	case app.Extended:
-		t.note = fmt.Sprintf("%s was changed before jellyttl stopped. It now expires %s", t.user(), localTime(t.clock, value.Guest.Expires))
+		t.note = fmt.Sprintf("%s was changed before passerby stopped. It now expires %s", t.user(), localTime(t.clock, value.Guest.Expires))
 	case app.Unlocked:
-		t.note = fmt.Sprintf("%s was unlocked before jellyttl stopped", t.user())
+		t.note = fmt.Sprintf("%s was unlocked before passerby stopped", t.user())
 	case app.SignedOut:
-		t.note = fmt.Sprintf("%s was signed out on all devices before jellyttl stopped", t.user())
+		t.note = fmt.Sprintf("%s was signed out on all devices before passerby stopped", t.user())
 	case app.Revoked:
-		t.note = fmt.Sprintf("%s was deleted before jellyttl stopped", t.user())
+		t.note = fmt.Sprintf("%s was deleted before passerby stopped", t.user())
 	}
 	switch {
 	case err == nil:
@@ -93,7 +93,7 @@ func (t *task) end(value any, err error) {
 func (t *task) shown() {
 	t.mu.Lock()
 	defer t.mu.Unlock()
-	t.note = fmt.Sprintf("%s was created, but its password was not copied. If you do not have it, remove the user with: jellyttl revoke %s", t.user(), t.id)
+	t.note = fmt.Sprintf("%s was created, but its password was not copied. If you do not have it, remove the user with: passerby revoke %s", t.user(), t.id)
 }
 
 // staysBehind is true if a new user exists, or may exist, that should not.
@@ -129,9 +129,9 @@ func (t *task) leftover() string {
 	case t.kind == creating:
 		return "it is not known whether " + t.user() + " was created: look for it in the Jellyfin dashboard and delete it if nobody else made it"
 	case t.kind == signingOut:
-		return "it is not known whether " + t.user() + " was signed out: open jellyttl again, unlock the user if it is disabled, and sign it out again"
+		return "it is not known whether " + t.user() + " was signed out: open passerby again, unlock the user if it is disabled, and sign it out again"
 	}
-	return "it is not known whether " + t.user() + " was changed: open jellyttl again and look at the list"
+	return "it is not known whether " + t.user() + " was changed: open passerby again and look at the list"
 }
 
 func (t *task) viewStopping(p *page) {

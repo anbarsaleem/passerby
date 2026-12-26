@@ -8,7 +8,7 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/anbarsaleem/jellyttl/internal/core"
+	"github.com/anbarsaleem/passerby/internal/core"
 )
 
 // newUser resembles what the server gives a new account, and then some.

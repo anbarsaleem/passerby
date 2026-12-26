@@ -11,7 +11,7 @@ import (
 	"testing"
 	"time"
 
-	"github.com/anbarsaleem/jellyttl/internal/core"
+	"github.com/anbarsaleem/passerby/internal/core"
 )
 
 const client = `MediaBrowser Client="test", Device="Sam%27s%20TV%2C+one", DeviceId="d1", Version="1"`

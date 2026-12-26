@@ -24,8 +24,8 @@ func ParseExpiryAction(s string) (ExpiryAction, error) {
 	return "", fmt.Errorf("unknown action %q: use %q or %q", s, ActionDelete, ActionDisable)
 }
 
-// Marker is the note jellyttl leaves in a user's policy. It is the only thing
-// that makes a user jellyttl's to disable or delete.
+// Marker is the note passerby leaves in a user's policy. It is the only thing
+// that makes a user passerby's to disable or delete.
 type Marker struct {
 	Expires time.Time
 	Action  ExpiryAction
@@ -83,7 +83,7 @@ type MarkerLookup struct {
 	Marker Marker
 }
 
-// Managed returns the marker if jellyttl may act on the user. Otherwise it
+// Managed returns the marker if passerby may act on the user. Otherwise it
 // returns ErrNotManaged, or ErrMalformedMarker, which also matches ErrNotManaged.
 func (l MarkerLookup) Managed() (Marker, error) {
 	switch l.State {

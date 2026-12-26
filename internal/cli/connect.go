@@ -7,9 +7,9 @@ import (
 
 	"github.com/spf13/cobra"
 
-	"github.com/anbarsaleem/jellyttl/internal/app"
-	"github.com/anbarsaleem/jellyttl/internal/config"
-	"github.com/anbarsaleem/jellyttl/internal/core"
+	"github.com/anbarsaleem/passerby/internal/app"
+	"github.com/anbarsaleem/passerby/internal/config"
+	"github.com/anbarsaleem/passerby/internal/core"
 )
 
 // serverFlag adds --server, whose value goes to connect.
@@ -35,7 +35,7 @@ func connect(ctx context.Context, deps *Deps, name string) (app.Connection, erro
 func connectHint(err error, store *config.Store, name string) error {
 	switch {
 	case errors.Is(err, config.ErrNoDefault):
-		return fmt.Errorf("%w: choose one with \"jellyttl server use\", or add one with \"jellyttl server add\"", err)
+		return fmt.Errorf("%w: choose one with \"passerby server use\", or add one with \"passerby server add\"", err)
 	case errors.Is(err, config.ErrNoCredential), errors.Is(err, core.ErrUnauthorized), errors.Is(err, core.ErrNotAdmin):
 		if name == "" {
 			server, defaultErr := store.Default()
@@ -44,7 +44,7 @@ func connectHint(err error, store *config.Store, name string) error {
 			}
 			name = server.Name
 		}
-		return fmt.Errorf("%w: run \"jellyttl server login %s\"", err, name)
+		return fmt.Errorf("%w: run \"passerby server login %s\"", err, name)
 	}
 	return err
 }

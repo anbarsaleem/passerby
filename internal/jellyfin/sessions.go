@@ -8,7 +8,7 @@ import (
 	"net/url"
 	"strings"
 
-	"github.com/anbarsaleem/jellyttl/internal/core"
+	"github.com/anbarsaleem/passerby/internal/core"
 )
 
 type wireSession struct {

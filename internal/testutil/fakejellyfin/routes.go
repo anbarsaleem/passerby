@@ -8,7 +8,7 @@ import (
 	"time"
 	"unicode"
 
-	"github.com/anbarsaleem/jellyttl/internal/core"
+	"github.com/anbarsaleem/passerby/internal/core"
 )
 
 func (s *Server) routes() {

@@ -1,7 +1,7 @@
- jellyttl  Temporary users on home
+ passerby  Temporary users on home
 ────────────────────────────────────────────────────────────────────────────────
 
-  Background service: not set up here, so jellyttl cannot tell whether users
+  Background service: not set up here, so passerby cannot tell whether users
   are removed in time. Press s, then h to set it up.
 
   There are no temporary users yet.
@@ -9,7 +9,7 @@
   Press n to create one. You choose how long it lasts. It is for watching, not
   for managing the server.
 
-  Other Jellyfin accounts are never shown here, and jellyttl never changes
+  Other Jellyfin accounts are never shown here, and passerby never changes
   them.
 
 

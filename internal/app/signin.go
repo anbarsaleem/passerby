@@ -8,12 +8,12 @@ import (
 	"strings"
 	"time"
 
-	"github.com/anbarsaleem/jellyttl/internal/config"
-	"github.com/anbarsaleem/jellyttl/internal/core"
-	"github.com/anbarsaleem/jellyttl/internal/jellyfin"
+	"github.com/anbarsaleem/passerby/internal/config"
+	"github.com/anbarsaleem/passerby/internal/core"
+	"github.com/anbarsaleem/passerby/internal/jellyfin"
 )
 
-// TestedVersion is the Jellyfin release jellyttl is tested with.
+// TestedVersion is the Jellyfin release passerby is tested with.
 const TestedVersion = "12.4"
 
 const (
@@ -33,23 +33,23 @@ var (
 	ErrQuickConnectExpired = errors.New("the Quick Connect code expired before it was approved")
 	ErrQuickConnectLate    = errors.New("the Quick Connect code was approved too late: try again with a new one")
 	ErrBadCode             = errors.New("the server sent a Quick Connect code that does not look like one")
-	ErrServerChanged       = errors.New("the saved server was changed by another jellyttl, try again")
+	ErrServerChanged       = errors.New("the saved server was changed by another passerby, try again")
 	ErrWrongPassword       = errors.New("the user name or password is wrong")
 	// ErrStillSignedIn means a new token could not be revoked again.
-	ErrStillSignedIn = errors.New(`the new sign-in was not saved, but it stays valid until you remove the device "jellyttl" in the server's dashboard`)
+	ErrStillSignedIn = errors.New(`the new sign-in was not saved, but it stays valid until you remove the device "passerby" in the server's dashboard`)
 	// ErrMayBeSignedIn means that nobody knows whether a Quick Connect code was
 	// approved. It also matches ErrStillSignedIn.
 	ErrMayBeSignedIn error = mayBeSignedIn{}
 	// ErrCodeStillOpen means that the person stopped before approving the code,
 	// which still works on the server.
-	ErrCodeStillOpen = errors.New(`do not approve the Quick Connect code any more: if you already did, remove the new device "jellyttl" in the server's dashboard`)
+	ErrCodeStillOpen = errors.New(`do not approve the Quick Connect code any more: if you already did, remove the new device "passerby" in the server's dashboard`)
 )
 
 type mayBeSignedIn struct{}
 
 func (mayBeSignedIn) Error() string {
-	return `jellyttl may still be signed in: do not approve the Quick Connect code any more, ` +
-		`and if the server's dashboard shows a new device "jellyttl", remove it`
+	return `passerby may still be signed in: do not approve the Quick Connect code any more, ` +
+		`and if the server's dashboard shows a new device "passerby", remove it`
 }
 
 func (mayBeSignedIn) Is(target error) bool { return target == ErrStillSignedIn }
@@ -59,7 +59,7 @@ func (mayBeSignedIn) Is(target error) bool { return target == ErrStillSignedIn }
 type Inspection struct {
 	URL  string
 	Info core.ServerInfo
-	// Tested is false for a version jellyttl is not tested with. Only warn then.
+	// Tested is false for a version passerby is not tested with. Only warn then.
 	Tested bool
 }
 
@@ -130,7 +130,7 @@ func checkServerID(ctx context.Context, client *jellyfin.Client, want string) er
 	return nil
 }
 
-// SignInDeps is what signing in and out needs. Version is jellyttl's own.
+// SignInDeps is what signing in and out needs. Version is passerby's own.
 type SignInDeps struct {
 	Store   *config.Store
 	Clock   core.Clock
@@ -475,7 +475,7 @@ func (f *SignInFlow) exchange(ctx context.Context, signIn func(context.Context) 
 	announced()
 	if err != nil {
 		if isUnclear(err) {
-			err = fmt.Errorf("%w; %w: if the server's dashboard shows a new device \"jellyttl\", remove it", err, core.ErrOutcomeUnknown)
+			err = fmt.Errorf("%w; %w: if the server's dashboard shows a new device \"passerby\", remove it", err, core.ErrOutcomeUnknown)
 		}
 		if ctx.Err() != nil {
 			err = fmt.Errorf("%w: %w", ctx.Err(), err)

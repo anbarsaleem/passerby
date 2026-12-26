@@ -8,8 +8,8 @@ import (
 
 	"github.com/spf13/cobra"
 
-	"github.com/anbarsaleem/jellyttl/internal/core"
-	"github.com/anbarsaleem/jellyttl/internal/reaper"
+	"github.com/anbarsaleem/passerby/internal/core"
+	"github.com/anbarsaleem/passerby/internal/reaper"
 )
 
 func reapCommands(deps *Deps) []*cobra.Command {

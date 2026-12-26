@@ -7,7 +7,7 @@ import (
 	"os"
 	"strings"
 
-	"github.com/anbarsaleem/jellyttl/internal/core"
+	"github.com/anbarsaleem/passerby/internal/core"
 )
 
 // fileLabel stands in for the path in errors, because someone may pass the

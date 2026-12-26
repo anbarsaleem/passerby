@@ -6,7 +6,7 @@ import (
 
 	"github.com/spf13/cobra"
 
-	"github.com/anbarsaleem/jellyttl/internal/core"
+	"github.com/anbarsaleem/passerby/internal/core"
 )
 
 // VersionInfo identifies a build.
@@ -58,7 +58,7 @@ func versionCommands(deps *Deps) []*cobra.Command {
 		Args:  usageArgs(cobra.NoArgs),
 		RunE: func(_ *cobra.Command, _ []string) error {
 			v := deps.Version
-			_, err := fmt.Fprintf(deps.Out, "jellyttl %s\ncommit %s\ndate %s\n",
+			_, err := fmt.Fprintf(deps.Out, "passerby %s\ncommit %s\ndate %s\n",
 				core.SanitizeText(v.Version), core.SanitizeText(v.Commit), core.SanitizeText(v.Date))
 			return err
 		},

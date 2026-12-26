@@ -8,9 +8,9 @@ import (
 	"strings"
 	"time"
 
-	"github.com/anbarsaleem/jellyttl/internal/config"
-	"github.com/anbarsaleem/jellyttl/internal/core"
-	"github.com/anbarsaleem/jellyttl/internal/marker"
+	"github.com/anbarsaleem/passerby/internal/config"
+	"github.com/anbarsaleem/passerby/internal/core"
+	"github.com/anbarsaleem/passerby/internal/marker"
 )
 
 // Service manages the temporary users of one server.
@@ -121,7 +121,7 @@ func (s *Service) find(ctx context.Context, text string) (core.User, error) {
 	return findUser(users, text)
 }
 
-// findManaged finds a user that jellyttl may change, for an admin.
+// findManaged finds a user that passerby may change, for an admin.
 func (s *Service) findManaged(ctx context.Context, text string) (core.User, error) {
 	if _, err := s.client.VerifyAdmin(ctx); err != nil {
 		return core.User{}, err
@@ -134,7 +134,7 @@ func (s *Service) findManaged(ctx context.Context, text string) (core.User, erro
 	return u, err
 }
 
-// managed returns the marker of a user that jellyttl may change.
+// managed returns the marker of a user that passerby may change.
 func managed(u core.User) (core.Marker, error) {
 	isAdmin, err := u.Policy.IsAdministrator()
 	if err != nil {

@@ -17,10 +17,10 @@ import (
 	"testing"
 	"time"
 
-	"github.com/anbarsaleem/jellyttl/internal/core"
-	"github.com/anbarsaleem/jellyttl/internal/guard"
-	"github.com/anbarsaleem/jellyttl/internal/marker"
-	"github.com/anbarsaleem/jellyttl/internal/testutil/fakeclock"
+	"github.com/anbarsaleem/passerby/internal/core"
+	"github.com/anbarsaleem/passerby/internal/guard"
+	"github.com/anbarsaleem/passerby/internal/marker"
+	"github.com/anbarsaleem/passerby/internal/testutil/fakeclock"
 )
 
 // guarded is the real server seen through the guard.

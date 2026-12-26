@@ -1,7 +1,7 @@
 // Package integration tests against a real, throwaway Jellyfin.
 //
 // The tests need the build tag "integration" and the address of a new server in
-// JELLYTTL_TEST_URL. The harness itself has no tag, so that it is always checked.
+// PASSERBY_TEST_URL. The harness itself has no tag, so that it is always checked.
 package integration
 
 import (
@@ -21,12 +21,12 @@ import (
 	"testing"
 	"time"
 
-	"github.com/anbarsaleem/jellyttl/internal/core"
+	"github.com/anbarsaleem/passerby/internal/core"
 )
 
 const (
-	urlVariable   = "JELLYTTL_TEST_URL"
-	mediaVariable = "JELLYTTL_TEST_MEDIA"
+	urlVariable   = "PASSERBY_TEST_URL"
+	mediaVariable = "PASSERBY_TEST_MEDIA"
 	defaultMedia  = "/media"
 	setUpLimit    = 4 * time.Minute
 	callLimit     = 30 * time.Second
@@ -321,7 +321,7 @@ func (s *Server) do(ctx context.Context, token core.Secret, method, path string,
 
 // deviceHeader is for a sign-in, which ends an earlier one on the same device.
 func deviceHeader(id string) string {
-	return `MediaBrowser Client="jellyttl-tests", Device="tests", DeviceId="` + id + `", Version="1"`
+	return `MediaBrowser Client="passerby-tests", Device="tests", DeviceId="` + id + `", Version="1"`
 }
 
 // send adds nothing to the header but the content type.

@@ -12,7 +12,7 @@ import (
 	"net/url"
 	"sync/atomic"
 
-	"github.com/anbarsaleem/jellyttl/internal/core"
+	"github.com/anbarsaleem/passerby/internal/core"
 )
 
 // request describes one call. A nil out means the server must answer 204.

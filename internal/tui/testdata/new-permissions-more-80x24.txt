@@ -1,4 +1,4 @@
- jellyttl  New user on home: step 5 of 6, permissions
+ passerby  New user on home: step 5 of 6, permissions
 ────────────────────────────────────────────────────────────────────────────────
 
   What may sam do? The usual choice for a guest is already set.

@@ -6,7 +6,7 @@ import (
 	"testing"
 	"time"
 
-	"github.com/anbarsaleem/jellyttl/internal/core"
+	"github.com/anbarsaleem/passerby/internal/core"
 )
 
 // waitLimit is real time. It only matters when a test is about to fail.

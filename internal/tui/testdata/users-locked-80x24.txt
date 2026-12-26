@@ -1,4 +1,4 @@
- jellyttl  Temporary users on home
+ passerby  Temporary users on home
 ────────────────────────────────────────────────────────────────────────────────
 
   Background service: healthy, users are removed when their time runs out

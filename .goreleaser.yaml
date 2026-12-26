@@ -1,14 +1,14 @@
 # Builds the archives of a release. It never publishes: .github/workflows/release.yml
 # does, and it also builds the container image from the Dockerfile.
 version: 2
-project_name: jellyttl
+project_name: passerby
 
 before:
   hooks:
     - scripts/third-party-licenses.sh build/THIRD_PARTY_LICENSES.txt
 
 builds:
-  - main: ./cmd/jellyttl
+  - main: ./cmd/passerby
     env: [CGO_ENABLED=0]
     # Keep the systems in step with scripts/third-party-licenses.sh.
     goos: [linux, darwin, windows]

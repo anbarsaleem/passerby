@@ -5,17 +5,17 @@ import (
 	"strings"
 	"time"
 
-	"github.com/anbarsaleem/jellyttl/internal/app"
-	"github.com/anbarsaleem/jellyttl/internal/config"
-	"github.com/anbarsaleem/jellyttl/internal/core"
-	"github.com/anbarsaleem/jellyttl/internal/policy"
+	"github.com/anbarsaleem/passerby/internal/app"
+	"github.com/anbarsaleem/passerby/internal/config"
+	"github.com/anbarsaleem/passerby/internal/core"
+	"github.com/anbarsaleem/passerby/internal/policy"
 )
 
 // examplePassword is made up.
 const examplePassword = "abcdefghjknprstuwxyzab"
 
-const exampleWarning = "no health address is saved for this server, so jellyttl cannot tell whether expired users are removed: " +
-	"nobody is removed unless \"jellyttl serve\" or \"jellyttl reap\" runs"
+const exampleWarning = "no health address is saved for this server, so passerby cannot tell whether expired users are removed: " +
+	"nobody is removed unless \"passerby serve\" or \"passerby reap\" runs"
 
 // watchLines is what policy.Describe says about an ordinary guest.
 func watchLines() []policy.Line {

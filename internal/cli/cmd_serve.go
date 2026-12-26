@@ -10,24 +10,24 @@ import (
 
 	"github.com/spf13/cobra"
 
-	"github.com/anbarsaleem/jellyttl/internal/app"
-	"github.com/anbarsaleem/jellyttl/internal/config"
-	"github.com/anbarsaleem/jellyttl/internal/core"
-	"github.com/anbarsaleem/jellyttl/internal/guard"
-	"github.com/anbarsaleem/jellyttl/internal/service"
+	"github.com/anbarsaleem/passerby/internal/app"
+	"github.com/anbarsaleem/passerby/internal/config"
+	"github.com/anbarsaleem/passerby/internal/core"
+	"github.com/anbarsaleem/passerby/internal/guard"
+	"github.com/anbarsaleem/passerby/internal/service"
 )
 
 // Environment variables for running without saved settings, as in a container.
 const (
-	envURL          = "JELLYTTL_URL"
-	envKeyFile      = "JELLYTTL_API_KEY_FILE"
-	envServerID     = "JELLYTTL_SERVER_ID"
-	envAllowHTTP    = "JELLYTTL_ALLOW_HTTP"
-	envHealthListen = "JELLYTTL_HEALTH_LISTEN"
-	envWebhookFile  = "JELLYTTL_WEBHOOK_URL_FILE"
-	envGuardListen  = "JELLYTTL_GUARD_LISTEN"
-	envGuardTrusted = "JELLYTTL_GUARD_TRUSTED_PROXIES"
-	envGuardGrants  = "JELLYTTL_GUARD_GRANTS"
+	envURL          = "PASSERBY_URL"
+	envKeyFile      = "PASSERBY_API_KEY_FILE"
+	envServerID     = "PASSERBY_SERVER_ID"
+	envAllowHTTP    = "PASSERBY_ALLOW_HTTP"
+	envHealthListen = "PASSERBY_HEALTH_LISTEN"
+	envWebhookFile  = "PASSERBY_WEBHOOK_URL_FILE"
+	envGuardListen  = "PASSERBY_GUARD_LISTEN"
+	envGuardTrusted = "PASSERBY_GUARD_TRUSTED_PROXIES"
+	envGuardGrants  = "PASSERBY_GUARD_GRANTS"
 )
 
 const sourceHelp = "Instead of a saved server, the server can come from the environment. These\n" +
@@ -212,7 +212,7 @@ type target struct {
 func openLink(deps *Deps, name string) (target, error) {
 	if usesEnvironment(deps) {
 		if name != "" {
-			return target{}, errors.New("--server and the JELLYTTL_ variables for a server contradict each other: use only one of them")
+			return target{}, errors.New("--server and the PASSERBY_ variables for a server contradict each other: use only one of them")
 		}
 		source, address, insecure, err := environmentServer(deps)
 		if err != nil {
@@ -252,7 +252,7 @@ func openLink(deps *Deps, name string) (target, error) {
 }
 
 func usesEnvironment(deps *Deps) bool {
-	for _, name := range []string{envURL, envKeyFile, envServerID, envAllowHTTP, "JELLYTTL_API_KEY"} {
+	for _, name := range []string{envURL, envKeyFile, envServerID, envAllowHTTP, "PASSERBY_API_KEY"} {
 		if deps.Getenv(name) != "" {
 			return true
 		}
@@ -261,8 +261,8 @@ func usesEnvironment(deps *Deps) bool {
 }
 
 func environmentServer(deps *Deps) (source app.Source, address string, allowHTTP bool, err error) {
-	if deps.Getenv("JELLYTTL_API_KEY") != "" {
-		return app.Source{}, "", false, fmt.Errorf("JELLYTTL_API_KEY is not supported, because others can see it there: "+
+	if deps.Getenv("PASSERBY_API_KEY") != "" {
+		return app.Source{}, "", false, fmt.Errorf("PASSERBY_API_KEY is not supported, because others can see it there: "+
 			"put the key in a file and set %s to its path", envKeyFile)
 	}
 	url, keyFile := deps.Getenv(envURL), deps.Getenv(envKeyFile)

@@ -1,4 +1,4 @@
- jellyttl  New user on home: step 1 of 6, name
+ passerby  New user on home: step 1 of 6, name
 ────────────────────────────────────────────────────────────────────────────────
 
   Name of the guest

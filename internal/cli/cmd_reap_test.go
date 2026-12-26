@@ -7,12 +7,12 @@ import (
 	"testing"
 	"time"
 
-	"github.com/anbarsaleem/jellyttl/internal/config"
-	"github.com/anbarsaleem/jellyttl/internal/core"
-	"github.com/anbarsaleem/jellyttl/internal/marker"
-	"github.com/anbarsaleem/jellyttl/internal/testutil/fakeclock"
-	"github.com/anbarsaleem/jellyttl/internal/testutil/fakejellyfin"
-	"github.com/anbarsaleem/jellyttl/internal/testutil/frontdoor"
+	"github.com/anbarsaleem/passerby/internal/config"
+	"github.com/anbarsaleem/passerby/internal/core"
+	"github.com/anbarsaleem/passerby/internal/marker"
+	"github.com/anbarsaleem/passerby/internal/testutil/fakeclock"
+	"github.com/anbarsaleem/passerby/internal/testutil/fakejellyfin"
+	"github.com/anbarsaleem/passerby/internal/testutil/frontdoor"
 )
 
 var reapStart = time.Date(2030, 1, 2, 3, 0, 0, 0, time.UTC)
@@ -26,7 +26,7 @@ func reapSetup(t *testing.T) (*fakejellyfin.Server, func(args ...string) (int, s
 	door := frontdoor.New(t, clock, fake.URL())
 	dir := filepath.Join(t.TempDir(), "config")
 	getenv := func(key string) string {
-		if key == "JELLYTTL_CONFIG_DIR" {
+		if key == "PASSERBY_CONFIG_DIR" {
 			return dir
 		}
 		return ""
@@ -102,7 +102,7 @@ func TestReapFailsIfAnExpiryCannotBeRead(t *testing.T) {
 	fake, run := reapSetup(t)
 	id := fake.AddUser("sam", "pw", false)
 	fake.EditPolicy(id, func(p *core.Policy) {
-		if err := p.SetList(core.FieldBlockedTags, []string{"jellyttl.v1.damaged"}); err != nil {
+		if err := p.SetList(core.FieldBlockedTags, []string{"passerby.v1.damaged"}); err != nil {
 			t.Error(err)
 		}
 	})
@@ -121,7 +121,7 @@ func TestReapErrors(t *testing.T) {
 		t.Errorf("extra argument: code %d", code)
 	}
 	fake.Fail("GET", "/Auth/Providers", 401)
-	if code, _, errOut := run("reap"); code != ExitFailure || !strings.Contains(errOut, `run "jellyttl server login home"`) {
+	if code, _, errOut := run("reap"); code != ExitFailure || !strings.Contains(errOut, `run "passerby server login home"`) {
 		t.Errorf("rejected credential: code %d, err %q", code, errOut)
 	}
 	fake.Fail("GET", "/Users", 503)

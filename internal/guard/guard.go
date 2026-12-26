@@ -22,8 +22,8 @@ import (
 	"sync"
 	"time"
 
-	"github.com/anbarsaleem/jellyttl/internal/core"
-	"github.com/anbarsaleem/jellyttl/internal/jellyfin"
+	"github.com/anbarsaleem/passerby/internal/core"
+	"github.com/anbarsaleem/passerby/internal/jellyfin"
 )
 
 const (
@@ -31,7 +31,7 @@ const (
 	idleTimeout   = 2 * time.Minute
 	stopTimeout   = 5 * time.Second
 	maxHeader     = 32 << 10
-	loopHeader    = "X-Jellyttl-Guard"
+	loopHeader    = "X-Passerby-Guard"
 )
 
 // Options configures New.

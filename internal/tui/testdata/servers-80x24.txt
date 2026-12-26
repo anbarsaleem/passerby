@@ -1,7 +1,7 @@
- jellyttl  Switch server
+ passerby  Switch server
 ────────────────────────────────────────────────────────────────────────────────
 
-  Choose the server to open. The default one opens when jellyttl starts.
+  Choose the server to open. The default one opens when passerby starts.
 
     cabin                     https://cabin.example.com
   > home (default)            https://home.example.com

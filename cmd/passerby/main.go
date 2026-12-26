@@ -1,4 +1,4 @@
-// Command jellyttl manages temporary Jellyfin users.
+// Command passerby manages temporary Jellyfin users.
 package main
 
 import (
@@ -10,8 +10,8 @@ import (
 
 	"golang.org/x/term"
 
-	"github.com/anbarsaleem/jellyttl/internal/cli"
-	"github.com/anbarsaleem/jellyttl/internal/core"
+	"github.com/anbarsaleem/passerby/internal/cli"
+	"github.com/anbarsaleem/passerby/internal/core"
 )
 
 // Set by the linker, see the Makefile.

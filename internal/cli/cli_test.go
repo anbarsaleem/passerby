@@ -7,7 +7,7 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/anbarsaleem/jellyttl/internal/core"
+	"github.com/anbarsaleem/passerby/internal/core"
 )
 
 // run executes args and returns the exit code and both outputs.
@@ -33,7 +33,7 @@ func TestExitCodesAndStreams(t *testing.T) {
 		{args: "", code: ExitOK, out: "Usage:"},
 		{args: "", terminal: true, code: ExitFailure, err: "cannot find the settings folder"},
 		{args: "tui", code: ExitFailure, err: "needs a terminal"},
-		{args: "version", code: ExitOK, out: "jellyttl v1.2.3\ncommit abc\ndate 2030-01-02\n"},
+		{args: "version", code: ExitOK, out: "passerby v1.2.3\ncommit abc\ndate 2030-01-02\n"},
 		{args: "version extra", code: ExitUsage, err: "extra"},
 		{args: "bogus", code: ExitUsage, err: `unknown command "bogus"`},
 		{args: "--bogus", code: ExitUsage, err: "--bogus"},

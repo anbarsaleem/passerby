@@ -8,9 +8,9 @@ import (
 	"charm.land/lipgloss/v2"
 	"github.com/charmbracelet/x/ansi"
 
-	"github.com/anbarsaleem/jellyttl/internal/app"
-	"github.com/anbarsaleem/jellyttl/internal/core"
-	"github.com/anbarsaleem/jellyttl/internal/policy"
+	"github.com/anbarsaleem/passerby/internal/app"
+	"github.com/anbarsaleem/passerby/internal/core"
+	"github.com/anbarsaleem/passerby/internal/policy"
 )
 
 const noneChosen = "No library is ticked, so the guest could not see anything. Tick at least one, or go back and choose all libraries."
@@ -118,7 +118,7 @@ func (s *newUser) view(width, height int) string {
 		return s.viewReview(width, height)
 	case newBusy:
 		if s.cancelled {
-			p.styled(warned, "Cancelling. Please wait until jellyttl has made sure that no user stays behind.")
+			p.styled(warned, "Cancelling. Please wait until passerby has made sure that no user stays behind.")
 		} else {
 			p.text("Creating the user. This takes a few seconds.")
 		}
@@ -131,7 +131,7 @@ func (s *newUser) view(width, height int) string {
 		p.gap()
 		p.text(s.problem)
 		p.gap()
-		p.text("jellyttl shows this message again when you quit.")
+		p.text("passerby shows this message again when you quit.")
 		return s.scroll.view(p.lines, height)
 	}
 	return p.String()
@@ -391,7 +391,7 @@ func (s *newUser) viewReview(width, height int) string {
 	case s.anyway:
 		question.styled(bold, "The guest may keep access after the time is over. Create the user anyway?")
 	case s.checked.unhealthy != "":
-		question.styled(bold, "Start \"jellyttl serve\" and press r to check again, or press a to go on anyway.")
+		question.styled(bold, "Start \"passerby serve\" and press r to check again, or press a to go on anyway.")
 	default:
 		question.styled(bold, "Nothing has been created yet. Create this user?")
 	}

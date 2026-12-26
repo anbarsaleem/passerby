@@ -16,10 +16,10 @@ import (
 	"testing"
 	"time"
 
-	"github.com/anbarsaleem/jellyttl/internal/core"
-	"github.com/anbarsaleem/jellyttl/internal/marker"
-	"github.com/anbarsaleem/jellyttl/internal/testutil/fakeclock"
-	"github.com/anbarsaleem/jellyttl/internal/testutil/fakejellyfin"
+	"github.com/anbarsaleem/passerby/internal/core"
+	"github.com/anbarsaleem/passerby/internal/marker"
+	"github.com/anbarsaleem/passerby/internal/testutil/fakeclock"
+	"github.com/anbarsaleem/passerby/internal/testutil/fakejellyfin"
 )
 
 var start = time.Date(2030, 1, 2, 3, 0, 0, 0, time.UTC)
@@ -92,7 +92,7 @@ func newEnv(t testing.TB, o options) *env {
 	}, ErrorHandler: func(http.ResponseWriter, *http.Request, error) { panic(http.ErrAbortHandler) }}
 	e.toFake = toFake
 	e.front = httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-		check := r.Header.Get("User-Agent") == "jellyttl"
+		check := r.Header.Get("User-Agent") == "passerby"
 		e.mu.Lock()
 		seen := r.Clone(t.Context())
 		handle := e.handle

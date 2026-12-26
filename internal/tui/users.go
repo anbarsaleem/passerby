@@ -10,9 +10,9 @@ import (
 	tea "charm.land/bubbletea/v2"
 	"github.com/charmbracelet/x/ansi"
 
-	"github.com/anbarsaleem/jellyttl/internal/app"
-	"github.com/anbarsaleem/jellyttl/internal/core"
-	"github.com/anbarsaleem/jellyttl/internal/ttl"
+	"github.com/anbarsaleem/passerby/internal/app"
+	"github.com/anbarsaleem/passerby/internal/core"
+	"github.com/anbarsaleem/passerby/internal/ttl"
 )
 
 const (
@@ -277,7 +277,7 @@ func (s *users) view(width, height int) string {
 		if s.list.active() {
 			top.text("Trying again...")
 		} else {
-			top.text(wayForward(s.err) + ". jellyttl also tries again by itself every 15 seconds.")
+			top.text(wayForward(s.err) + ". passerby also tries again by itself every 15 seconds.")
 		}
 		return top.String()
 	}
@@ -295,7 +295,7 @@ func (s *users) view(width, height int) string {
 		top.gap()
 		top.text("Press n to create one. You choose how long it lasts. It is for watching, not for managing the server.")
 		top.gap()
-		top.text("Other Jellyfin accounts are never shown here, and jellyttl never changes them.")
+		top.text("Other Jellyfin accounts are never shown here, and passerby never changes them.")
 		return top.String()
 	}
 
@@ -359,7 +359,7 @@ func (s *users) viewService(p *page, help, setUp string) {
 	case state == serviceDown:
 		p.styled(bad, label+"NOT REACHABLE. Users may not be removed when their time runs out. "+help)
 	case state == serviceNotSetUp:
-		p.styled(warned, label+"not set up here, so jellyttl cannot tell whether users are removed in time. "+setUp)
+		p.styled(warned, label+"not set up here, so passerby cannot tell whether users are removed in time. "+setUp)
 	}
 }
 
@@ -437,11 +437,11 @@ func statusText(g app.Guest) string {
 func flagHelp(g app.Guest) string {
 	switch {
 	case g.Unreadable:
-		return "jellyttl cannot read this account's settings, so it will never remove it. Check the account in Jellyfin's dashboard."
+		return "passerby cannot read this account's settings, so it will never remove it. Check the account in Jellyfin's dashboard."
 	case g.Damaged:
-		return "the note that says when this account ends is damaged, so jellyttl will never remove it. Check the account in Jellyfin's dashboard."
+		return "the note that says when this account ends is damaged, so passerby will never remove it. Check the account in Jellyfin's dashboard."
 	case g.Administrator:
-		return "someone made this account an administrator, so jellyttl will never remove it. Check the account in Jellyfin's dashboard."
+		return "someone made this account an administrator, so passerby will never remove it. Check the account in Jellyfin's dashboard."
 	case g.Overdue:
 		return "the time is over, but the account has not been removed yet. Check that the background service is running."
 	case g.Locked:

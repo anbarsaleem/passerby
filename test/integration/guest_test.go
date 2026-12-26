@@ -11,7 +11,7 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/anbarsaleem/jellyttl/internal/core"
+	"github.com/anbarsaleem/passerby/internal/core"
 )
 
 func TestGuestCanWatch(t *testing.T) {

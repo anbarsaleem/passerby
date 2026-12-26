@@ -1,5 +1,5 @@
 name: Something does not work
-description: jellyttl does something wrong, or not what the documentation says
+description: passerby does something wrong, or not what the documentation says
 labels: [bug]
 body:
   - type: markdown
@@ -8,7 +8,7 @@ body:
         **Everyone can read this.** Before you send it, take out addresses, domain names, tokens, passwords, API keys, Quick Connect
         codes, server IDs and the names of users and servers, also in logs and pictures. Write `jellyfin.example.com` or `sam` instead.
 
-        A security problem? Use the [private form](https://github.com/anbarsaleem/jellyttl/security/advisories/new).
+        A security problem? Use the [private form](https://github.com/anbarsaleem/passerby/security/advisories/new).
   - type: textarea
     id: what
     attributes:
@@ -31,15 +31,15 @@ body:
   - type: input
     id: version
     attributes:
-      label: Version of jellyttl
-      description: The first line of `jellyttl version`.
+      label: Version of passerby
+      description: The first line of `passerby version`.
     validations:
       required: true
   - type: input
     id: jellyfin
     attributes:
       label: Version of Jellyfin
-      description: In the dashboard, or with `jellyttl whoami`, of which only the version is needed.
+      description: In the dashboard, or with `passerby whoami`, of which only the version is needed.
     validations:
       required: true
   - type: input

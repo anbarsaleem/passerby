@@ -8,10 +8,10 @@ import (
 	"testing"
 	"time"
 
-	"github.com/anbarsaleem/jellyttl/internal/core"
+	"github.com/anbarsaleem/passerby/internal/core"
 )
 
-const good = "jellyttl.v1.exp=1900000000.act=delete.by=ab-12"
+const good = "passerby.v1.exp=1900000000.act=delete.by=ab-12"
 
 func withTags(t testing.TB, tags ...string) core.Policy {
 	t.Helper()
@@ -41,30 +41,30 @@ func TestLookupValid(t *testing.T) {
 	if err != nil || l.State != core.MarkerValid || l.Marker != want {
 		t.Errorf("got %+v, %v", l, err)
 	}
-	if s := state(t, withTags(t, "jellyttl.v1.exp=1900000000.act=disable.by=")); s != core.MarkerValid {
+	if s := state(t, withTags(t, "passerby.v1.exp=1900000000.act=disable.by=")); s != core.MarkerValid {
 		t.Errorf("empty creator: %v", s)
 	}
 }
 
 func TestLookupNone(t *testing.T) {
-	if s := state(t, withTags(t, "horror", "my jellyttl", "jelly")); s != core.MarkerNone {
+	if s := state(t, withTags(t, "horror", "my passerby", "jelly")); s != core.MarkerNone {
 		t.Errorf("got %v", s)
 	}
 }
 
 func TestLookupMalformed(t *testing.T) {
 	bad := []string{
-		"jellyttl", "jellyttl-fans", " " + good, good + " ", good + "\n", "\t" + good, strings.ToUpper(good),
-		"\ufeff" + good, "\u200b" + good, `"` + good + `"`, "x " + strings.ToUpper(good), "Jellyttl" + good[8:], good + ".x=1", good + "_",
+		"passerby", "passerby-fans", " " + good, good + " ", good + "\n", "\t" + good, strings.ToUpper(good),
+		"\ufeff" + good, "\u200b" + good, `"` + good + `"`, "x " + strings.ToUpper(good), "Passerby" + good[8:], good + ".x=1", good + "_",
 		strings.Replace(good, "v1", "v2", 1),
 		strings.Replace(good, "v1", "v01", 1),
 		strings.Replace(good, "delete", "Delete", 1),
 		strings.Replace(good, "delete", "", 1),
 		strings.Replace(good, "delete", "keep", 1),
-		"jellyttl.v1.act=delete.exp=1900000000.by=a",
-		"jellyttl.v1.exp=1900000000.act=delete",
-		"jellyttl.v1.exp=1900000000.act=delete.by=é",
-		"jellyttl.v1.exp=1900000000.act=delete.by=" + strings.Repeat("a", 65),
+		"passerby.v1.act=delete.exp=1900000000.by=a",
+		"passerby.v1.exp=1900000000.act=delete",
+		"passerby.v1.exp=1900000000.act=delete.by=é",
+		"passerby.v1.exp=1900000000.act=delete.by=" + strings.Repeat("a", 65),
 	}
 	for _, n := range []string{"", "0", "-1900000000", "+1900000000", "01900000000", "1.9e9", "0x71", "1900000000.0",
 		"1577836799", "7289654400", "99999999999999999999999", "١٩"} {
@@ -108,7 +108,7 @@ func TestUnreadablePolicy(t *testing.T) {
 }
 
 func TestSetAndRemove(t *testing.T) {
-	original := withTags(t, "b", good, "a", "JellyTTL junk", "c")
+	original := withTags(t, "b", good, "a", "PasserBy junk", "c")
 	p := original
 	m := core.Marker{Expires: time.Unix(2000000000, 0).UTC(), Action: core.ActionDisable, CreatedBy: "sam"}
 	if err := Set(&p, m); err != nil {
@@ -118,7 +118,7 @@ func TestSetAndRemove(t *testing.T) {
 		t.Errorf("got %+v, %v", l, err)
 	}
 	tags, _ := p.BlockedTags()
-	if want := []string{"b", "a", "c", "jellyttl.v1.exp=2000000000.act=disable.by=sam"}; !slices.Equal(tags, want) {
+	if want := []string{"b", "a", "c", "passerby.v1.exp=2000000000.act=disable.by=sam"}; !slices.Equal(tags, want) {
 		t.Errorf("after Set: %q", tags)
 	}
 	if err := Remove(&p); err != nil {
@@ -175,7 +175,7 @@ func FuzzRoundTrip(f *testing.F) {
 }
 
 func FuzzOnlyCanonicalIsValid(f *testing.F) {
-	for _, s := range []string{good, " " + good, "jellyttl", "horror", good + "\n", "jellyttl.v1.exp=01.act=delete.by="} {
+	for _, s := range []string{good, " " + good, "passerby", "horror", good + "\n", "passerby.v1.exp=01.act=delete.by="} {
 		f.Add(s)
 	}
 	f.Fuzz(func(t *testing.T, tag string) {

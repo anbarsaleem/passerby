@@ -1,4 +1,4 @@
- jellyttl  New user on home: step 3 of 6, what happens at the end
+ passerby  New user on home: step 3 of 6, what happens at the end
 ────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────
 
   What should happen to the account when the time is over? The guest is signed out in both cases.

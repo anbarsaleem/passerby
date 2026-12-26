@@ -1,4 +1,4 @@
- jellyttl  New user on home: step 6 of 6, review
+ passerby  New user on home: step 6 of 6, review
 ────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────
 
   Name       sam
@@ -9,8 +9,8 @@
   Cannot     manage the server, download files, change or delete media, control other users' devices, watch live TV,
              watch in sync with others, change their own settings, name and password
 
-  Warning: no health address is saved for this server, so jellyttl cannot tell whether expired users are removed:
-  nobody is removed unless "jellyttl serve" or "jellyttl reap" runs.
+  Warning: no health address is saved for this server, so passerby cannot tell whether expired users are removed:
+  nobody is removed unless "passerby serve" or "passerby reap" runs.
 
   The guest may keep access after the time is over. Create the user anyway?
 

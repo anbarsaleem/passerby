@@ -10,7 +10,7 @@ import (
 	"path/filepath"
 	"regexp"
 
-	"github.com/anbarsaleem/jellyttl/internal/core"
+	"github.com/anbarsaleem/passerby/internal/core"
 )
 
 const (
@@ -151,7 +151,7 @@ func loadJSON(root *os.Root, name string, rule accessRule, out any) error {
 		return damaged(path)
 	}
 	if header.Version > formatVersion {
-		return fmt.Errorf("%s was written by a newer version of jellyttl: update jellyttl to use it", path)
+		return fmt.Errorf("%s was written by a newer version of passerby: update passerby to use it", path)
 	}
 	decoder := json.NewDecoder(bytes.NewReader(data))
 	decoder.DisallowUnknownFields() // They would be lost at the next save.

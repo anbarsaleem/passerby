@@ -17,9 +17,9 @@ import (
 	tea "charm.land/bubbletea/v2"
 	"github.com/charmbracelet/colorprofile"
 
-	"github.com/anbarsaleem/jellyttl/internal/app"
-	"github.com/anbarsaleem/jellyttl/internal/config"
-	"github.com/anbarsaleem/jellyttl/internal/core"
+	"github.com/anbarsaleem/passerby/internal/app"
+	"github.com/anbarsaleem/passerby/internal/config"
+	"github.com/anbarsaleem/passerby/internal/core"
 )
 
 // quitLimit is a little more than package app needs to sign a new token out.
@@ -331,7 +331,7 @@ func crashError(r any) error {
 	frames := runtime.CallersFrames(callers[:runtime.Callers(3, callers)])
 	for {
 		frame, more := frames.Next()
-		if strings.Contains(frame.Function, "/jellyttl/") {
+		if strings.Contains(frame.Function, "/passerby/") {
 			place = fmt.Sprintf("%s line %d", frame.Function[strings.LastIndex(frame.Function, "/")+1:], frame.Line)
 			break
 		}
@@ -343,7 +343,7 @@ func crashError(r any) error {
 	if err, ok := r.(runtime.Error); ok { // Any other value could hold anything.
 		what = err.Error()
 	}
-	return fmt.Errorf("the interface stopped because of a bug in jellyttl, please report it: %s, in %s", what, place)
+	return fmt.Errorf("the interface stopped because of a bug in passerby, please report it: %s, in %s", what, place)
 }
 
 // answer is the result of the call with this ID.
@@ -503,7 +503,7 @@ func (j *jobs) leftovers() []string {
 	}
 	if j.signIns > 0 {
 		return append(notes, "a sign-in was interrupted before it could be undone: "+
-			"if the server's dashboard shows a new device \"jellyttl\", remove it")
+			"if the server's dashboard shows a new device \"passerby\", remove it")
 	}
 	return notes
 }

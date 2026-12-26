@@ -13,10 +13,10 @@ import (
 	"testing"
 	"time"
 
-	"github.com/anbarsaleem/jellyttl/internal/core"
-	"github.com/anbarsaleem/jellyttl/internal/testutil/fakeclock"
-	"github.com/anbarsaleem/jellyttl/internal/testutil/fakejellyfin"
-	"github.com/anbarsaleem/jellyttl/internal/testutil/frontdoor"
+	"github.com/anbarsaleem/passerby/internal/core"
+	"github.com/anbarsaleem/passerby/internal/testutil/fakeclock"
+	"github.com/anbarsaleem/passerby/internal/testutil/fakejellyfin"
+	"github.com/anbarsaleem/passerby/internal/testutil/frontdoor"
 )
 
 // serveEnv runs commands with nothing but environment variables, as in a container.
@@ -141,12 +141,12 @@ func TestServeConfigurationErrors(t *testing.T) {
 		code   int
 		want   string
 	}{
-		"nothing":         {func(e *serveEnv) { e.env = map[string]string{"HOME": e.env["HOME"]} }, "", 1, "or set JELLYTTL_URL and JELLYTTL_API_KEY_FILE"},
-		"no home":         {func(e *serveEnv) { e.env = nil }, "", 1, "or set JELLYTTL_URL and JELLYTTL_API_KEY_FILE"},
+		"nothing":         {func(e *serveEnv) { e.env = map[string]string{"HOME": e.env["HOME"]} }, "", 1, "or set PASSERBY_URL and PASSERBY_API_KEY_FILE"},
+		"no home":         {func(e *serveEnv) { e.env = nil }, "", 1, "or set PASSERBY_URL and PASSERBY_API_KEY_FILE"},
 		"no key file":     {func(e *serveEnv) { delete(e.env, envKeyFile) }, "", 1, "set both"},
-		"key in the open": {func(e *serveEnv) { e.env["JELLYTTL_API_KEY"] = "hunter2" }, "", 1, "not supported"},
+		"key in the open": {func(e *serveEnv) { e.env["PASSERBY_API_KEY"] = "hunter2" }, "", 1, "not supported"},
 		"bad address":     {func(e *serveEnv) { e.env[envURL] = "https://alex:hunter2@jellyfin.example.com" }, "", 1, envURL + ": the address must not contain"},
-		"plain HTTP":      {func(e *serveEnv) { e.env[envURL] = "http://jellyfin:8096" }, "", 1, "set JELLYTTL_ALLOW_HTTP=true"},
+		"plain HTTP":      {func(e *serveEnv) { e.env[envURL] = "http://jellyfin:8096" }, "", 1, "set PASSERBY_ALLOW_HTTP=true"},
 		"bad switch":      {func(e *serveEnv) { e.env[envAllowHTTP] = "maybe" }, "", 1, "must be true or false"},
 		"public HTTP": {func(e *serveEnv) {
 			e.env[envURL], e.env[envAllowHTTP] = "http://203.0.113.5", "true"
@@ -211,7 +211,7 @@ func TestServeKeepsTryingAndSaysHowToSolveIt(t *testing.T) {
 	e := newServeEnv(t, core.RealClock{})
 	id := e.env[envServerID]
 	e.env[envServerID] = "other"
-	if log := e.serveUntil("check JELLYTTL_URL and JELLYTTL_SERVER_ID"); !strings.Contains(log, "will keep trying") {
+	if log := e.serveUntil("check PASSERBY_URL and PASSERBY_SERVER_ID"); !strings.Contains(log, "will keep trying") {
 		t.Errorf("log: %s", log)
 	}
 	e.env[envServerID], e.env[envKeyFile] = id, e.file("key", "hunter2")

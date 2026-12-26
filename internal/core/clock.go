@@ -9,7 +9,7 @@ type Clock interface {
 	NewTimer(d time.Duration) Timer
 }
 
-// Timer is the part of time.Timer that jellyttl uses, with the same meaning.
+// Timer is the part of time.Timer that passerby uses, with the same meaning.
 type Timer interface {
 	C() <-chan time.Time
 	Stop() bool

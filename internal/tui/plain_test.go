@@ -14,7 +14,7 @@ import (
 	"testing"
 	"time"
 
-	"github.com/anbarsaleem/jellyttl/internal/core"
+	"github.com/anbarsaleem/passerby/internal/core"
 )
 
 func newPipe(t *testing.T) (*io.PipeReader, io.Writer) {

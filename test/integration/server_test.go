@@ -10,10 +10,10 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/anbarsaleem/jellyttl/internal/core"
+	"github.com/anbarsaleem/passerby/internal/core"
 )
 
-// Requests that do not go through jellyttl's client.
+// Requests that do not go through passerby's client.
 
 type object = map[string]any
 
@@ -125,7 +125,7 @@ type account struct {
 	Policy   fields
 }
 
-// newUser makes an ordinary user, without jellyttl.
+// newUser makes an ordinary user, without passerby.
 func (s *Server) newUser(t *testing.T, name string, password core.Secret, admin bool) account {
 	t.Helper()
 	var u account

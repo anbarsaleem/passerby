@@ -26,9 +26,9 @@ var (
 	// ErrOutcomeUnknown means a request may have been carried out without a usable
 	// answer. It says nothing about whether it was.
 	ErrOutcomeUnknown = errors.New("it is unknown whether the server did this")
-	// ErrNotManaged means the user has no valid marker, so jellyttl must not
+	// ErrNotManaged means the user has no valid marker, so passerby must not
 	// change or remove it.
-	ErrNotManaged = errors.New("the user is not managed by jellyttl")
+	ErrNotManaged = errors.New("the user is not managed by passerby")
 	// ErrEmptyPassword means an account without a password was about to be made.
 	ErrEmptyPassword = errors.New("the password is empty")
 	// ErrPolicyField means a policy field is missing or has the wrong type.

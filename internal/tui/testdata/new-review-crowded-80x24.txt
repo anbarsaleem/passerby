@@ -1,4 +1,4 @@
- jellyttl  New user on home: step 6 of 6, review
+ passerby  New user on home: step 6 of 6, review
 ────────────────────────────────────────────────────────────────────────────────
 
   Name       Pat of the long name Pat of the long name Pat of the long name P…
@@ -16,7 +16,7 @@
   Get "http://127.0.0.1:8098/healthz": dial tcp 127.0.0.1:8098: connect:
   connection refused.
 
-  Start "jellyttl serve" and press r to check again, or press a to go on
+  Start "passerby serve" and press r to check again, or press a to go on
   anyway.
 
 

@@ -9,8 +9,8 @@ import (
 
 	tea "charm.land/bubbletea/v2"
 
-	"github.com/anbarsaleem/jellyttl/internal/app"
-	"github.com/anbarsaleem/jellyttl/internal/core"
+	"github.com/anbarsaleem/passerby/internal/app"
+	"github.com/anbarsaleem/passerby/internal/core"
 )
 
 // toMethods goes through the address step.
@@ -43,7 +43,7 @@ func (d *driver) toPassword() {
 func (d *driver) finish(who string) {
 	d.t.Helper()
 	d.see("Done. You are signed in with " + who)
-	d.see("jellyttl serve")
+	d.see("passerby serve")
 	d.press("enter")
 	d.see("There are no temporary users yet. Press n to create one.")
 	if _, _, err := d.store.Load("home"); err != nil {
@@ -188,7 +188,7 @@ func TestUntestedVersion(t *testing.T) {
 	d.fake.SetInfo(info)
 	d.open(80, 24)
 	d.toMethods()
-	d.see("jellyttl is tested with Jellyfin 12.4, not with this version (99.1)")
+	d.see("passerby is tested with Jellyfin 12.4, not with this version (99.1)")
 }
 
 func TestQuickConnectCodeExpiresAndCanBeReplaced(t *testing.T) {
@@ -318,7 +318,7 @@ func TestAFailedSignOutIsReported(t *testing.T) {
 		d.await("the admin check", reached)
 		d.press(how)
 		release()
-		const want = `remove the device "jellyttl"`
+		const want = `remove the device "passerby"`
 		if how == "esc" {
 			d.see(want)
 			continue

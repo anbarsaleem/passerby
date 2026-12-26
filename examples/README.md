@@ -1,16 +1,16 @@
-# Running jellyttl unattended
+# Running passerby unattended
 
 Temporary users are only removed while something looks for them. Choose one way:
 
 | Way | Files | Removes a user |
 | --- | --- | --- |
 | Container | `compose.yaml` | within seconds |
-| systemd service | `jellyttl.service` | within seconds |
-| systemd timer | `jellyttl-reap.service`, `jellyttl-reap.timer` | within about a minute |
+| systemd service | `passerby.service` | within seconds |
+| systemd timer | `passerby-reap.service`, `passerby-reap.timer` | within about a minute |
 | cron | the line below | within about a minute |
 
 All of them need an API key: in Jellyfin, open Dashboard, then API Keys. The key has full admin rights, so keep it in a file
-that only the service can read. jellyttl refuses a key file that other users can read.
+that only the service can read. passerby refuses a key file that other users can read.
 
 Pin the server, so that the key is never sent to another one that answers at the same address. Look up its ID:
 
@@ -18,11 +18,11 @@ Pin the server, so that the key is never sent to another one that answers at the
 curl -s https://jellyfin.example.com/System/Info/Public   # the value of "Id"
 ```
 
-Put the address and the ID into `JELLYTTL_URL` and `JELLYTTL_SERVER_ID` in the file you use, before the first start. With the
+Put the address and the ID into `PASSERBY_URL` and `PASSERBY_SERVER_ID` in the file you use, before the first start. With the
 placeholder left in place, nothing is removed and the log says that the ID is wrong.
 
 The clocks of this machine and the server must agree. From 5 minutes of difference no user is changed. If the
-server's answers carry no Date header, as behind a proxy that removes it, the clocks cannot be compared: jellyttl warns but goes on
+server's answers carry no Date header, as behind a proxy that removes it, the clocks cannot be compared: passerby warns but goes on
 removing users, because otherwise guests would keep their access for good.
 
 ## Container
@@ -30,11 +30,11 @@ removing users, because otherwise guests would keep their access for good.
 The container runs as user 65532, not as root, so that user must own the key file. In the folder with `compose.yaml`:
 
 ```sh
-docker build -t jellyttl:local PATH_TO_THE_REPOSITORY
+docker build -t passerby:local PATH_TO_THE_REPOSITORY
 sudo install -d -m 0711 secrets
 sudo install -o 65532 -g 65532 -m 0400 /dev/null secrets/jellyfin-api-key
 sudo tee secrets/jellyfin-api-key >/dev/null   # paste the key, press Enter, then Ctrl+D
-"${EDITOR:-vi}" compose.yaml                   # set JELLYTTL_URL and JELLYTTL_SERVER_ID
+"${EDITOR:-vi}" compose.yaml                   # set PASSERBY_URL and PASSERBY_SERVER_ID
 docker compose up -d
 docker compose logs
 ```
@@ -51,33 +51,33 @@ see a new file that was moved into its place.
 ## systemd
 
 ```sh
-sudo install -m 0755 jellyttl /usr/local/bin/
-sudo install -d -m 0700 /etc/jellyttl
-sudo install -m 0600 /dev/null /etc/jellyttl/jellyfin-api-key
-sudo tee /etc/jellyttl/jellyfin-api-key >/dev/null   # paste the key, press Enter, then Ctrl+D
+sudo install -m 0755 passerby /usr/local/bin/
+sudo install -d -m 0700 /etc/passerby
+sudo install -m 0600 /dev/null /etc/passerby/jellyfin-api-key
+sudo tee /etc/passerby/jellyfin-api-key >/dev/null   # paste the key, press Enter, then Ctrl+D
 ```
 
 Then, for the service:
 
 ```sh
-sudo cp jellyttl.service /etc/systemd/system/
-sudoedit /etc/systemd/system/jellyttl.service        # set JELLYTTL_URL and JELLYTTL_SERVER_ID
+sudo cp passerby.service /etc/systemd/system/
+sudoedit /etc/systemd/system/passerby.service        # set PASSERBY_URL and PASSERBY_SERVER_ID
 sudo systemctl daemon-reload
-sudo systemctl enable --now jellyttl.service
-journalctl -u jellyttl
+sudo systemctl enable --now passerby.service
+journalctl -u passerby
 ```
 
 Or for the timer:
 
 ```sh
-sudo cp jellyttl-reap.service jellyttl-reap.timer /etc/systemd/system/
-sudoedit /etc/systemd/system/jellyttl-reap.service   # set JELLYTTL_URL and JELLYTTL_SERVER_ID
+sudo cp passerby-reap.service passerby-reap.timer /etc/systemd/system/
+sudoedit /etc/systemd/system/passerby-reap.service   # set PASSERBY_URL and PASSERBY_SERVER_ID
 sudo systemctl daemon-reload
-sudo systemctl enable --now jellyttl-reap.timer
-journalctl -u jellyttl-reap
+sudo systemctl enable --now passerby-reap.timer
+journalctl -u passerby-reap
 ```
 
-systemd copies the key when the service starts, so restart `jellyttl.service` after replacing it. The timer needs nothing.
+systemd copies the key when the service starts, so restart `passerby.service` after replacing it. The timer needs nothing.
 
 ## cron
 
@@ -85,27 +85,27 @@ Save the server first, as the user whose crontab it is. This also pins the serve
 you looked up.
 
 ```sh
-jellyttl server add home --url https://jellyfin.example.com --api-key-file PATH_TO_THE_KEY
+passerby server add home --url https://jellyfin.example.com --api-key-file PATH_TO_THE_KEY
 ```
 
 This line looks every minute:
 
 ```cron
-* * * * * /usr/local/bin/jellyttl reap >/dev/null
+* * * * * /usr/local/bin/passerby reap >/dev/null
 ```
 
 Errors go to standard error, which cron can mail. If a user could not be removed, the next run tries again.
 
 ## Notices
 
-`jellyttl serve` can post to a Discord or Slack webhook when users are not being removed, when the clocks disagree or cannot be
+`passerby serve` can post to a Discord or Slack webhook when users are not being removed, when the clocks disagree or cannot be
 compared, or when health checks cannot be answered. Put the webhook's address in a file, with the same owner and mode as the key,
-and name the file in `JELLYTTL_WEBHOOK_URL_FILE` or `--webhook-url-file`.
+and name the file in `PASSERBY_WEBHOOK_URL_FILE` or `--webhook-url-file`.
 
 A lasting problem is reported again after a day, and one that has been gone for 5 minutes is reported as over. A problem that
 keeps coming and going causes at most three messages per hour, because it must then be gone for an hour before it counts as over.
 
 ## The guard
 
-Jellyfin plays media for anyone who knows the address, even without a sign-in. `jellyttl serve` can close this gap as a proxy in
+Jellyfin plays media for anyone who knows the address, even without a sign-in. `passerby serve` can close this gap as a proxy in
 front of Jellyfin: see [docs/guard.md](../docs/guard.md).

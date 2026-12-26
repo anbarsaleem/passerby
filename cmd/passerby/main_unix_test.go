@@ -14,11 +14,11 @@ import (
 	"testing"
 	"time"
 
-	"github.com/anbarsaleem/jellyttl/internal/testutil/fakejellyfin"
+	"github.com/anbarsaleem/passerby/internal/testutil/fakejellyfin"
 )
 
 func TestMain(m *testing.M) {
-	if os.Getenv("JELLYTTL_TEST_RUN_MAIN") != "" {
+	if os.Getenv("PASSERBY_TEST_RUN_MAIN") != "" {
 		main()
 	}
 	os.Exit(m.Run())
@@ -32,7 +32,7 @@ func addServer(t *testing.T, fake *fakejellyfin.Server, prepare string, during f
 	t.Helper()
 	admin := fake.AddUser("alex", "pw", true)
 	cmd := exec.Command("sh", "-c", prepare+` exec "$0" "$@"`, os.Args[0], "server", "add", "home", "--url", fake.URL())
-	cmd.Env = append(os.Environ(), "JELLYTTL_TEST_RUN_MAIN=1", "JELLYTTL_CONFIG_DIR="+filepath.Join(t.TempDir(), "config"))
+	cmd.Env = append(os.Environ(), "PASSERBY_TEST_RUN_MAIN=1", "PASSERBY_CONFIG_DIR="+filepath.Join(t.TempDir(), "config"))
 	stderr, err := cmd.StderrPipe()
 	if err != nil {
 		t.Fatal(err)

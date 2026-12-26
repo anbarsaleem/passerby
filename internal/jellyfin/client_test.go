@@ -16,8 +16,8 @@ import (
 	"testing"
 	"time"
 
-	"github.com/anbarsaleem/jellyttl/internal/core"
-	"github.com/anbarsaleem/jellyttl/internal/marker"
+	"github.com/anbarsaleem/passerby/internal/core"
+	"github.com/anbarsaleem/passerby/internal/marker"
 )
 
 const (
@@ -29,7 +29,7 @@ const (
 		"LastLoginDate":"2026-01-02T03:04:05.1234567Z","LastActivityDate":null,"Policy":` + testPolicy + `}`
 	testSignIn = `{"User":` + testUser + `,"AccessToken":"new-token","ServerId":"srv"}`
 
-	anonymousAuth = `MediaBrowser Client="jellyttl", Device="jellyttl", DeviceId="device+%22one%22", Version="1.0%2Btest"`
+	anonymousAuth = `MediaBrowser Client="passerby", Device="passerby", DeviceId="device+%22one%22", Version="1.0%2Btest"`
 	tokenAuth     = anonymousAuth + `, Token="tok%2Ben%2F123"`
 )
 

@@ -7,9 +7,9 @@ import (
 	"testing"
 	"time"
 
-	"github.com/anbarsaleem/jellyttl/internal/app"
-	"github.com/anbarsaleem/jellyttl/internal/core"
-	"github.com/anbarsaleem/jellyttl/internal/testutil/fakejellyfin"
+	"github.com/anbarsaleem/passerby/internal/app"
+	"github.com/anbarsaleem/passerby/internal/core"
+	"github.com/anbarsaleem/passerby/internal/testutil/fakejellyfin"
 )
 
 func TestGuestIsRemovedRightAfterExpiry(t *testing.T) {
@@ -29,7 +29,7 @@ func TestGuestIsRemovedRightAfterExpiry(t *testing.T) {
 	if err := wait(); err != nil {
 		t.Errorf("a clean stop returned %v", err)
 	}
-	contains(t, e.log.String(), "jellyttl started", "removed expired user", "jellyttl stopped")
+	contains(t, e.log.String(), "passerby started", "removed expired user", "passerby stopped")
 	if err := CheckHealth(t.Context(), e.health); err == nil {
 		t.Error("the health check still answers")
 	}
@@ -279,7 +279,7 @@ func TestFoundServerIDIsSuggested(t *testing.T) {
 	e.start()
 	e.clock.WaitForTimers(t, 1)
 	e.step(15 * time.Second)
-	contains(t, e.log.String(), "JELLYTTL_SERVER_ID", id)
+	contains(t, e.log.String(), "PASSERBY_SERVER_ID", id)
 	if n := strings.Count(e.log.String(), id); n != 1 {
 		t.Errorf("logged %d times", n)
 	}

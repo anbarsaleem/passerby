@@ -12,8 +12,8 @@ import (
 	"time"
 	"unsafe"
 
-	"github.com/anbarsaleem/jellyttl/internal/core"
-	"github.com/anbarsaleem/jellyttl/internal/testutil/fakejellyfin"
+	"github.com/anbarsaleem/passerby/internal/core"
+	"github.com/anbarsaleem/passerby/internal/testutil/fakejellyfin"
 )
 
 // tuiWatcher collects what a terminal shows.
@@ -72,7 +72,7 @@ func TestTUIRestoresTheTerminal(t *testing.T) {
 			deps := &Deps{
 				In: terminal, Out: terminal, Err: &errOut, Clock: core.RealClock{}, Version: VersionInfo{Version: "v1"},
 				Getenv: func(name string) string {
-					return map[string]string{"JELLYTTL_CONFIG_DIR": dir, "NO_COLOR": "yes", "TERM": "xterm-256color"}[name]
+					return map[string]string{"PASSERBY_CONFIG_DIR": dir, "NO_COLOR": "yes", "TERM": "xterm-256color"}[name]
 				},
 				IsTerminal: func(stream any) bool { return stream == any(terminal) },
 			}
@@ -129,7 +129,7 @@ func TestAccessibleInterface(t *testing.T) {
 		code := Run(t.Context(), args, &Deps{
 			In: strings.NewReader("b\n"), Out: &out, Err: &errOut, Clock: core.RealClock{},
 			Getenv: func(name string) string {
-				if name == "JELLYTTL_CONFIG_DIR" {
+				if name == "PASSERBY_CONFIG_DIR" {
 					return dir
 				}
 				if value, ok := strings.CutPrefix(way, name+"="); ok {

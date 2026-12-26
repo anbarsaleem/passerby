@@ -9,9 +9,9 @@ import (
 
 	tea "charm.land/bubbletea/v2"
 
-	"github.com/anbarsaleem/jellyttl/internal/core"
-	"github.com/anbarsaleem/jellyttl/internal/jellyfin"
-	"github.com/anbarsaleem/jellyttl/internal/marker"
+	"github.com/anbarsaleem/passerby/internal/core"
+	"github.com/anbarsaleem/passerby/internal/jellyfin"
+	"github.com/anbarsaleem/passerby/internal/marker"
 )
 
 func signIn(d *driver, name, password string) (core.SignIn, error) {
@@ -268,7 +268,7 @@ func TestSigningOut(t *testing.T) {
 	d.press("y")
 	d.hurry("the end", func() bool { return strings.Contains(d.flat(), "Unlock it if it is disabled, then sign it out again") })
 	d.seeNot("Nothing was changed")
-	d.seeNot("jellyttl unlock")
+	d.seeNot("passerby unlock")
 	d.press("enter")
 	d.see("is disabled, so none of its devices has access: unlock it first. Nothing was changed.")
 	d.press("enter")
@@ -317,7 +317,7 @@ func TestCancellingASignOutFinishesIt(t *testing.T) {
 	d.press("y")
 	d.await("the request", reached)
 	d.press("esc")
-	d.see("so jellyttl finishes it")
+	d.see("so passerby finishes it")
 	release()
 	d.hurry("the end", func() bool { return strings.Contains(d.flat(), "Done. All devices are signed out.") })
 	if d.isDisabled(id) {
@@ -426,7 +426,7 @@ func TestLostConnectionsClaimNothing(t *testing.T) {
 		d.see(`It is not certain that "sam" (ID ` + id + ") was changed")
 		d.seeNot("Nothing was changed")
 		d.seeNot("Done.")
-		d.seeNot("jellyttl show")
+		d.seeNot("passerby show")
 		d.press("enter") // The newest state, before anything is tried again.
 		if key == "e" {
 			d.see("Old end: 2030-01-03 16:04")

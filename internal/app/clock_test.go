@@ -6,7 +6,7 @@ import (
 	"testing"
 	"time"
 
-	"github.com/anbarsaleem/jellyttl/internal/core"
+	"github.com/anbarsaleem/passerby/internal/core"
 )
 
 func TestCreateAndExtendCompareTheClocks(t *testing.T) {

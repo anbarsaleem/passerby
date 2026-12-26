@@ -1,9 +1,9 @@
- jellyttl  First-time setup
+ passerby  First-time setup
 ────────────────────────────────────────────────────────────────────────────────
 
   Found the Jellyfin server "Living Room", version 11.0.1, at
   http://127.0.0.1:PORT
-  Warning: jellyttl is tested with Jellyfin 12.4, not with this version
+  Warning: passerby is tested with Jellyfin 12.4, not with this version
   (11.0.1). It may not work correctly.
 
   Problem: This account is not a Jellyfin administrator, and only an

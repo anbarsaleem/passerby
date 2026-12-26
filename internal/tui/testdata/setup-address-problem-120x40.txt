@@ -1,4 +1,4 @@
- jellyttl  First-time setup
+ passerby  First-time setup
 ────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────
 
   Problem: The server is unavailable: connection failed: connection refused. Check that it is running and that the
@@ -12,7 +12,7 @@
   Any short name, to tell your servers apart. You can keep this one.
   > home
 
-  Health address of jellyttl's background service (optional)
+  Health address of passerby's background service (optional)
   Leave this empty if you do not know what it is.
   >
 

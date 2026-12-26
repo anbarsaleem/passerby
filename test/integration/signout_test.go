@@ -9,7 +9,7 @@ import (
 	"sync"
 	"testing"
 
-	"github.com/anbarsaleem/jellyttl/internal/core"
+	"github.com/anbarsaleem/passerby/internal/core"
 )
 
 func TestSignOutAllDevices(t *testing.T) {

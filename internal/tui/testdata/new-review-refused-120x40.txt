@@ -1,4 +1,4 @@
- jellyttl  New user on home: step 6 of 6, review
+ passerby  New user on home: step 6 of 6, review
 ────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────
 
   Problem: The name is taken by user "sam" (ID 00000000000000000000000000000003).

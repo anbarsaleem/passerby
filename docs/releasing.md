@@ -12,7 +12,7 @@ only in the public repository, builds everything there and publishes without any
 - Under "Environments", make one with the name `release`. Add yourself as a required reviewer, turn off "Allow
   administrators to bypass", and under "Deployment branches and tags" allow only tags that match `v*`. The jobs that publish
   then wait for you. Do this before the first tag: GitHub makes a missing environment by itself, without any protection.
-- After the first release, make the package `jellyttl` public, and check that it is linked to the repository.
+- After the first release, make the package `passerby` public, and check that it is linked to the repository.
 
 ## For each release
 
@@ -61,7 +61,7 @@ only in the public repository, builds everything there and publishes without any
 - An archive for each system, with the program, the documentation, the examples and all licences.
 - A software bill of materials for each program (`*.sbom.json`, in the CycloneDX format).
 - `checksums.txt`, and an attestation by GitHub that this workflow made these files from this commit.
-- The image `ghcr.io/anbarsaleem/jellyttl`, built from the `Dockerfile`, with an attestation too.
+- The image `ghcr.io/anbarsaleem/passerby`, built from the `Dockerfile`, with an attestation too.
 
 The files can be reproduced: the tagged commit, the same version of Go and the tools from `make release-tools` give the same
 checksums, as in step 4.

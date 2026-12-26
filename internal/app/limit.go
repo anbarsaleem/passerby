@@ -6,7 +6,7 @@ import (
 	"strings"
 	"time"
 
-	"github.com/anbarsaleem/jellyttl/internal/ttl"
+	"github.com/anbarsaleem/passerby/internal/ttl"
 )
 
 // TimeLimit says when a user expires. Exactly one of TTL and Until must be set.

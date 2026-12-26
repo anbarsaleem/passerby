@@ -8,7 +8,7 @@ import (
 	"net/url"
 	"time"
 
-	"github.com/anbarsaleem/jellyttl/internal/core"
+	"github.com/anbarsaleem/passerby/internal/core"
 )
 
 // ServerInfo implements core.ServerInfoAPI. It does not send the credential, so

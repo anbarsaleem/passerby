@@ -7,9 +7,9 @@ import (
 	"slices"
 	"time"
 
-	"github.com/anbarsaleem/jellyttl/internal/core"
-	"github.com/anbarsaleem/jellyttl/internal/marker"
-	"github.com/anbarsaleem/jellyttl/internal/policy"
+	"github.com/anbarsaleem/passerby/internal/core"
+	"github.com/anbarsaleem/passerby/internal/marker"
+	"github.com/anbarsaleem/passerby/internal/policy"
 )
 
 // Guest is a user with a marker, damaged or not, or one whose policy cannot be
@@ -31,7 +31,7 @@ type Guest struct {
 	// It can be wrong in rare cases, see lockedOut.
 	Locked bool
 	// Damaged means the marker cannot be trusted. Such a user is never removed or
-	// changed by jellyttl, so an admin must look at it.
+	// changed by passerby, so an admin must look at it.
 	Damaged bool
 	// Unreadable means the same for a policy that cannot be read.
 	Unreadable bool

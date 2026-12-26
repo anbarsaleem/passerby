@@ -10,9 +10,9 @@ import (
 	"sync"
 	"time"
 
-	"github.com/anbarsaleem/jellyttl/internal/app"
-	"github.com/anbarsaleem/jellyttl/internal/core"
-	"github.com/anbarsaleem/jellyttl/internal/reaper"
+	"github.com/anbarsaleem/passerby/internal/app"
+	"github.com/anbarsaleem/passerby/internal/core"
+	"github.com/anbarsaleem/passerby/internal/reaper"
 )
 
 const (
@@ -183,7 +183,7 @@ func (n *notices) update(res reaper.Result, err error, clock app.ClockCheck) {
 }
 
 func (n *notices) send(webhook *Webhook, p *problem, message string, active bool, key string) {
-	err := webhook.send(n.ctx, core.SanitizeTextLimit("jellyttl: "+message, maxMessage))
+	err := webhook.send(n.ctx, core.SanitizeTextLimit("passerby: "+message, maxMessage))
 	if n.ctx.Err() != nil {
 		return
 	}

@@ -26,7 +26,7 @@ func checkAccess(info os.FileInfo, path string, rule accessRule) error {
 
 func checkMode(info os.FileInfo, owner, self int, path string, rule accessRule) error {
 	if owner != self && (rule == ownerOnly || owner != 0) {
-		return fmt.Errorf("%s belongs to another user (ID %d): run jellyttl as that user, or change the owner to user ID %d", path, owner, self)
+		return fmt.Errorf("%s belongs to another user (ID %d): run passerby as that user, or change the owner to user ID %d", path, owner, self)
 	}
 	forbidden, fix, problem := os.FileMode(0o022), "go-w", "changed"
 	if rule == ownerOnly {

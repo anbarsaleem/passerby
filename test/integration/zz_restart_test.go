@@ -7,7 +7,7 @@ import (
 	"net/url"
 	"testing"
 
-	"github.com/anbarsaleem/jellyttl/internal/core"
+	"github.com/anbarsaleem/passerby/internal/core"
 )
 
 // TestRestartAndRemoteAccess is in the last file, because it restarts the server.

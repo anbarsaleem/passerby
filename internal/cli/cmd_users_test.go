@@ -11,12 +11,12 @@ import (
 	"testing"
 	"time"
 
-	"github.com/anbarsaleem/jellyttl/internal/app"
-	"github.com/anbarsaleem/jellyttl/internal/config"
-	"github.com/anbarsaleem/jellyttl/internal/core"
-	"github.com/anbarsaleem/jellyttl/internal/marker"
-	"github.com/anbarsaleem/jellyttl/internal/testutil/fakeclock"
-	"github.com/anbarsaleem/jellyttl/internal/testutil/fakejellyfin"
+	"github.com/anbarsaleem/passerby/internal/app"
+	"github.com/anbarsaleem/passerby/internal/config"
+	"github.com/anbarsaleem/passerby/internal/core"
+	"github.com/anbarsaleem/passerby/internal/marker"
+	"github.com/anbarsaleem/passerby/internal/testutil/fakeclock"
+	"github.com/anbarsaleem/passerby/internal/testutil/fakejellyfin"
 )
 
 const hostile = "a\x1b[2Jb\u009b31mc\u202ed\ne"
@@ -35,7 +35,7 @@ func newUsersEnv(t *testing.T) *usersEnv {
 	e := &usersEnv{fake: fakejellyfin.New(t)}
 	dir := filepath.Join(t.TempDir(), "config")
 	getenv := func(key string) string {
-		if key == "JELLYTTL_CONFIG_DIR" {
+		if key == "PASSERBY_CONFIG_DIR" {
 			return dir
 		}
 		return ""
@@ -300,7 +300,7 @@ func TestSignOutAsksFirst(t *testing.T) {
 			e.fake.Fail("GET", "/Users/*", 502)
 		}
 	})
-	if code := e.run(t.Context(), "", "sign-out", "sam", "--yes"); code != ExitFailure || !strings.Contains(e.err.String(), "jellyttl unlock "+id) {
+	if code := e.run(t.Context(), "", "sign-out", "sam", "--yes"); code != ExitFailure || !strings.Contains(e.err.String(), "passerby unlock "+id) {
 		t.Errorf("interrupted: code %d, %s", code, e.err.String())
 	}
 	if code := e.run(t.Context(), "", "sign-out", "sam", "--yes"); code != ExitFailure || !strings.Contains(e.err.String(), "unlock it first") {
@@ -338,7 +338,7 @@ func TestCreateSaysWhenThePasswordWasNotShown(t *testing.T) {
 		e := newUsersEnv(t)
 		e.deps.Out = brokenWriter{}
 		code := e.run(t.Context(), "", strings.Fields("create sam --ttl 1h"+extra)...)
-		if code != ExitFailure || !strings.Contains(e.err.String(), "password could not be shown: run \"jellyttl revoke ") ||
+		if code != ExitFailure || !strings.Contains(e.err.String(), "password could not be shown: run \"passerby revoke ") ||
 			!strings.Contains(e.err.String(), "create it again") {
 			t.Errorf("%q: code %d: %s", extra, code, e.err.String())
 		}

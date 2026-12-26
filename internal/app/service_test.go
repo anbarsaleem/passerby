@@ -8,11 +8,11 @@ import (
 	"testing"
 	"time"
 
-	"github.com/anbarsaleem/jellyttl/internal/config"
-	"github.com/anbarsaleem/jellyttl/internal/core"
-	"github.com/anbarsaleem/jellyttl/internal/marker"
-	"github.com/anbarsaleem/jellyttl/internal/testutil/fakeclock"
-	"github.com/anbarsaleem/jellyttl/internal/testutil/fakejellyfin"
+	"github.com/anbarsaleem/passerby/internal/config"
+	"github.com/anbarsaleem/passerby/internal/core"
+	"github.com/anbarsaleem/passerby/internal/marker"
+	"github.com/anbarsaleem/passerby/internal/testutil/fakeclock"
+	"github.com/anbarsaleem/passerby/internal/testutil/fakejellyfin"
 )
 
 var start = time.Date(2030, 1, 1, 12, 0, 0, 0, time.UTC)
@@ -119,7 +119,7 @@ func TestOnlyManagedUsersCanBeChanged(t *testing.T) {
 	unmanaged := e.fake.AddUser("family", "pw", false)
 	damaged := e.addGuest(t, "damaged", time.Hour)
 	e.fake.EditPolicy(damaged, func(p *core.Policy) {
-		if err := p.SetList(core.FieldBlockedTags, []string{"jellyttl.v9.exp=1"}); err != nil {
+		if err := p.SetList(core.FieldBlockedTags, []string{"passerby.v9.exp=1"}); err != nil {
 			panic(err)
 		}
 	})
@@ -200,7 +200,7 @@ func TestListAndShow(t *testing.T) {
 	})
 	damaged := e.fake.AddUser("damaged", "pw", false)
 	e.fake.EditPolicy(damaged, func(p *core.Policy) {
-		if err := p.SetList(core.FieldBlockedTags, []string{"JellyTTL?"}); err != nil {
+		if err := p.SetList(core.FieldBlockedTags, []string{"PasserBy?"}); err != nil {
 			panic(err)
 		}
 	})

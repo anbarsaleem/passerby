@@ -1,9 +1,9 @@
- jellyttl  Revoke sam
+ passerby  Revoke sam
 ────────────────────────────────────────────────────────────────────────────────
 
-  jellyttl may not change this account: "sam" (ID
+  passerby may not change this account: "sam" (ID
   00000000000000000000000000000003) is an administrator: the user is not
-  managed by jellyttl. Nothing was changed.
+  managed by passerby. Nothing was changed.
 
   ID: 00000000000000000000000000000003
 

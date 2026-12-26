@@ -8,7 +8,7 @@ import (
 	"slices"
 	"strings"
 
-	"github.com/anbarsaleem/jellyttl/internal/core"
+	"github.com/anbarsaleem/passerby/internal/core"
 )
 
 // DefaultPreset is used when Options names none.

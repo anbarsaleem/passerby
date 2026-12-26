@@ -5,7 +5,7 @@ For contributors. [security.md](security.md) says why some of it is the way it i
 ## Packages
 
 ```text
-                         cmd/jellyttl
+                         cmd/passerby
                               |
                          internal/cli          flags, prompts, printing
                          /    |     \
@@ -27,11 +27,11 @@ For contributors. [security.md](security.md) says why some of it is the way it i
 
 | Package | Task |
 | --- | --- |
-| `cmd/jellyttl` | Starts the program and handles signals. |
+| `cmd/passerby` | Starts the program and handles signals. |
 | `internal/cli` | The commands. They read flags, call `app`, `service` or `reaper`, and print. |
 | `internal/tui` | The interactive interface, full-screen and plain. It has no rules of its own and goes through `app`. |
 | `internal/app` | What the commands and the interactive interface have in common. It never prints or asks. |
-| `internal/service` | What `jellyttl serve` does: it runs the reaper and the guard, answers health checks and sends notices. |
+| `internal/service` | What `passerby serve` does: it runs the reaper and the guard, answers health checks and sends notices. |
 | `internal/reaper` | One pass over all users, and the loop around it. |
 | `internal/guard` | The optional proxy, see [guard.md](guard.md). |
 | `internal/policy` | Decides what a guest may do, and compares what was sent with what was stored. |
@@ -81,4 +81,4 @@ Steps 4 and 5 read the account again right before they change it.
 - **Text from the server is not trusted.** Show it only through `core.SanitizeText`, and compare it without.
 - **Each network call has a time limit, and each answer a size limit.**
 - **The time comes from `core.Clock`**, so that tests can move it.
-- A changed marker format gets a new version. Older versions of jellyttl must see it as damaged and leave the account alone.
+- A changed marker format gets a new version. Older versions of passerby must see it as damaged and leave the account alone.

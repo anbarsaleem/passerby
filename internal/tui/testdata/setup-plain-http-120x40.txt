@@ -1,4 +1,4 @@
- jellyttl  First-time setup
+ passerby  First-time setup
 ────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────
 
   Warning: this address uses plain HTTP, without encryption

@@ -1,4 +1,4 @@
- jellyttl  First-time setup
+ passerby  First-time setup
 ────────────────────────────────────────────────────────────────────────────────
 
   In Jellyfin, open the Dashboard, then API Keys, make a new key and paste it

@@ -4,7 +4,7 @@ import (
 	"maps"
 	"slices"
 
-	"github.com/anbarsaleem/jellyttl/internal/core"
+	"github.com/anbarsaleem/passerby/internal/core"
 )
 
 const maxErrorText = 500

@@ -17,7 +17,7 @@ go mod download
 for os in linux darwin windows; do
 	for arch in amd64 arm64; do
 		GOOS=$os GOARCH=$arch go list -deps \
-			-f '{{with .Module}}{{if not .Main}}{{.Path}} {{.Version}} {{.Dir}}{{end}}{{end}}' ./cmd/jellyttl >>"$tmp/all"
+			-f '{{with .Module}}{{if not .Main}}{{.Path}} {{.Version}} {{.Dir}}{{end}}{{end}}' ./cmd/passerby >>"$tmp/all"
 	done
 done
 sort -u -o "$tmp/sorted" "$tmp/all"
@@ -37,7 +37,7 @@ add() {
 }
 
 line=================================================================================
-echo "jellyttl contains the software below, under these licences." >"$tmp/out"
+echo "passerby contains the software below, under these licences." >"$tmp/out"
 goroot=$(go env GOROOT)
 add "Go" "$goroot"
 while read -r path version dir; do

@@ -8,10 +8,10 @@ import (
 	"testing"
 	"time"
 
-	"github.com/anbarsaleem/jellyttl/internal/core"
-	"github.com/anbarsaleem/jellyttl/internal/marker"
-	"github.com/anbarsaleem/jellyttl/internal/policy"
-	"github.com/anbarsaleem/jellyttl/internal/testutil/fakejellyfin"
+	"github.com/anbarsaleem/passerby/internal/core"
+	"github.com/anbarsaleem/passerby/internal/marker"
+	"github.com/anbarsaleem/passerby/internal/policy"
+	"github.com/anbarsaleem/passerby/internal/testutil/fakejellyfin"
 )
 
 func (e *env) sessionsOf(id string) int { return len(sessionsOf(e.fake.Sessions(), id)) }
@@ -179,7 +179,7 @@ func TestSignOutInterruptedAnywhere(t *testing.T) {
 			after := e.user(t, id)
 			off, _ := after.Policy.IsDisabled()
 			off = off || isClosed(after.Policy)
-			told := strings.HasPrefix(mode, "swallow") || err != nil && strings.Contains(err.Error(), "jellyttl unlock "+id)
+			told := strings.HasPrefix(mode, "swallow") || err != nil && strings.Contains(err.Error(), "passerby unlock "+id)
 			switch {
 			case off && (err == nil || !told || errors.Is(err, context.Canceled)):
 				t.Errorf("step %d, %s: the guest is disabled, and the error is %v", at, mode, err)

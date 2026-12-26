@@ -8,7 +8,7 @@ import (
 	"github.com/spf13/cobra"
 	"github.com/spf13/pflag"
 
-	"github.com/anbarsaleem/jellyttl/internal/core"
+	"github.com/anbarsaleem/passerby/internal/core"
 )
 
 // Exit codes.
@@ -42,13 +42,13 @@ func Run(ctx context.Context, args []string, deps *Deps) int {
 		return ExitOK
 	}
 	if ctx.Err() != nil && errors.Is(err, context.Canceled) {
-		_, _ = fmt.Fprintln(deps.Err, "jellyttl: interrupted")
+		_, _ = fmt.Fprintln(deps.Err, "passerby: interrupted")
 		return ExitInterrupted
 	}
 	// An error may quote text from the server.
-	_, _ = fmt.Fprintln(deps.Err, "jellyttl:", core.SanitizeTextLimit(err.Error(), maxErrorText))
+	_, _ = fmt.Fprintln(deps.Err, "passerby:", core.SanitizeTextLimit(err.Error(), maxErrorText))
 	if _, ok := errors.AsType[usageError](err); ok {
-		_, _ = fmt.Fprintln(deps.Err, `Run "jellyttl help" for usage.`)
+		_, _ = fmt.Fprintln(deps.Err, `Run "passerby help" for usage.`)
 		return ExitUsage
 	}
 	return ExitFailure
@@ -56,9 +56,9 @@ func Run(ctx context.Context, args []string, deps *Deps) int {
 
 func newRoot(deps *Deps) *cobra.Command {
 	root := &cobra.Command{
-		Use:   "jellyttl",
-		Short: "Temporary, view-only users for Jellyfin",
-		Long: "jellyttl creates Jellyfin users that are for watching, not for managing the\n" +
+		Use:   "passerby",
+		Short: "A Jellyfin TTL user tool: temporary, view-only users",
+		Long: "passerby creates Jellyfin users that are for watching, not for managing the\n" +
 			"server, and removes them when their time runs out.\n\n" +
 			"Run it without arguments in a terminal for the interactive interface.",
 		Args:          usageArgs(cobra.NoArgs),

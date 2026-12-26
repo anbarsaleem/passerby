@@ -8,10 +8,10 @@ import (
 	"testing"
 	"time"
 
-	"github.com/anbarsaleem/jellyttl/internal/core"
-	"github.com/anbarsaleem/jellyttl/internal/testutil/fakeclock"
-	"github.com/anbarsaleem/jellyttl/internal/testutil/fakejellyfin"
-	"github.com/anbarsaleem/jellyttl/internal/testutil/frontdoor"
+	"github.com/anbarsaleem/passerby/internal/core"
+	"github.com/anbarsaleem/passerby/internal/testutil/fakeclock"
+	"github.com/anbarsaleem/passerby/internal/testutil/fakejellyfin"
+	"github.com/anbarsaleem/passerby/internal/testutil/frontdoor"
 )
 
 func keyFile(t *testing.T, key core.Secret) string {

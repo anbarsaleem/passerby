@@ -11,7 +11,7 @@ import (
 
 	"golang.org/x/term"
 
-	"github.com/anbarsaleem/jellyttl/internal/core"
+	"github.com/anbarsaleem/passerby/internal/core"
 )
 
 const (

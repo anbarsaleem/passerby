@@ -8,9 +8,9 @@ import (
 	"strings"
 	"time"
 
-	"github.com/anbarsaleem/jellyttl/internal/app"
-	"github.com/anbarsaleem/jellyttl/internal/core"
-	"github.com/anbarsaleem/jellyttl/internal/policy"
+	"github.com/anbarsaleem/passerby/internal/app"
+	"github.com/anbarsaleem/passerby/internal/core"
+	"github.com/anbarsaleem/passerby/internal/policy"
 )
 
 // connect makes a service that reports its progress, like the commands do.
@@ -353,7 +353,7 @@ func (p plain) card(created app.Created) error {
 	return nil
 }
 
-// chooseGuest reads the chosen user again and refuses one that jellyttl may not
+// chooseGuest reads the chosen user again and refuses one that passerby may not
 // change. The ID it returns is what everything after it uses.
 func (p plain) chooseGuest(ctx context.Context, server string, guests []app.Guest) (*app.Service, app.Guest, error) {
 	i, err := p.whichGuest(ctx, guests)

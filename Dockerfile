@@ -22,13 +22,13 @@ ARG TARGETOS TARGETARCH
 ARG VERSION=unknown COMMIT=unknown DATE=unknown
 RUN GOOS="$TARGETOS" GOARCH="$TARGETARCH" go build -trimpath \
 	-ldflags "-s -w -X main.version=$VERSION -X main.commit=$COMMIT -X main.date=$DATE" \
-	-o /out/jellyttl ./cmd/jellyttl
+	-o /out/passerby ./cmd/passerby
 
 FROM scratch
 ARG VERSION=unknown COMMIT=unknown DATE=unknown
-LABEL org.opencontainers.image.title="jellyttl" \
-	org.opencontainers.image.description="Temporary, view-only users for Jellyfin that expire on their own" \
-	org.opencontainers.image.source="https://github.com/anbarsaleem/jellyttl" \
+LABEL org.opencontainers.image.title="passerby" \
+	org.opencontainers.image.description="A Jellyfin TTL user tool: temporary, view-only users that expire on their own" \
+	org.opencontainers.image.source="https://github.com/anbarsaleem/passerby" \
 	org.opencontainers.image.licenses="MIT" \
 	org.opencontainers.image.version="$VERSION" \
 	org.opencontainers.image.revision="$COMMIT" \
@@ -36,10 +36,10 @@ LABEL org.opencontainers.image.title="jellyttl" \
 COPY --from=build /etc/ssl/certs/ca-certificates.crt /etc/ssl/certs/
 COPY LICENSE /LICENSE
 COPY --from=build /out/THIRD_PARTY_LICENSES.txt /THIRD_PARTY_LICENSES.txt
-COPY --from=build /out/jellyttl /jellyttl
+COPY --from=build /out/passerby /passerby
 # Only needed to use saved settings: mount them here. Nothing else is written.
-ENV JELLYTTL_CONFIG_DIR=/config
+ENV PASSERBY_CONFIG_DIR=/config
 USER 65532:65532
-HEALTHCHECK --interval=30s --timeout=10s --start-period=30s --retries=3 CMD ["/jellyttl", "healthcheck"]
-ENTRYPOINT ["/jellyttl"]
+HEALTHCHECK --interval=30s --timeout=10s --start-period=30s --retries=3 CMD ["/passerby", "healthcheck"]
+ENTRYPOINT ["/passerby"]
 CMD ["serve"]

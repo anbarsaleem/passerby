@@ -1,10 +1,10 @@
- jellyttl  Temporary users on home
+ passerby  Temporary users on home
 ────────────────────────────────────────────────────────────────────────────────
 
   Problem: The server is unavailable. Check that it is running and that the
   address is right.
 
-  Press r to try again now. jellyttl also tries again by itself every 15
+  Press r to try again now. passerby also tries again by itself every 15
   seconds.
 
 
