@@ -3,6 +3,7 @@ package tui
 import (
 	"context"
 	"strings"
+	"sync"
 	"testing"
 	"time"
 
@@ -210,16 +211,8 @@ func TestQuickConnectCodeExpiresAndCanBeReplaced(t *testing.T) {
 	}
 }
 
-// blockSignIn holds the admin check back until the returned function is called.
-// At that moment the new token is live.
-func (d *driver) blockSignIn() (reached <-chan struct{}, release func()) {
-	in, out := make(chan struct{}), make(chan struct{})
-	d.fake.Before("GET", "/Auth/Providers", func() {
-		close(in)
-		<-out
-	})
-	return in, func() { close(out) }
-}
+// adminCheck is the request during which a new token is live but not saved.
+const adminCheck = "/Auth/Providers"
 
 func TestCancellingLeavesNoToken(t *testing.T) {
 	for _, how := range []string{"esc", "ctrl+c", "end of the context"} {
@@ -228,7 +221,8 @@ func TestCancellingLeavesNoToken(t *testing.T) {
 				d := newDriver(t)
 				d.open(80, 24)
 				d.toMethods()
-				reached, release := d.blockSignIn()
+				reached, release := d.hold("GET", adminCheck)
+				leaving, signOut := d.hold("POST", "/Sessions/Logout")
 				if method == "password" {
 					d.toPassword()
 					d.write("alex")
@@ -239,7 +233,7 @@ func TestCancellingLeavesNoToken(t *testing.T) {
 					d.fake.ApproveQuickConnect(d.toCode(), d.admin)
 					d.pass(2 * time.Second)
 				}
-				<-reached
+				d.await("the admin check", reached)
 				if d.tokens() != 1 {
 					t.Fatal("there is no token to sign out")
 				}
@@ -248,8 +242,11 @@ func TestCancellingLeavesNoToken(t *testing.T) {
 				} else {
 					d.press(how)
 				}
-				d.seeCancelling(how)
 				release()
+				// The text is only shown while something is going on.
+				d.await("the sign-out", leaving)
+				d.seeCancelling(how)
+				signOut()
 				if how == "esc" {
 					d.see("How do you want to sign in?")
 				} else {
@@ -311,14 +308,14 @@ func TestAFailedSignOutIsReported(t *testing.T) {
 		d := newDriver(t)
 		d.open(80, 24)
 		d.toMethods()
-		reached, release := d.blockSignIn()
+		reached, release := d.hold("GET", adminCheck)
 		d.fake.Fail("POST", "/Sessions/Logout", 500)
 		d.toPassword()
 		d.write("alex")
 		d.press("enter")
 		d.write("correct horse")
 		d.press("enter")
-		<-reached
+		d.await("the admin check", reached)
 		d.press(how)
 		release()
 		const want = `remove the device "jellyttl"`
@@ -339,21 +336,22 @@ func TestQuittingWaitsOnlySoLong(t *testing.T) {
 		d.open(80, 24)
 		d.toMethods()
 		// Not a server that hangs, which package app gives up on by itself.
-		release := make(chan struct{})
+		blocked := make(chan struct{})
+		release := sync.OnceFunc(func() { close(blocked) })
+		t.Cleanup(release)
 		s, _ := d.u.top().(*setup)
 		d.exec(s.signIn(func(context.Context) (app.SignedIn, error) {
-			<-release
+			<-blocked
 			return app.SignedIn{}, context.Canceled
 		}))
 		d.until("the sign-in", d.u.jobs.signingIn)
 		d.press("ctrl+c")
 		d.see("Cancelling the sign-in")
 		if how == "limit" {
-			d.clock.WaitForTimers(t, 1)
-			for range 5 { // The timer may start a moment later than the last tick stops.
-				time.Sleep(20 * time.Millisecond)
-				d.clock.Advance(quitLimit)
-			}
+			d.until("the limit", func() bool {
+				d.clock.Advance(quitLimit) // Its timer may start a moment later.
+				return d.ended
+			})
 		} else {
 			d.press("ctrl+c")
 		}
@@ -361,8 +359,26 @@ func TestQuittingWaitsOnlySoLong(t *testing.T) {
 		if notes := d.u.jobs.leftovers(); len(notes) != 1 {
 			t.Errorf("%s: notes: %q", how, notes)
 		}
-		close(release)
+		release()
 	}
+}
+
+func TestPastedLineBreaks(t *testing.T) {
+	for _, secret := range []bool{false, true} {
+		f := newForm(newField("x", "", "", secret))
+		f.update(tea.PasteMsg{Content: "\r\n\n a\tb \r\n"})
+		if got := f.value(0); got != " a b " {
+			t.Errorf("secret %v: %q", secret, got)
+		}
+	}
+	d := newDriver(t)
+	d.open(80, 24)
+	d.toMethods()
+	d.press("down", "down", "enter")
+	d.see("Shown as stars")
+	d.send(tea.PasteMsg{Content: d.fake.AddAPIKey().Reveal() + "\n"})
+	d.press("enter")
+	d.finish("an API key")
 }
 
 func TestSignInAgain(t *testing.T) {

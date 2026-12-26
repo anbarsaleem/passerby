@@ -106,8 +106,11 @@ func TestTUIRestoresTheTerminal(t *testing.T) {
 				t.Error("the terminal was not restored")
 			}
 			shown.wait(t, "\x1b[?1049l") // The normal screen is back.
+			shown.mu.Lock()
+			text := shown.text.String()
+			shown.mu.Unlock()
 			for _, color := range []string{"\x1b[31", "\x1b[32", "\x1b[33", "\x1b[1;31", "\x1b[38"} {
-				if strings.Contains(shown.text.String(), color) {
+				if strings.Contains(text, color) {
 					t.Errorf("NO_COLOR is set, but there is %q", color)
 				}
 			}

@@ -1,6 +1,8 @@
 package tui
 
 import (
+	"strings"
+
 	"charm.land/bubbles/v2/textinput"
 	tea "charm.land/bubbletea/v2"
 
@@ -71,6 +73,10 @@ func (f *form) update(msg tea.Msg) (submitted bool) {
 			f.move(1)
 			return false
 		}
+	}
+	if paste, ok := msg.(tea.PasteMsg); ok {
+		// Copied text often ends in a line break, which would become a space.
+		msg = tea.PasteMsg{Content: strings.Trim(paste.Content, "\r\n")}
 	}
 	f.fields[f.focus].input, _ = f.fields[f.focus].input.Update(msg)
 	return false

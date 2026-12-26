@@ -6,6 +6,7 @@ import (
 	"os"
 	"path/filepath"
 	"strings"
+	"sync"
 	"testing"
 	"time"
 
@@ -277,6 +278,31 @@ func (d *driver) addGuest(name string, left time.Duration, action core.ExpiryAct
 		}
 	})
 	return id
+}
+
+// hold blocks the next such request until release is called, or the test ends:
+// otherwise the fake server would wait for the handler for ever.
+func (d *driver) hold(method, path string) (reached <-chan struct{}, release func()) {
+	in, out := make(chan struct{}), make(chan struct{})
+	release = sync.OnceFunc(func() { close(out) })
+	d.t.Cleanup(release)
+	d.fake.Before(method, path, func() {
+		close(in)
+		<-out
+	})
+	return in, release
+}
+
+func (d *driver) await(what string, reached <-chan struct{}) {
+	d.t.Helper()
+	d.until(what, func() bool {
+		select {
+		case <-reached:
+			return true
+		default:
+			return false
+		}
+	})
 }
 
 func (d *driver) tokens() int { return len(d.fake.Sessions()) }
