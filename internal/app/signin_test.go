@@ -10,6 +10,7 @@ import (
 	"os"
 	"path/filepath"
 	"strings"
+	"sync/atomic"
 	"testing"
 	"time"
 
@@ -444,6 +445,132 @@ func TestGivingUpOnAnApprovedCodeSignsOut(t *testing.T) {
 			}
 		})
 	}
+}
+
+// TestGivingUpSaysWhatMayBeLeft ends the wait by a cancel or by the time limit.
+func TestGivingUpSaysWhatMayBeLeft(t *testing.T) {
+	const poll = "/QuickConnect/Connect"
+	unavailable := func(method, path string) func(*signInEnv) {
+		return func(e *signInEnv) { e.fake.Fail(method, path, http.StatusServiceUnavailable) }
+	}
+	tests := map[string]struct {
+		approved bool
+		act      func(*signInEnv)
+		want     error // What is said besides the reason, nil for nothing.
+		late     error // The reason after the time limit, nil for any.
+		silent   bool  // Without an OnCancel notice.
+	}{
+		"signed out":               {approved: true, late: ErrQuickConnectLate},
+		"no server ID":             {approved: true, act: unavailable("GET", infoPath), want: ErrMayBeSignedIn, silent: true},
+		"no poll":                  {approved: true, act: unavailable("GET", poll), want: ErrMayBeSignedIn, silent: true},
+		"no exchange":              {approved: true, act: unavailable("POST", quickPath), want: ErrStillSignedIn, late: ErrQuickConnectLate},
+		"no sign-out":              {approved: true, act: unavailable("POST", logoutPath), want: ErrStillSignedIn, late: ErrQuickConnectLate},
+		"swapped after the poll":   {approved: true, act: func(e *signInEnv) { e.fake.Before("GET", poll, e.becomeAnother) }, want: ErrStillSignedIn, late: ErrQuickConnectLate, silent: true},
+		"no poll, not approved":    {act: unavailable("GET", poll), want: ErrMayBeSignedIn, silent: true},
+		"not approved":             {want: ErrCodeStillOpen, late: ErrQuickConnectExpired, silent: true},
+		"expired on the server":    {act: func(e *signInEnv) { e.fake.ExpireQuickConnect() }, late: ErrQuickConnectExpired, silent: true},
+		"Quick Connect turned off": {act: func(e *signInEnv) { e.fake.SetQuickConnect(false) }, late: ErrQuickConnectExpired, silent: true},
+	}
+	notes := []error{ErrStillSignedIn, ErrMayBeSignedIn, ErrCodeStillOpen}
+	for name, tc := range tests {
+		for _, late := range []bool{false, true} {
+			t.Run(fmt.Sprintf("%s, late %v", name, late), func(t *testing.T) {
+				e := newSignInEnv(t)
+				flow := e.add("home")
+				var notices atomic.Int32
+				flow.deps.OnCancel = func() { notices.Add(1) }
+				pending, err := flow.StartQuickConnect(t.Context())
+				if err != nil {
+					t.Fatal(err)
+				}
+				ctx, cancel := context.WithCancel(t.Context())
+				defer cancel()
+				wait := e.finish(ctx, flow, pending)
+				e.clock.WaitForTimers(t, 1)
+				if tc.approved {
+					e.fake.ApproveQuickConnect(pending.Code, e.admin)
+				}
+				if tc.act != nil {
+					tc.act(e)
+				}
+				reason, want := context.Canceled, tc.want
+				if late {
+					reason = tc.late
+					if errors.Is(want, ErrCodeStillOpen) {
+						want = nil // Only said after a cancel.
+					}
+					e.clock.Advance(quickConnectLifetime)
+				} else {
+					cancel()
+				}
+				_, err = wait()
+				if err == nil || reason != nil && !errors.Is(err, reason) {
+					t.Errorf("got %v, want %v", err, reason)
+				}
+				for _, note := range notes {
+					// ErrMayBeSignedIn counts as ErrStillSignedIn too.
+					if expected := want != nil && errors.Is(want, note); errors.Is(err, note) != expected {
+						t.Errorf("%v: says %q: %v", err, note, !expected)
+					}
+				}
+				if want != nil && !strings.Contains(err.Error(), want.Error()) || strings.Contains(err.Error(), "canceled") && want != nil && !late {
+					t.Errorf("the text is %q", err)
+				}
+				if tc.approved && strings.Contains(err.Error(), "before it was approved") {
+					t.Errorf("wrong reason: %v", err)
+				}
+				if told := notices.Load() > 0; told != (!late && !tc.silent) {
+					t.Errorf("OnCancel called: %v", told)
+				}
+				if want == nil {
+					e.wantNothingSaved()
+				}
+			})
+		}
+	}
+}
+
+// TestCancelRightAfterTheApproval cancels in the last request of the wait.
+func TestCancelRightAfterTheApproval(t *testing.T) {
+	for _, fails := range []bool{false, true} {
+		e := newSignInEnv(t)
+		flow := e.add("home")
+		pending, err := flow.StartQuickConnect(t.Context())
+		if err != nil {
+			t.Fatal(err)
+		}
+		e.fake.ApproveQuickConnect(pending.Code, e.admin)
+		ctx, cancel := context.WithCancel(t.Context())
+		defer cancel()
+		// The wait saw the approval, so FinishQuickConnect goes on to exchange.
+		if code, err := waitApproved(t, e, flow, pending); err != nil || code != codeApproved {
+			t.Fatal(code, err)
+		}
+		cancel()
+		if fails {
+			e.fake.Fail("POST", quickPath, http.StatusNotFound)
+		}
+		_, err = flow.collect(ctx, pending)
+		if !errors.Is(err, context.Canceled) || errors.Is(err, ErrStillSignedIn) != fails {
+			t.Errorf("exchange fails %v: %v", fails, err)
+		}
+		if !fails {
+			e.wantNothingSaved()
+		}
+	}
+}
+
+func waitApproved(t *testing.T, e *signInEnv, flow *SignInFlow, pending PendingQuickConnect) (code codeState, err error) {
+	t.Helper()
+	done := make(chan struct{})
+	go func() {
+		defer close(done)
+		code, err = flow.waitForApproval(t.Context(), pending)
+	}()
+	e.clock.WaitForTimers(t, 1)
+	e.clock.Advance(quickConnectPoll)
+	<-done
+	return code, err
 }
 
 func TestQuickConnectSurvivesAShortOutage(t *testing.T) {

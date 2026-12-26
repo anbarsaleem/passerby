@@ -31,12 +31,28 @@ var (
 	ErrSetupUnfinished     = errors.New("the server's setup wizard is not finished: complete it in a browser first")
 	ErrQuickConnectOff     = errors.New("Quick Connect is turned off on this server") //nolint:staticcheck // A product name.
 	ErrQuickConnectExpired = errors.New("the Quick Connect code expired before it was approved")
+	ErrQuickConnectLate    = errors.New("the Quick Connect code was approved too late: try again with a new one")
 	ErrBadCode             = errors.New("the server sent a Quick Connect code that does not look like one")
 	ErrServerChanged       = errors.New("the saved server was changed by another jellyttl, try again")
 	ErrWrongPassword       = errors.New("the user name or password is wrong")
 	// ErrStillSignedIn means a new token could not be revoked again.
 	ErrStillSignedIn = errors.New(`the new sign-in was not saved, but it stays valid until you remove the device "jellyttl" in the server's dashboard`)
+	// ErrMayBeSignedIn means that nobody knows whether a Quick Connect code was
+	// approved. It also matches ErrStillSignedIn.
+	ErrMayBeSignedIn error = mayBeSignedIn{}
+	// ErrCodeStillOpen means that the person stopped before approving the code,
+	// which still works on the server.
+	ErrCodeStillOpen = errors.New(`do not approve the Quick Connect code any more: if you already did, remove the new device "jellyttl" in the server's dashboard`)
 )
+
+type mayBeSignedIn struct{}
+
+func (mayBeSignedIn) Error() string {
+	return `jellyttl may still be signed in: do not approve the Quick Connect code any more, ` +
+		`and if the server's dashboard shows a new device "jellyttl", remove it`
+}
+
+func (mayBeSignedIn) Is(target error) bool { return target == ErrStillSignedIn }
 
 // Inspection is what a server says about itself before anyone signs in. The name
 // and version are untrusted, see core.SanitizeText.
@@ -253,60 +269,135 @@ func (f *SignInFlow) StartQuickConnect(ctx context.Context) (PendingQuickConnect
 
 // FinishQuickConnect waits until the code is approved, then signs in and saves.
 func (f *SignInFlow) FinishQuickConnect(ctx context.Context, pending PendingQuickConnect) (SignedIn, error) {
-	if err := f.waitForApproval(ctx, pending); err != nil {
-		return SignedIn{}, f.abandon(ctx, pending, err)
+	if code, err := f.waitForApproval(ctx, pending); err != nil {
+		return SignedIn{}, f.abandon(ctx, pending, code, err)
 	}
+	return f.collect(ctx, pending)
+}
+
+// collect gets the token of an approved code.
+func (f *SignInFlow) collect(ctx context.Context, pending PendingQuickConnect) (SignedIn, error) {
 	return f.exchange(ctx, func(ctx context.Context) (core.SignIn, error) {
 		in, err := f.client.SignInWithQuickConnect(ctx, pending.secret)
-		return in, quickConnectError(err)
+		if err != nil && !isUnclear(err) { // Those are reported by exchange.
+			err = leftBehind{tooLate(quickConnectError(err)), ErrStillSignedIn}
+		}
+		return in, err
 	})
 }
 
-// abandon ends the sign-in that the server made if the code was approved before
-// err ended the wait: the server makes the token then, not when it is asked for.
-func (f *SignInFlow) abandon(ctx context.Context, pending PendingQuickConnect, err error) error {
-	defer announce(ctx, f.deps.OnCancel)()
-	ctx, cancel := context.WithTimeout(context.WithoutCancel(ctx), afterCancel)
-	defer cancel()
-	if approved, pollErr := f.poll(ctx, pending); pollErr != nil || !approved {
+// codeState is what is known about a code. The server signs the new device in
+// when the code is approved, not when the token is asked for.
+type codeState int
+
+const (
+	codeWaiting codeState = iota
+	codeUnknown
+	codeApproved // Stays so, whatever the server says later.
+	codeDead     // Expired or turned off, and never seen approved.
+)
+
+// after returns the state that follows from the result of a poll.
+func (c codeState) after(approved bool, err error) codeState {
+	switch {
+	case approved || c == codeApproved:
+		return codeApproved
+	case errors.Is(err, ErrQuickConnectExpired), errors.Is(err, ErrQuickConnectOff):
+		return codeDead
+	case err != nil:
+		return codeUnknown
+	}
+	return codeWaiting
+}
+
+// abandon ends the sign-in that an approved code has made although err ended the
+// wait. The result also says what may be left on the server.
+func (f *SignInFlow) abandon(ctx context.Context, pending PendingQuickConnect, code codeState, err error) error {
+	if code == codeDead {
 		return err
 	}
-	in, outErr := f.client.SignInWithQuickConnect(ctx, pending.secret)
-	if outErr == nil {
-		var client *jellyfin.Client
-		client, outErr = newClient(f.server, core.Credential{Kind: core.CredentialUserToken, Token: in.Token}, f.deps.Version)
-		if outErr == nil {
-			outErr = signOut(ctx, client, nil)
+	patient, cancel := context.WithTimeout(context.WithoutCancel(ctx), afterCancel)
+	defer cancel()
+	approved, pollErr := f.poll(patient, pending)
+	switch code = code.after(approved, pollErr); code {
+	case codeWaiting:
+		if ctx.Err() != nil {
+			return leftBehind{err, ErrCodeStillOpen}
 		}
-	}
-	if outErr != nil {
-		return fmt.Errorf("%w; %w (%w)", err, ErrStillSignedIn, outErr)
+	case codeUnknown:
+		if errors.Is(err, ErrQuickConnectExpired) {
+			err = errors.New("the Quick Connect code has expired") // Approved or not.
+		}
+		return leftBehind{err, ErrMayBeSignedIn}
+	case codeApproved:
+		err = tooLate(err)
+		if pollErr == nil {
+			defer announce(ctx, f.deps.OnCancel)()
+			pollErr = f.collectAndSignOut(patient, pending)
+		}
+		if pollErr != nil {
+			return leftBehind{err, fmt.Errorf("%w (%w)", ErrStillSignedIn, pollErr)}
+		}
 	}
 	return err
 }
 
-func (f *SignInFlow) waitForApproval(ctx context.Context, pending PendingQuickConnect) error {
+func (f *SignInFlow) collectAndSignOut(ctx context.Context, pending PendingQuickConnect) error {
+	in, err := f.client.SignInWithQuickConnect(ctx, pending.secret)
+	if err != nil {
+		return err
+	}
+	client, err := newClient(f.server, core.Credential{Kind: core.CredentialUserToken, Token: in.Token}, f.deps.Version)
+	if err != nil {
+		return err
+	}
+	return signOut(ctx, client, nil)
+}
+
+// tooLate corrects an error about a code that was approved after all.
+func tooLate(err error) error {
+	if errors.Is(err, ErrQuickConnectExpired) {
+		return ErrQuickConnectLate
+	}
+	return err
+}
+
+// leftBehind adds what is left on the server to the reason for giving up.
+type leftBehind struct{ reason, note error }
+
+func (l leftBehind) Error() string {
+	if errors.Is(l.reason, context.Canceled) {
+		return l.note.Error() // They know that they cancelled.
+	}
+	return l.reason.Error() + "; " + l.note.Error()
+}
+
+func (l leftBehind) Unwrap() []error { return []error{l.reason, l.note} }
+
+func (f *SignInFlow) waitForApproval(ctx context.Context, pending PendingQuickConnect) (codeState, error) {
 	timer := f.deps.Clock.NewTimer(quickConnectPoll)
 	defer timer.Stop()
+	code := codeWaiting
 	for failures := 0; ; timer.Reset(quickConnectPoll) {
 		select {
 		case <-ctx.Done():
-			return ctx.Err()
+			return code, ctx.Err()
 		case <-timer.C():
 		}
 		if !f.deps.Clock.Now().Before(pending.Expires) {
-			return ErrQuickConnectExpired
+			return code, ErrQuickConnectExpired
 		}
 		approved, err := f.poll(ctx, pending)
+		code = code.after(approved, err)
 		switch {
 		case ctx.Err() != nil:
-			return ctx.Err()
+			return code, ctx.Err()
 		case errors.Is(err, core.ErrUnavailable) && failures+1 < maxPollFailures:
 			failures++
 		case err != nil:
-			return err
+			return code, err
 		case approved:
-			return nil
+			return code, nil
 		default:
 			failures = 0
 		}
@@ -314,7 +405,7 @@ func (f *SignInFlow) waitForApproval(ctx context.Context, pending PendingQuickCo
 }
 
 // poll checks the server before each use of the secret, also the one that follows
-// an approval.
+// an approval. The code may be approved even if it returns an error.
 func (f *SignInFlow) poll(ctx context.Context, pending PendingQuickConnect) (bool, error) {
 	if err := checkServerID(ctx, f.client, f.server.ServerID); err != nil {
 		return false, err
@@ -345,6 +436,9 @@ func (f *SignInFlow) SignInWithPassword(ctx context.Context, name string, passwo
 	if err := checkServerID(ctx, f.client, f.server.ServerID); err != nil {
 		return SignedIn{}, err
 	}
+	if err := ctx.Err(); err != nil {
+		return SignedIn{}, err
+	}
 	return f.exchange(ctx, func(ctx context.Context) (core.SignIn, error) {
 		in, err := f.client.SignInWithPassword(ctx, name, password)
 		if errors.Is(err, core.ErrUnauthorized) {
@@ -370,11 +464,9 @@ func (f *SignInFlow) UseAPIKey(ctx context.Context, key core.Secret) (SignedIn, 
 	return f.verifyAndSave(ctx, client, credential)
 }
 
-// exchange gets a token and either saves it or signs it out again.
+// exchange gets a token and either saves it or signs it out again. It asks for
+// the token even if ctx has ended, as an approved code has one already.
 func (f *SignInFlow) exchange(ctx context.Context, signIn func(context.Context) (core.SignIn, error)) (SignedIn, error) {
-	if err := ctx.Err(); err != nil {
-		return SignedIn{}, err
-	}
 	// Giving up halfway could lose an answer that holds a live token.
 	patient, stop := outlive(ctx)
 	defer stop()
@@ -382,7 +474,7 @@ func (f *SignInFlow) exchange(ctx context.Context, signIn func(context.Context) 
 	in, err := signIn(patient)
 	announced()
 	if err != nil {
-		if errors.Is(err, core.ErrUnavailable) || errors.Is(err, core.ErrPolicyField) {
+		if isUnclear(err) {
 			err = fmt.Errorf("%w; %w: if the server's dashboard shows a new device \"jellyttl\", remove it", err, core.ErrOutcomeUnknown)
 		}
 		if ctx.Err() != nil {
@@ -409,6 +501,11 @@ func (f *SignInFlow) exchange(ctx context.Context, signIn func(context.Context) 
 		return SignedIn{}, err
 	}
 	return result, nil
+}
+
+// isUnclear is true if the server may have signed in without a usable answer.
+func isUnclear(err error) bool {
+	return errors.Is(err, core.ErrUnavailable) || errors.Is(err, core.ErrPolicyField)
 }
 
 // outlive returns a context that ends a little later than ctx.
