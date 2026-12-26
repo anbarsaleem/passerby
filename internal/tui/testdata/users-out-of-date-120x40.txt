@@ -12,9 +12,9 @@
     世界からのお客様と長い名前         2d 2h      active             -
     weekend.guest                      9d         disabled           -
 
-  pat: the time is over, but the account has not been removed yet. Check that the background service is running.
-
-
+  Selected: pat
+  ID:       00000000000000000000000000000002
+  Note: the time is over, but the account has not been removed yet. Check that the background service is running.
 
 
 

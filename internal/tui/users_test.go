@@ -6,6 +6,7 @@ import (
 	"net/http"
 	"net/http/httptest"
 	"strings"
+	"sync/atomic"
 	"testing"
 	"time"
 
@@ -158,20 +159,87 @@ func TestAUserWhoIsRemovedMeanwhile(t *testing.T) {
 }
 
 func TestBackgroundServiceLine(t *testing.T) {
-	healthy := true
+	var healthy atomic.Bool
+	healthy.Store(true)
 	service := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
-		if !healthy {
+		if !healthy.Load() {
 			w.WriteHeader(http.StatusServiceUnavailable)
 		}
 	}))
-	defer service.Close()
+	t.Cleanup(service.Close)
 	d := newDriver(t)
 	d.saveWith(app.NewServer{Name: "home", URL: d.fake.URL(), HealthURL: service.URL})
 	d.open(80, 24)
-	d.see("Background service: healthy")
-	healthy = false
+	d.see("Background service: healthy, users are removed")
+	healthy.Store(false)
 	d.press("r")
 	d.see("Background service: NOT REACHABLE")
+	healthy.Store(true)
+	d.press("r")
+	d.see("Background service: healthy")
+	d.idle() // A fault must not hit the request before.
+
+	// Jellyfin fails quickly: the health is still checked.
+	d.fake.Fail("GET", "/Users", 503)
+	d.pass(15 * time.Second)
+	d.see("OUT OF DATE")
+	d.see("Background service: healthy")
+	d.seeNot("users are removed when")
+	healthy.Store(false)
+	d.fake.Fail("GET", "/System/Info/Public", 503)
+	d.pass(15 * time.Second)
+	d.see("OUT OF DATE")
+	d.see("Background service: NOT REACHABLE")
+	d.idle()
+
+	// It does not answer at all: the health does not wait for the list.
+	healthy.Store(true)
+	reached, _ := d.hold("GET", "/System/Info/Public")
+	d.pass(15 * time.Second)
+	d.await("the list request", reached)
+	d.see("Background service: healthy")
+	healthy.Store(false)
+	d.pass(15 * time.Second)
+	d.see("Background service: NOT REACHABLE")
+}
+
+// idle waits until the list and the health check have their answers.
+func (d *driver) idle() {
+	d.t.Helper()
+	s, _ := d.u.top().(*users)
+	d.until("the answers", func() bool { return !s.list.active() && !s.health.active() })
+}
+
+func TestOldHealthIsNotShownAsCurrent(t *testing.T) {
+	d := newDriver(t)
+	u := newUI(t.Context(), Options{Store: d.store, Clock: d.clock})
+	s := &users{u: u, name: "home", loaded: start, checked: start, state: serviceHealthy}
+	if view := s.view(76, 20); !strings.Contains(view, "healthy") {
+		t.Errorf("not shown at all:\n%s", view)
+	}
+	d.clock.Advance(healthLasts + time.Second) // As after the computer slept.
+	if view := s.view(76, 20); strings.Contains(view, "healthy") || !strings.Contains(view, "checking...") {
+		t.Errorf("shown as current:\n%s", view)
+	}
+	s.checked = d.clock.Now()
+	s.close()
+	if view := s.view(76, 20); strings.Contains(view, "healthy") {
+		t.Errorf("shown as current when the screen comes back:\n%s", view)
+	}
+}
+
+func TestSelectedUserIsShownInFull(t *testing.T) {
+	d := newDriver(t)
+	d.save("home")
+	const long = "someone with quite a long name "
+	first := d.addGuest(long+"one", time.Hour, core.ActionDelete)
+	second := d.addGuest(long+"two", 2*time.Hour, core.ActionDelete)
+	d.open(80, 24)
+	d.see("Selected: " + long + "one ID: " + first)
+	d.seeNot(second)
+	d.press("down")
+	d.see("Selected: " + long + "two ID: " + second)
+	d.seeNot(first)
 }
 
 func TestSmallWindowsAndResizing(t *testing.T) {

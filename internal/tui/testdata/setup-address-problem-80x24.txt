@@ -1,9 +1,6 @@
  jellyttl  First-time setup
 ────────────────────────────────────────────────────────────────────────────────
 
-  Welcome! jellyttl creates Jellyfin users that can only watch, and removes
-  them when their time runs out. First, tell it where your Jellyfin server is.
-
   Problem: The server is unavailable: connection failed: connection refused.
   Check that it is running and that the address is right.
 
@@ -18,6 +15,9 @@
   Health address of jellyttl's background service (optional)
   Leave this empty if you do not know what it is.
   >
+
+
+
 
 
 ────────────────────────────────────────────────────────────────────────────────

@@ -1,0 +1,40 @@
+ jellyttl  Temporary users on home
+────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────
+
+  Background service: NOT REACHABLE. Users may not be removed when their time runs out. Press ? for help.
+  OUT OF DATE: this list is from 15:04:05. This address now leads to another Jellyfin server than the one you saved,
+  so your sign-in was not sent. If you installed the server anew, remove it with "jellyttl server remove" and add it
+  again.
+  Press s to use another server.
+
+    NAME                               TIME LEFT  STATUS             WATCHING NOW
+    old-note                           unknown    DAMAGED            -
+  > Pat of the long name Pat of the …  expired    OVERDUE            -
+    sam                                3h 20m     active             The Long Documentary About Rivers
+    世界からのお客様と長い名前         2d 2h      active             -
+    weekend.guest                      9d         disabled           -
+
+  Selected: Pat of the long name Pat of the long name Pat of the long name Pat of the long name Pat of the long name
+            Pat of the long name Pat of the long name Pat of the long name Pat of the long name Pat of the long name
+            Pat of the long name Pat of the long name Pat…
+  ID:       00000000000000000000000000000002
+  Note: the time is over, but the account has not been removed yet. Check that the background service is running.
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────
+ n new user   e extend   x revoke   enter details   r refresh   s switch server   a add server   ? help   q quit

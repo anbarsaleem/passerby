@@ -207,7 +207,7 @@ func (p plain) list(ctx context.Context, service *app.Service, name string) (*ap
 	}
 	state := stateOf(service.Health(ctx))
 	return service, guests, p.page(func(out *page) {
-		(&users{state: state}).viewService(out)
+		(&users{u: &ui{opts: p.opts}, state: state, checked: p.opts.Clock.Now()}).viewService(out)
 		if len(guests) == 0 {
 			out.text("There are no temporary users yet.")
 			return

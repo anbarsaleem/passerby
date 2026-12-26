@@ -15,7 +15,11 @@ import (
 	"github.com/anbarsaleem/jellyttl/internal/ttl"
 )
 
-const refreshEvery = 15 * time.Second
+const (
+	refreshEvery = 15 * time.Second
+	// healthLasts is longer than two checks are ever apart.
+	healthLasts = 30 * time.Second
+)
 
 type serviceState int
 
@@ -37,7 +41,12 @@ type users struct {
 	asked   time.Time
 	err     error // Why the last refresh failed.
 
-	state    serviceState
+	// The health is checked apart from the list, also while the list fails.
+	watched *app.Service // The last one that connected.
+	state   serviceState
+	checked time.Time // When state was found.
+	probed  time.Time // When it was last asked for.
+
 	selected string // User ID.
 	offset   int    // First row shown.
 	notice   string // Until the next key.
@@ -63,7 +72,8 @@ func (s *users) start() tea.Cmd { return s.refresh() }
 func (s *users) close() {
 	s.list.stop()
 	s.health.stop()
-	s.asked = time.Time{} // Ask again when this screen comes back.
+	// Ask again when this screen comes back.
+	s.asked, s.probed, s.state = time.Time{}, time.Time{}, serviceUnknown
 }
 
 // refresh reads the list again. The server's identity is checked when connecting
@@ -71,7 +81,7 @@ func (s *users) close() {
 func (s *users) refresh() tea.Cmd {
 	s.asked = s.u.opts.Clock.Now()
 	service, name, opts := s.service, s.name, s.u.opts
-	return s.u.run(&s.list, func(ctx context.Context) any {
+	return tea.Batch(s.checkHealth(), s.u.run(&s.list, func(ctx context.Context) any {
 		if service == nil {
 			conn, err := app.Connect(ctx, opts.Store, name, opts.Version)
 			if err != nil {
@@ -81,10 +91,15 @@ func (s *users) refresh() tea.Cmd {
 		}
 		guests, err := service.List(ctx)
 		return listReady{service, guests, err}
-	})
+	}))
 }
 
-func (s *users) checkHealth(service *app.Service) tea.Cmd {
+func (s *users) checkHealth() tea.Cmd {
+	service := s.watched
+	if service == nil {
+		return nil
+	}
+	s.probed = s.u.opts.Clock.Now()
 	return s.u.run(&s.health, func(ctx context.Context) any { return healthReady{service.Health(ctx)} })
 }
 
@@ -95,19 +110,27 @@ func (s *users) update(msg tea.Msg) tea.Cmd {
 	}
 	if value, ok := s.health.take(msg); ok {
 		ready, _ := value.(healthReady)
-		s.state = stateOf(ready.err)
+		s.state, s.checked = stateOf(ready.err), s.u.opts.Clock.Now()
 		return nil
 	}
 	switch msg := msg.(type) {
 	case tickMsg:
-		// Also after the clock was set back.
-		if age := s.u.opts.Clock.Now().Sub(s.asked); !s.list.active() && (age >= refreshEvery || age < 0) {
+		if !s.list.active() && s.due(s.asked) {
 			return s.refresh()
+		}
+		if !s.health.active() && s.due(s.probed) { // A list can take long to fail.
+			return s.checkHealth()
 		}
 	case tea.KeyPressMsg:
 		return s.key(msg.String())
 	}
 	return nil
+}
+
+// due is also true after the clock was set back.
+func (s *users) due(last time.Time) bool {
+	age := s.u.opts.Clock.Now().Sub(last)
+	return age >= refreshEvery || age < 0
 }
 
 func stateOf(err error) serviceState {
@@ -134,7 +157,11 @@ func (s *users) listed(ready listReady) tea.Cmd {
 			s.selected = s.guests[max(0, min(at, len(s.guests)-1))].ID
 		}
 	}
-	return s.checkHealth(ready.service)
+	if s.watched == ready.service {
+		return nil // Checked along with the list.
+	}
+	s.watched = ready.service
+	return s.checkHealth()
 }
 
 func (s *users) index() int {
@@ -250,7 +277,8 @@ func (s *users) view(width, height int) string {
 
 	s.viewService(top)
 	if s.err != nil {
-		top.styled(bad, "OUT OF DATE: this list is from "+s.loaded.In(s.u.opts.Clock.Now().Location()).Format("15:04:05")+". "+explain(s.err))
+		top.styled(bad, "OUT OF DATE: this list is from "+s.loaded.In(s.u.opts.Clock.Now().Location()).Format("15:04:05")+". "+
+			core.SanitizeTextLimit(explain(s.err), maxOutage))
 		top.styled(bad, wayForward(s.err)+".")
 	}
 	top.gap()
@@ -265,16 +293,43 @@ func (s *users) view(width, height int) string {
 		return top.String()
 	}
 
-	bottom := &page{width: width}
-	if g, ok := s.guest(s.selected); ok {
-		if text := flagHelp(g); text != "" {
-			bottom.gap()
-			bottom.styled(warned, showName(g.Name)+": "+text)
-		}
-	}
-	s.viewNotice(bottom)
+	bottom := s.viewSelected(width, height-len(top.lines)-tableMinimum)
 	s.viewTable(top, max(1, height-len(top.lines)-len(bottom.lines)-2))
 	return strings.Join(append(top.lines, bottom.lines...), "\n")
+}
+
+// viewSelected tells the selected user apart from others whose names look the
+// same in the table. If room is short, the explanation of a flag goes first.
+func (s *users) viewSelected(width, room int) *page {
+	notice := &page{width: width}
+	s.viewNotice(notice)
+	p := &page{width: width}
+	g, ok := s.guest(s.selected)
+	if !ok {
+		return notice
+	}
+	name := &page{width: width}
+	name.item("Selected:", core.SanitizeText(g.Name))
+	const others = 2 // The gap and the ID.
+	if s.notice != "" && room < others+1+len(notice.lines) {
+		return notice // Only until the next key.
+	}
+	if most := max(1, room-others-len(notice.lines)); len(name.lines) > most {
+		name.lines = name.lines[:most]
+		name.lines[most-1] = ansi.Truncate(name.lines[most-1], width-1, "") + "…"
+	}
+	p.gap()
+	p.lines = append(p.lines, name.lines...)
+	p.item("ID:      ", core.SanitizeText(g.ID))
+	if text := flagHelp(g); text != "" {
+		help := &page{width: width}
+		help.styled(warned, "Note: "+text)
+		if len(p.lines)+len(help.lines)+len(notice.lines) <= room {
+			p.lines = append(p.lines, help.lines...)
+		}
+	}
+	p.lines = append(p.lines, notice.lines...)
+	return p
 }
 
 func (s *users) viewNotice(p *page) {
@@ -296,14 +351,20 @@ func wayForward(err error) string {
 
 func (s *users) viewService(p *page) {
 	const label = "Background service: "
-	switch s.state {
-	case serviceUnknown:
+	state := s.state
+	if age := s.u.opts.Clock.Now().Sub(s.checked); age > healthLasts || age < 0 {
+		state = serviceUnknown
+	}
+	switch {
+	case state == serviceUnknown:
 		p.text(label + "checking...")
-	case serviceHealthy:
+	case state == serviceHealthy && s.err != nil:
+		p.line(label + good.Render("healthy"))
+	case state == serviceHealthy:
 		p.line(label + good.Render("healthy") + ", users are removed when their time runs out")
-	case serviceDown:
+	case state == serviceDown:
 		p.styled(bad, label+"NOT REACHABLE. Users may not be removed when their time runs out. Press ? for help.")
-	case serviceNotSetUp:
+	case state == serviceNotSetUp:
 		p.styled(warned, label+"not set up here, so jellyttl cannot tell whether users are removed in time. Press ? for help.")
 	}
 }
@@ -312,6 +373,10 @@ const (
 	nameWidth   = 20
 	leftWidth   = 9
 	statusWidth = 17
+	// maxOutage keeps room for the table.
+	maxOutage = 220
+	// tableMinimum is the heading, one user and the line about hidden ones.
+	tableMinimum = 3
 )
 
 // viewTable shows at most rows users, always including the selected one.

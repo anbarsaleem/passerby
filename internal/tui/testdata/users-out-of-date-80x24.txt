@@ -12,12 +12,12 @@
   > pat                   expired    OVERDUE            -
     sam                   3h 20m     active             The Long Documentary …
     世界からのお客様と…   2d 2h      active             -
-    weekend.guest         9d         disabled           -
+    Users 1 to 4 of 5. Use the arrow keys to see the others.
 
-  pat: the time is over, but the account has not been removed yet. Check that
+  Selected: pat
+  ID:       00000000000000000000000000000002
+  Note: the time is over, but the account has not been removed yet. Check that
   the background service is running.
-
-
 
 ────────────────────────────────────────────────────────────────────────────────
  n new user   e extend   x revoke   enter details   r refresh   l sign in again

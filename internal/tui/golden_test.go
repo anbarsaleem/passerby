@@ -3,6 +3,7 @@ package tui
 import (
 	"fmt"
 	"regexp"
+	"strings"
 	"testing"
 	"time"
 
@@ -36,7 +37,7 @@ func exampleGuests() []app.Guest {
 func TestGoldenScreens(t *testing.T) {
 	admin := core.Identity{UserID: "1", UserName: "alex"}
 	empty := func(u *ui) *users {
-		return &users{u: u, name: "home", loaded: start, asked: start, state: serviceNotSetUp}
+		return &users{u: u, name: "home", loaded: start, asked: start, checked: start, state: serviceNotSetUp}
 	}
 	full := func(u *ui) *users {
 		s := empty(u)
@@ -122,6 +123,21 @@ func TestGoldenScreens(t *testing.T) {
 			s.state, s.err, s.selected = serviceDown, core.ErrUnauthorized, s.guests[1].ID
 			return s
 		}},
+		{"users-crowded", func(d *driver) screen { // Everything that takes room, at once.
+			s := full(d.u)
+			s.state, s.err = serviceDown, fmt.Errorf("%w: %s", core.ErrUnavailable, strings.Repeat("long ", 60))
+			s.guests[1].Name = strings.Repeat("Pat of the long name ", 20)
+			s.selected = s.guests[1].ID
+			_ = s.key("e")
+			return s
+		}},
+		{"users-long-name", func(d *driver) screen {
+			s := full(d.u)
+			s.state, s.err = serviceDown, core.ErrServerMismatch
+			s.guests[1].Name = strings.Repeat("Pat of the long name ", 20)
+			s.selected = s.guests[1].ID
+			return s
+		}},
 		{"users-error", func(d *driver) screen {
 			return &users{u: d.u, name: "home", err: core.ErrUnavailable}
 		}},
@@ -140,12 +156,12 @@ func TestGoldenScreens(t *testing.T) {
 			// The port of the fake server changes.
 			if s, ok := d.u.top().(*setup); ok && s.step == stepMethod {
 				d.tidy(x.name)
-				if size[0] != minWidth {
+				if size[1] != minHeight {
 					golden(t, fmt.Sprintf("%s-%dx%d", x.name, size[0], size[1]), hidePort(d.screen()))
 				}
 				continue
 			}
-			if size[0] == minWidth {
+			if size[1] == minHeight {
 				d.tidy(x.name)
 				continue
 			}

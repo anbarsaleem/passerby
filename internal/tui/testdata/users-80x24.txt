@@ -10,8 +10,8 @@
     世界からのお客様と…   2d 2h      active             -
     weekend.guest         9d         disabled           -
 
-
-
+  Selected: sam
+  ID:       00000000000000000000000000000003
 
 
 
