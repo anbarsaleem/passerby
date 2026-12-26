@@ -86,7 +86,7 @@ func (s *Server) AddAPIKey() core.Secret {
 }
 
 // AddSession signs a user in on a new device. An empty userID gives a session
-// that belongs to an API key, which has no token here.
+// that belongs to an API key, which has no token here. Every user can see it.
 func (s *Server) AddSession(userID, deviceName string) Session {
 	s.t.Helper()
 	s.mu.Lock()
@@ -162,7 +162,8 @@ func (s *Server) SetQuickConnect(on bool) {
 	s.quickOff = !on
 }
 
-// ApproveQuickConnect does what a person does when they enter the code.
+// ApproveQuickConnect does what a person does when they enter the code. The server
+// signs the new device in at this moment, not when it asks for its token.
 func (s *Server) ApproveQuickConnect(code, userID string) {
 	s.t.Helper()
 	s.mu.Lock()
@@ -170,7 +171,7 @@ func (s *Server) ApproveQuickConnect(code, userID string) {
 	u := s.mustUser(userID)
 	for _, q := range s.quickConnect {
 		if q.code == code {
-			q.user = u
+			q.answer = s.signInJSON(u, q.client)
 			return
 		}
 	}

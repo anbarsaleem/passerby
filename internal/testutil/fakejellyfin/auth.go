@@ -59,41 +59,23 @@ func (s *Server) authenticate(r *http.Request) (caller, bool) {
 	return caller{}, false
 }
 
-// parseAuthorization reads `MediaBrowser Key="value", ...`. A header in another
-// form gives nothing. Commas and escaped quotes may appear inside a value.
+// parseAuthorization reads `MediaBrowser Key="value", ...` as loosely as the real
+// server: quotes are optional, and only keep a comma from ending a value.
 func parseAuthorization(header string) (clientInfo, string) {
-	rest, ok := strings.CutPrefix(header, "MediaBrowser ")
-	if !ok {
+	scheme, rest, _ := strings.Cut(header, " ")
+	if !strings.EqualFold(scheme, "MediaBrowser") {
 		return clientInfo{}, ""
 	}
 	values := make(map[string]string)
-	for rest = strings.TrimSpace(rest); rest != ""; {
-		key, after, ok := strings.Cut(rest, `="`)
-		if !ok {
-			return clientInfo{}, ""
+	quoted := false
+	for _, part := range strings.FieldsFunc(rest, func(r rune) bool {
+		if r == '"' {
+			quoted = !quoted
 		}
-		var value strings.Builder
-		end := -1
-		for i := 0; i < len(after); i++ {
-			if after[i] == '"' {
-				end = i
-				break
-			}
-			if after[i] == '\\' && i+1 < len(after) && after[i+1] == '"' {
-				i++
-			}
-			value.WriteByte(after[i])
-		}
-		if end < 0 {
-			return clientInfo{}, ""
-		}
-		values[strings.TrimSpace(key)] = urlDecode(value.String())
-		rest = strings.TrimSpace(after[end+1:])
-		if rest != "" {
-			if rest, ok = strings.CutPrefix(rest, ","); !ok {
-				return clientInfo{}, ""
-			}
-			rest = strings.TrimSpace(rest)
+		return r == ',' && !quoted
+	}) {
+		if key, value, ok := strings.Cut(part, "="); ok {
+			values[strings.TrimLeft(key, " ")] = urlDecode(strings.Trim(value, `"`))
 		}
 	}
 	return clientInfo{values["Client"], values["Device"], values["DeviceId"], values["Version"]}, values["Token"]
@@ -127,15 +109,15 @@ func (s *Server) signInWithPassword(c *call) {
 	case u.password != in.Pw:
 		c.fail(http.StatusUnauthorized)
 	default:
-		s.finishSignIn(c, u, info)
+		c.json(s.signInJSON(u, info))
 	}
 }
 
-func (s *Server) finishSignIn(c *call, u *user, info clientInfo) {
+func (s *Server) signInJSON(u *user, info clientInfo) map[string]any {
 	sess := s.signIn(u, info)
-	c.json(map[string]any{
+	return map[string]any{
 		"User": s.userJSON(u), "SessionInfo": s.sessionJSON(sess), "AccessToken": sess.token, "ServerId": s.info.ID,
-	})
+	}
 }
 
 // signIn replaces an earlier sign-in of the same user on the same device.
@@ -192,7 +174,7 @@ func (s *Server) quickConnectState(c *call) {
 func (s *Server) writeQuickConnect(c *call, secret string) {
 	q := s.quickConnect[secret]
 	c.json(map[string]any{
-		"Authenticated": q.user != nil, "Secret": secret, "Code": q.code, "DateAdded": q.added.UTC(),
+		"Authenticated": q.answer != nil, "Secret": secret, "Code": q.code, "DateAdded": date(q.added),
 		"DeviceId": q.client.deviceID, "DeviceName": q.client.device, "AppName": q.client.client, "AppVersion": q.client.version,
 	})
 }
@@ -208,14 +190,11 @@ func (s *Server) signInWithQuickConnect(c *call) {
 		c.fail(http.StatusBadRequest)
 	case s.quickOff:
 		c.fail(http.StatusUnauthorized)
-	case q == nil:
+	case q == nil || q.answer == nil:
 		c.fail(http.StatusNotFound)
-	case q.user == nil:
-		c.fail(http.StatusUnauthorized)
-	case q.user.disabled():
-		c.fail(http.StatusForbidden)
 	default:
-		delete(s.quickConnect, in.Secret)
-		s.finishSignIn(c, q.user, q.client)
+		// The same token every time, even if it is dead by now.
+		q.answer["ServerId"] = s.info.ID // SetInfo may have changed it.
+		c.json(q.answer)
 	}
 }

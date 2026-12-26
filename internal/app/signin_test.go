@@ -103,6 +103,11 @@ func (e *signInEnv) wantNothingSaved() {
 	if n := e.own(); n != 0 {
 		e.t.Errorf("%d tokens are still valid on the server", n)
 	}
+	e.wantNoServer()
+}
+
+func (e *signInEnv) wantNoServer() {
+	e.t.Helper()
 	if list := openStoreIn(e.t, e.dir).Servers(); len(list) != 0 {
 		e.t.Errorf("saved: %+v", list)
 	}
@@ -764,7 +769,7 @@ func TestQuickConnectStopsWhenTheServerIsSwapped(t *testing.T) {
 		if e.requests(poll) != polls || e.requests(quickPath) != 0 {
 			t.Errorf("%s: the other server got the secret", name)
 		}
-		e.wantNothingSaved()
+		e.wantNoServer() // Only the right server could end the approved sign-in.
 	}
 }
 

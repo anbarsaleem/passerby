@@ -119,11 +119,14 @@ func TestAuthorizationHeader(t *testing.T) {
 		client + `, Token="` + token + `"`:                    200,
 		`MediaBrowser Token="` + token + `"`:                  200,
 		`MediaBrowser Token="` + encoded + `"`:                200,
-		`MediaBrowser Device="a, \"b", Token="` + token + `"`: 200,
+		`MediaBrowser Device="a, b", Token="` + token + `"`:   200,
+		`MediaBrowser Device="a, \"b", Token="` + token + `"`: 401,
+		`mediabrowser Token="` + token + `"`:                  200,
+		`MediaBrowser token="` + token + `"`:                  401,
 		`Emby Token="` + token + `"`:                          401,
 		`Bearer ` + token:                                     401,
-		`MediaBrowser Token=` + token:                         401,
-		`MediaBrowser Token="` + token:                        401,
+		`MediaBrowser Token=` + token:                         200,
+		`MediaBrowser Token="` + token:                        200,
 		`MediaBrowser Token="` + token + ` "`:                 401,
 		`MediaBrowser Token=""`:                               401,
 		client:                                                401,
@@ -137,6 +140,16 @@ func TestAuthorizationHeader(t *testing.T) {
 	for query, want := range map[string]int{"ApiKey": 200, "api_key": 401} {
 		if r, err := f.try("", "GET", "/Users/Me?"+query+"="+token, ""); err != nil || r.status != want {
 			t.Errorf("%s: %d, %v", query, r.status, err)
+		}
+	}
+}
+
+func TestDate(t *testing.T) {
+	for nanoseconds, want := range map[int]string{
+		0: "2030-01-02T15:04:05.0000000Z", 120_000_000: "2030-01-02T15:04:05.12Z", 123_456_789: "2030-01-02T15:04:05.1234567Z",
+	} {
+		if got := date(time.Date(2030, 1, 2, 15, 4, 5, nanoseconds, time.UTC)); got != want {
+			t.Errorf("%d: %s", nanoseconds, got)
 		}
 	}
 }
@@ -175,11 +188,14 @@ func TestQuickConnect(t *testing.T) {
 	}
 	f.send(none, "POST", "/QuickConnect/Initiate", "", 200).decode(t, &q)
 	exchange := `{"Secret":"` + q.Secret + `"}`
-	f.send(none, "POST", "/Users/AuthenticateWithQuickConnect", exchange, 401)
+	f.send(none, "POST", "/Users/AuthenticateWithQuickConnect", exchange, 404)
 	if q.Authenticated {
 		t.Error("approved too early")
 	}
 	f.ApproveQuickConnect(q.Code, f.sam)
+	if len(f.Sessions()) != 2 {
+		t.Error("the approval did not sign the device in")
+	}
 	f.send(none, "GET", "/QuickConnect/Connect?secret="+q.Secret, "", 200).decode(t, &q)
 	if !q.Authenticated {
 		t.Error("not approved")
@@ -193,7 +209,13 @@ func TestQuickConnect(t *testing.T) {
 		t.Errorf("signed in as %q", in.User.ID)
 	}
 	f.send(in.AccessToken, "GET", "/Users/Me", "", 200)
-	f.send(none, "POST", "/Users/AuthenticateWithQuickConnect", exchange, 404) // Works once.
+	first := in.AccessToken
+	f.change(f.sam, 204, disable)
+	f.send(none, "POST", "/Users/AuthenticateWithQuickConnect", exchange, 200).decode(t, &in)
+	if !in.AccessToken.Equal(first) {
+		t.Error("a second exchange gave another token")
+	}
+	f.send(first, "GET", "/Users/Me", "", 401)
 
 	f.send(none, "POST", "/QuickConnect/Initiate", "", 200).decode(t, &q)
 	f.ExpireQuickConnect()
@@ -216,6 +238,8 @@ func TestWhoMayDoWhat(t *testing.T) {
 		{"GET", "/Users", 401, 200, 200, 200},
 		{"GET", "/Users/" + f.sam, 401, 200, 200, 200},
 		{"GET", "/Users/" + newID(), 401, 404, 404, 404},
+		{"GET", "/Users/" + strings.Repeat("0", 32), 401, 400, 400, 400},
+		{"HEAD", "/Users", 405, 405, 405, 405},
 		{"DELETE", "/Users/" + newID(), 401, 403, 404, 404},
 		{"POST", "/Users/New", 401, 403, 415, 415},
 		{"POST", "/Users/" + f.sam + "/Policy", 401, 403, 415, 415},
@@ -277,8 +301,14 @@ func TestPolicyIsReplaced(t *testing.T) {
 	if v, err := p.List(core.FieldEnabledFolders); err != nil || !slices.Equal(v, []string{folder}) {
 		t.Errorf("EnabledFolders = %v, %v", v, err)
 	}
-	if !p.Has("MaxParentalRating") || p.Has("NoSuchField") || p.Has("BlockedMediaFolders") || p.Has("BlockedChannels") {
+	if !p.Has("MaxParentalRating") || p.Has("NoSuchField") {
 		t.Error("the wrong fields were kept")
+	}
+	if v, err := p.List("BlockedMediaFolders"); err != nil || len(v) != 0 {
+		t.Errorf("BlockedMediaFolders = %v, %v", v, err)
+	}
+	if v, err := p.Bool(core.FieldEnableLiveTvManagement); err != nil || v {
+		t.Errorf("a new user's EnableLiveTvManagement = %v, %v", v, err)
 	}
 
 	// Fields that are left out go back to their open defaults.
@@ -292,6 +322,9 @@ func TestPolicyIsReplaced(t *testing.T) {
 	if v, err := p.Bool(core.FieldEnableAllFolders); err != nil || !v {
 		t.Errorf("EnableAllFolders = %v, %v", v, err)
 	}
+	if v, err := p.Bool(core.FieldEnableLiveTvManagement); err != nil || !v {
+		t.Errorf("EnableLiveTvManagement = %v, %v", v, err)
+	}
 	if v, err := p.BlockedTags(); err != nil || !slices.Equal(v, []string{"a", "b", "c"}) {
 		t.Errorf("BlockedTags = %q, %v", v, err)
 	}
@@ -303,6 +336,8 @@ func TestPolicyIsReplaced(t *testing.T) {
 		both + `,"IsDisabled":null}`,
 		both + `,"MaxActiveSessions":1.5}`,
 		both + `,"BlockedTags":"a"}`,
+		both + `,"BlockedTags":null}`,
+		both + `,"SyncPlayAccess":"Some"}`,
 		both + `,"EnabledFolders":["films"]}`,
 	} {
 		f.send(f.adminToken, "POST", "/Users/"+f.sam+"/Policy", bad, 400)
@@ -330,6 +365,8 @@ func TestAdminsAreProtected(t *testing.T) {
 	f.change(f.admin, 403, disable)
 	f.change(f.admin, 403, demote)
 	f.send(f.adminToken, "DELETE", "/Users/"+f.admin, "", 400)
+	f.send(f.adminToken, "GET", "/Users/Me", "", 401) // Refused, but signed out.
+	f.adminToken = f.AddSession(f.admin, "admin").Token
 
 	second := f.AddUser("robin", "pw", true)
 	f.change(second, 403, disable)
@@ -337,7 +374,7 @@ func TestAdminsAreProtected(t *testing.T) {
 	f.send(f.adminToken, "DELETE", "/Users/"+second, "", 204)
 
 	f.RemoveUser(f.admin)
-	f.send(f.AddAPIKey(), "DELETE", "/Users/"+f.sam, "", 400) // The last user.
+	f.send(f.AddAPIKey(), "DELETE", "/Users/"+f.sam, "", 500) // The last user.
 }
 
 func TestDelete(t *testing.T) {
@@ -370,7 +407,7 @@ func TestSessions(t *testing.T) {
 		t.Errorf("the admin sees %d sessions", n)
 	}
 	own := list(tv.Token)
-	if len(own) != 1 || own[0].NowPlayingItem == nil || own[0].NowPlayingItem.Name != "Film" {
+	if len(own) != 2 || own[0].NowPlayingItem == nil || own[0].NowPlayingItem.Name != "Film" {
 		t.Errorf("sam sees %+v", own)
 	}
 
@@ -378,9 +415,10 @@ func TestSessions(t *testing.T) {
 	f.send(f.adminToken, "POST", "/Sessions/"+tv.ID+"/Message", `{"Header":"Hi"}`, 400)
 	f.send(f.adminToken, "POST", "/Sessions/"+tv.ID+"/Playing/Stop", "", 204)
 	f.send(f.adminToken, "POST", "/Sessions/nope/Playing/Stop", "", 404)
-	if own = list(tv.Token); own[0].NowPlayingItem != nil {
-		t.Error("still playing")
+	if own = list(tv.Token); own[0].NowPlayingItem == nil {
+		t.Error("only the player can stop")
 	}
+	f.send(tv.Token, "POST", "/Sessions/"+own[1].ID+"/Playing/Stop", "", 204) // An API key's.
 	f.send(tv.Token, "POST", "/Sessions/"+f.Sessions()[0].ID+"/Playing/Stop", "", 403)
 	f.send(f.adminToken, "DELETE", "/Videos/ActiveEncodings?deviceId="+tv.DeviceID+"&playSessionId=p", "", 204)
 	f.send(f.adminToken, "DELETE", "/Videos/ActiveEncodings?deviceId="+tv.DeviceID, "", 400)
@@ -415,7 +453,11 @@ func TestMedia(t *testing.T) {
 	} {
 		f.send(token, "GET", path, "", want)
 		f.send(core.Secret{}, "GET", path, "", 401)
-		f.send(f.AddAPIKey(), "GET", path, "", 200)
+		byKey := 200
+		if strings.Count(path, "/") == 2 {
+			byKey = 400
+		}
+		f.send(f.AddAPIKey(), "GET", path, "", byKey)
 	}
 	// No sign-in and no library check at all.
 	for _, file := range []string{"stream", "stream.mp4"} {
