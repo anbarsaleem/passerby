@@ -16,6 +16,19 @@ const (
 	warnSkipped = "the health check was skipped: nobody is removed unless \"jellyttl serve\" or \"jellyttl reap\" runs"
 )
 
+// ErrNoHealthURL means that no health address is saved for the server.
+var ErrNoHealthURL = errors.New(warnNoService)
+
+// Health asks the background service whether it is running. It returns
+// ErrNoHealthURL if jellyttl does not know where that is.
+func (s *Service) Health(ctx context.Context) error {
+	if s.server.HealthURL == "" {
+		return ErrNoHealthURL
+	}
+	_, err := s.checkHealth(ctx, false)
+	return err
+}
+
 // checkHealth returns a warning, or an error if the background service is not
 // running. The request carries no credential.
 func (s *Service) checkHealth(ctx context.Context, skip bool) (warning string, err error) {
