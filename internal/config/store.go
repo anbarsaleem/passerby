@@ -24,8 +24,8 @@ var (
 
 // Store reads and changes the saved servers. It is safe for concurrent use.
 //
-// Server details are as they were at Open or the last change made through this
-// Store. Credentials are read from disk each time and never kept.
+// Server details are as they were at Open, or at the last Load or change made
+// through this Store. Credentials are only returned by Load and never kept.
 type Store struct {
 	dir string
 
@@ -194,22 +194,6 @@ func (s *Store) Remove(name string) error {
 	})
 }
 
-// Credential reads the credential for a server as this Store knows it. It returns
-// ErrNoCredential if another process has since changed the address. Use Load to
-// get a server and its credential together.
-func (s *Store) Credential(name string) (core.Credential, error) {
-	server, err := s.Server(name)
-	if err != nil {
-		return core.Credential{}, err
-	}
-	root, err := openDir(s.dir, ownerOnly)
-	if err != nil {
-		return core.Credential{}, err
-	}
-	defer closeQuietly(root)
-	return credentialFor(root, server)
-}
-
 func credentialFor(root *os.Root, server Server) (core.Credential, error) {
 	credentials, err := loadCredentials(root)
 	if err != nil {
@@ -223,7 +207,8 @@ func credentialFor(root *os.Root, server Server) (core.Credential, error) {
 	return saved.Credential, nil
 }
 
-// Load reads the newest version of a server and its credential from disk.
+// Load reads the newest version of a server and its credential from disk. Use the
+// returned Server with the credential, not one read earlier.
 func (s *Store) Load(name string) (Server, core.Credential, error) {
 	s.mu.Lock()
 	defer s.mu.Unlock()

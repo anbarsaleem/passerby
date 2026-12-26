@@ -134,7 +134,7 @@ func TestSaveAndReopen(t *testing.T) {
 	if got != server {
 		t.Errorf("got %+v, want %+v", got, server)
 	}
-	c, err := s.Credential("attic")
+	_, c, err := s.Load("attic")
 	must(t, err)
 	if c.Kind != core.CredentialAPIKey || c.Token.Reveal() != token {
 		t.Error("the credential did not survive")
@@ -181,7 +181,7 @@ func TestRemoveDeletesCredential(t *testing.T) {
 	data, err := os.ReadFile(filepath.Join(dir, credentialsFile))
 	must(t, err)
 	assertNoToken(t, credentialsFile, string(data))
-	if _, err := s.Credential("home"); !errors.Is(err, ErrUnknownServer) {
+	if _, _, err := s.Load("home"); !errors.Is(err, ErrUnknownServer) {
 		t.Errorf("err = %v", err)
 	}
 	if err := s.Remove("home"); !errors.Is(err, ErrUnknownServer) {
@@ -202,9 +202,6 @@ func TestCredentialNeedsMatchingServer(t *testing.T) {
 		must(t, err)
 		must(t, os.WriteFile(path, bytes.Replace(data, []byte(old), []byte(changed), 1), 0o600))
 		s := open(t, dir)
-		if _, err := s.Credential("home"); !errors.Is(err, ErrNoCredential) {
-			t.Errorf("%s: Credential: %v", changed, err)
-		}
 		if _, c, err := s.Load("home"); !errors.Is(err, ErrNoCredential) || !c.Token.IsEmpty() {
 			t.Errorf("%s: Load: %v", changed, err)
 		}
@@ -216,16 +213,13 @@ func TestStaleStore(t *testing.T) {
 	moved := testServer("home")
 	moved.URL = "https://new.example.com"
 	must(t, open(t, dir).Save(moved, testCredential()))
-	if _, err := stale.Credential("home"); !errors.Is(err, ErrNoCredential) {
-		t.Errorf("the new token was given out for the old address: %v", err)
-	}
 	server, c, err := stale.Load("home")
 	must(t, err)
 	if server.URL != moved.URL || c.Token.Reveal() != token {
 		t.Errorf("got %+v", server)
 	}
-	if _, err := stale.Credential("home"); err != nil {
-		t.Errorf("Load must refresh the store: %v", err)
+	if known, _ := stale.Server("home"); known != server {
+		t.Errorf("Load must refresh the store, got %+v", known)
 	}
 	if _, _, err := stale.Load("nope"); !errors.Is(err, ErrUnknownServer) {
 		t.Errorf("err = %v", err)
@@ -384,7 +378,7 @@ func TestTokenStaysInCredentialsFile(t *testing.T) {
 	defer closeQuietly(root)
 	credentials, err := loadCredentials(root)
 	must(t, err)
-	c, err := s.Credential("home")
+	_, c, err := s.Load("home")
 	must(t, err)
 	var b bytes.Buffer
 	for _, v := range []any{s, s.cfg, c, credentials} {
@@ -424,7 +418,7 @@ func TestDamagedAndFutureFiles(t *testing.T) {
 		if tt.file == settingsFile {
 			_, err = Open(envFor(dir))
 		} else {
-			_, err = s.Credential("home")
+			_, _, err = s.Load("home")
 		}
 		for _, err := range []error{err, s.Save(testServer("new"), testCredential()), s.Remove("home")} {
 			if err == nil || !strings.Contains(err.Error(), tt.want) || !strings.Contains(err.Error(), path) {
@@ -470,7 +464,7 @@ func TestConcurrentGoroutines(t *testing.T) {
 			if err := s.Save(testServer(name), testCredential()); err != nil {
 				t.Error(err)
 			}
-			if _, err := s.Credential(name); err != nil {
+			if _, _, err := s.Load(name); err != nil {
 				t.Error(err)
 			}
 		})
@@ -500,7 +494,7 @@ func assertAll(t *testing.T, dir string, want int) {
 		t.Errorf("%d servers, want %d", got, want)
 	}
 	for _, server := range s.Servers() {
-		if _, err := s.Credential(server.Name); err != nil {
+		if _, _, err := s.Load(server.Name); err != nil {
 			t.Errorf("%s: %v", server.Name, err)
 		}
 	}

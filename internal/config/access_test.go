@@ -54,7 +54,7 @@ func TestLooseAccessIsRefused(t *testing.T) {
 			t.Errorf("%q %o: Open = %v", tt.file, tt.mode, err)
 		}
 		if err == nil {
-			_, err = s.Credential("home")
+			_, _, err = s.Load("home")
 		}
 		if tt.message == "" {
 			must(t, err)
@@ -104,7 +104,7 @@ func TestSymlinksAreRefused(t *testing.T) {
 		if file == settingsFile {
 			_, err = Open(envFor(dir))
 		} else {
-			_, err = s.Credential("home")
+			_, _, err = s.Load("home")
 		}
 		for _, err := range []error{err, s.Save(testServer("two"), testCredential())} {
 			if err == nil || !strings.Contains(err.Error(), "symlink") {
