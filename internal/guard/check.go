@@ -102,6 +102,9 @@ func (g *Guard) check(w http.ResponseWriter, r *http.Request) (*pass, *refusal) 
 	if no == nil {
 		no = g.checkRight(w, r, who, c, at, to, ids, query)
 	}
+	if no == nil {
+		no = g.checkOwner(r.Context(), who, c, at, to, ids, query)
+	}
 	if no != nil {
 		return nil, no
 	}

@@ -149,7 +149,7 @@ func TestWhatMakesAGrant(t *testing.T) {
 	}
 	// A grant from a user who may not see the item is worth nothing.
 	e.wantAt(403, home, "GET", "/Videos/"+e.hidden+"/stream", e.guest)
-	e.guard.grants.add(credential{e.guest.Reveal(), netip.MustParseAddr(home)}, e.guestID, e.hidden, "", names{})
+	e.guard.grants.add(credential{e.guest.Reveal(), netip.MustParseAddr(home)}, e.guestID, e.hidden, names{})
 	e.wantAt(401, home, "GET", "/Videos/"+e.hidden+"/stream", nobody)
 }
 
@@ -234,7 +234,7 @@ func TestGrantAges(t *testing.T) {
 	// A long answer counts as use until it ends.
 	s := newGrants(e.clock)
 	who := credential{"t", netip.MustParseAddr(home)}
-	s.add(who, "u", e.film, "", names{})
+	s.add(who, "u", e.film, names{})
 	find := func() []*grant { return s.find(who.from, wish{items: []string{e.film}}) }
 	end := s.use(find()[0])
 	e.clock.Advance(grantIdle + time.Hour)
@@ -406,12 +406,16 @@ func TestGrantsOfTwo(t *testing.T) {
 	}
 	s := newGrants(e.clock)
 	from := netip.MustParseAddr(home)
-	s.add(credential{"a", from}, "a", e.film, "s-a", names{})
+	s.add(credential{"a", from}, "a", e.film, names{sessions: []string{"s-a"}})
 	e.clock.Advance(time.Second)
-	s.add(credential{"b", from}, "b", e.film, "s-b", names{})
-	for session, want := range map[string]string{"s-a": "a", "s-b": "b", "": "b", "s-c": "b"} {
-		if got := s.find(from, wish{items: []string{e.film}, session: session}); len(got) != 2 || got[0].who.token != want {
-			t.Errorf("session %q: %d grants", session, len(got))
+	s.add(credential{"b", from}, "b", e.film, names{sessions: []string{"s-b"}})
+	for session, want := range map[string]string{"s-a": "a", "s-b": "b", "": "ba", "s-c": ""} {
+		got := ""
+		for _, g := range s.find(from, wish{items: []string{e.film}, session: session}) {
+			got += g.who.token
+		}
+		if got != want {
+			t.Errorf("session %q: grants of %q, want %q", session, got, want)
 		}
 	}
 }
@@ -428,10 +432,10 @@ func TestGrantLimits(t *testing.T) {
 		}
 		return false
 	}
-	s.add(credential{"victim", from}, "victim", "film", "", names{})
+	s.add(credential{"victim", from}, "victim", "film", names{})
 	for i := range 10 * maxGrantsEach {
 		clock.Advance(time.Millisecond)
-		s.add(credential{fmt.Sprint("t", i%7), from}, "greedy", fmt.Sprint(i), "", names{})
+		s.add(credential{fmt.Sprint("t", i%7), from}, "greedy", fmt.Sprint(i), names{})
 	}
 	last := 10*maxGrantsEach - 1
 	if len(s.byUser["greedy"]) != maxGrantsEach || !has("victim", "film") || !has(fmt.Sprint("t", last%7), fmt.Sprint(last)) {
@@ -439,14 +443,14 @@ func TestGrantLimits(t *testing.T) {
 	}
 	for u := range 2 * maxGrants / maxGrantsEach {
 		for i := range maxGrantsEach {
-			s.add(credential{"t", from}, fmt.Sprint("user", u), fmt.Sprint(u, "-", i), "", names{})
+			s.add(credential{"t", from}, fmt.Sprint("user", u), fmt.Sprint(u, "-", i), names{})
 		}
 	}
 	if s.total != maxGrants || !has("victim", "film") {
 		t.Errorf("%d grants", s.total)
 	}
 	clock.Advance(grantIdle)
-	s.add(credential{"t", from}, "late", "film", "", names{})
+	s.add(credential{"t", from}, "late", "film", names{})
 	if s.total != 1 || len(s.byAddr[from]) != 1 || len(s.byUser) != 1 {
 		t.Errorf("%d grants after a pause", s.total)
 	}
@@ -454,9 +458,9 @@ func TestGrantLimits(t *testing.T) {
 	for i := range 3 * maxNames {
 		many = append(many, fmt.Sprint(i))
 	}
-	s.add(credential{"t", from}, "late", "film", strings.Repeat("s", 300), names{sources: append(many, strings.Repeat("x", 300))})
+	s.add(credential{"t", from}, "late", "film", names{sessions: []string{strings.Repeat("s", 300)}, sources: append(many, strings.Repeat("x", 300))})
 	g := s.byAddr[from][0]
-	if n := len(g.names.sources); n != maxNames || g.names.sources[n-1] != many[len(many)-1] || g.session != "" {
+	if n := len(g.names.sources); n != maxNames || g.names.sources[n-1] != many[len(many)-1] || len(g.names.sessions) != 0 {
 		t.Errorf("%d names", n)
 	}
 }

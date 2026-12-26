@@ -70,6 +70,7 @@ type Guard struct {
 	learning  *limiter
 	watcher   *watcher
 	grants    *grants
+	owners    *owners
 	grantMode Grants
 	own       []netip.Addr
 	noGrant   noGrantLog
@@ -115,6 +116,7 @@ func New(opts Options) (*Guard, error) {
 		playlists: newLimiter(maxPlaylistsAtOnce, maxPlaylistsEach),
 		learning:  newLimiter(maxLearnAtOnce, maxLearnEach),
 		grants:    newGrants(opts.Clock),
+		owners:    newOwners(opts.Clock),
 		grantMode: opts.Grants,
 		own:       ownAddrs(),
 	}

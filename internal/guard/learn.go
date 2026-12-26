@@ -2,15 +2,19 @@ package guard
 
 import (
 	"bytes"
+	"context"
 	"encoding/json"
+	"errors"
 	"io"
 	"net/http"
 	"net/url"
+	"regexp"
 	"strings"
 )
 
 const (
 	maxLearn       = 1 << 20
+	maxLearnList   = 16 << 10
 	maxLearnAtOnce = 16
 	maxLearnEach   = 4
 )
@@ -31,30 +35,42 @@ type pass struct {
 	uncertain string // Why there can be no grant for the address, or empty.
 	lesson    lesson
 	item      string
-	session   string
 	grant     *grant // The one that was used.
 }
 
 type passKey struct{}
 
 // learn reads the answers in which Jellyfin says what belongs to a title. The
-// client gets them unchanged.
+// client gets them unchanged, but not before the guard knows whose the play
+// session is: otherwise someone else could take it first.
 func (g *Guard) learn(resp *http.Response) error {
 	p, _ := resp.Request.Context().Value(passKey{}).(*pass)
-	if p == nil || p.lesson == nothing || p.uncertain != "" || resp.StatusCode != http.StatusOK || resp.Header["Content-Encoding"] != nil {
+	if p == nil || p.lesson == nothing || resp.StatusCode != http.StatusOK || resp.Header["Content-Encoding"] != nil {
 		return nil
 	}
-	release, ok := g.learning.take(network(p.who.from))
-	if !ok {
-		return nil // Only grants are lost.
+	ctx := resp.Request.Context()
+	limit, release := maxLearn, func() {}
+	if p.lesson == livePlaylist {
+		limit = maxLearnList // All of its lines have the same name.
+	} else {
+		var ok bool
+		if release, ok = g.learning.take(network(p.who.from)); !ok {
+			resp.Body = &readAgain{g.lastPart(ctx, p, resp.Body), resp.Body, func() {}}
+			return nil // There is no grant, but the play session has an owner.
+		}
 	}
-	body, err := io.ReadAll(io.LimitReader(resp.Body, maxLearn+1))
+	body, err := io.ReadAll(io.LimitReader(resp.Body, int64(limit)+1))
 	rest := io.Reader(resp.Body)
 	if err != nil {
 		rest = failing{err}
 	}
-	resp.Body = &readAgain{io.MultiReader(bytes.NewReader(body), rest), resp.Body, release}
-	if err != nil || len(body) > maxLearn {
+	whole := io.MultiReader(bytes.NewReader(body), rest)
+	resp.Body = &readAgain{whole, resp.Body, release}
+	if err != nil {
+		return nil
+	}
+	if len(body) > limit && p.lesson != livePlaylist {
+		resp.Body = &readAgain{g.lastPart(ctx, p, whole), resp.Body, func() {}}
 		return nil
 	}
 	item, session, found, ok := readNames(p.lesson, body)
@@ -64,17 +80,81 @@ func (g *Guard) learn(resp *http.Response) error {
 	if p.item != "" {
 		item = p.item
 	}
-	// Jellyfin has accepted the token, but the grant needs its user. The player will
+	// Jellyfin has accepted the token, but the guard needs its user. The player will
 	// want the item at once.
 	if item != "" {
-		_, _ = g.beginItem(resp.Request.Context(), p.who, item)
+		_, _ = g.beginItem(ctx, p.who, item)
 	}
-	c, err := g.caller(resp.Request.Context(), p.who)
-	if err != nil || !c.valid || c.key || c.expired(g.clock.Now()) {
+	return g.remember(ctx, p, item, session, found)
+}
+
+func (g *Guard) remember(ctx context.Context, p *pass, item, session string, found names) error {
+	c, err := g.caller(ctx, p.who)
+	if err != nil {
+		return err
+	}
+	if !c.valid || c.expired(g.clock.Now()) {
 		return nil
 	}
-	g.grants.add(p.who, c.id, item, session, found)
+	user := c.user(p.who.token)
+	if session, ok := foldSession(session); ok && session != "" {
+		found.sessions = []string{session}
+		g.owners.own(sessionName(session), user)
+	}
+	for _, id := range found.playlists {
+		g.owners.own(conversionName(id), user)
+	}
+	if !c.key && p.uncertain == "" && (item != "" || len(found.files) > 0) {
+		g.grants.add(p.who, user, item, found)
+	}
 	return nil
+}
+
+// sessionAtEnd is where Jellyfin writes the play session. Quotes inside of names
+// are escaped, so none of them can look like this.
+var sessionAtEnd = regexp.MustCompile(`(?i)"PlaySessionId":"([0-9a-f]{32})"`)
+
+// lastPart passes an answer on that is too long to keep, and holds back its end
+// until the play session in it has an owner.
+func (g *Guard) lastPart(ctx context.Context, p *pass, from io.Reader) io.Reader {
+	return &lastPart{from: from, seen: func(end []byte) error {
+		all := sessionAtEnd.FindAllSubmatch(end, -1)
+		if len(all) == 0 {
+			return nil
+		}
+		return g.remember(ctx, p, "", string(all[len(all)-1][1]), names{})
+	}}
+}
+
+type lastPart struct {
+	from  io.Reader
+	seen  func(end []byte) error
+	held  []byte
+	ended error
+}
+
+func (l *lastPart) Read(b []byte) (int, error) {
+	const hold = 512
+	for l.ended == nil && len(l.held) <= hold {
+		part := make([]byte, 8<<10)
+		n, err := l.from.Read(part)
+		l.held = append(l.held, part[:n]...)
+		if l.ended = err; errors.Is(err, io.EOF) {
+			if no := l.seen(l.held); no != nil {
+				l.held, l.ended = nil, no
+			}
+		}
+	}
+	free := l.held
+	if l.ended == nil {
+		free = free[:len(free)-hold]
+	}
+	if len(free) == 0 {
+		return 0, l.ended
+	}
+	n := copy(b, free)
+	l.held = append(l.held[:0], l.held[n:]...)
+	return n, nil
 }
 
 type failing struct{ err error }

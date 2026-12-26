@@ -115,7 +115,7 @@ func (g *Guard) logNoGrant(reason string, client netip.Addr) {
 // passOf is for a request with a token. It also makes the grant for the title, if
 // the request itself is enough for that.
 func (g *Guard) passOf(r *http.Request, who credential, c caller, to route, ids []string, query map[string][]string) *pass {
-	p := &pass{who: who, c: c, session: strings.Join(query["playsessionid"], "")}
+	p := &pass{who: who, c: c}
 	starts := to.kind == media && len(ids) > 0 && !c.key
 	switch {
 	case to.kind == playbackInfo:
@@ -137,7 +137,8 @@ func (g *Guard) passOf(r *http.Request, who credential, c caller, to route, ids 
 		return p
 	}
 	if starts {
-		g.grants.add(who, c.id, p.item, p.session, names{})
+		session, _ := sessionOf(query) // checkOwner has approved it.
+		g.grants.add(who, c.id, p.item, names{sessions: []string{session}})
 	}
 	return p
 }
@@ -161,6 +162,9 @@ func (g *Guard) checkGrant(r *http.Request, at target, to route, ids []string, q
 			}
 			if to.kind == media {
 				no = g.checkMedia(r.Context(), found.who, c, to, ids, query)
+				if no == nil {
+					no = g.checkOwner(r.Context(), found.who, c, at, to, ids, query)
+				}
 			}
 		}
 		switch {
@@ -205,8 +209,9 @@ func wishOf(at target, to route, ids []string, query map[string][]string) (w wis
 		w.items = append(w.items, id)
 	}
 	w.source, w.live = nameOf(single("mediasourceid")), strings.ToLower(single("livestreamid"))
-	w.session = strings.Join(query["playsessionid"], "")
-	return w, ok && len(w.items) > 0 && single("params") == ""
+	session, named := sessionOf(query)
+	w.session = session
+	return w, ok && named && len(w.items) > 0 && single("params") == ""
 }
 
 // otherToken finds what findToken does not take for a token, although the client

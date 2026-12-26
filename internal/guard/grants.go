@@ -26,7 +26,6 @@ type grant struct {
 	who     credential // Its address is the only one that can use the grant.
 	user    string
 	item    string // Empty if only a live stream is known.
-	session string
 	names   names
 	made    time.Time // When the sign-in last proved itself with its token.
 	used    time.Time
@@ -35,7 +34,7 @@ type grant struct {
 
 // names are what Jellyfin's own answers named for a title, in lower case.
 type names struct {
-	sources, live, files, playlists []string
+	sources, live, files, playlists, sessions []string
 }
 
 func (g *grant) over(now time.Time) bool {
@@ -54,7 +53,7 @@ func (g *grant) covers(w wish) bool {
 	isItem := func(id string) bool { return g.item != "" && (id == g.item || slices.Contains(g.names.sources, id)) }
 	return !slices.ContainsFunc(w.items, func(id string) bool { return !isItem(id) }) &&
 		(w.source == "" || isItem(w.source)) &&
-		in(g.names.live, w.live) && in(g.names.files, w.file) && in(g.names.playlists, w.playlist)
+		in(g.names.live, w.live) && in(g.names.files, w.file) && in(g.names.playlists, w.playlist) && in(g.names.sessions, w.session)
 }
 
 // grants is safe for concurrent use.
@@ -73,7 +72,7 @@ func newGrants(clock core.Clock) *grants {
 
 // add makes a grant or renews the one that the sign-in has for the item. A user
 // can only push out their own.
-func (s *grants) add(who credential, user, item, session string, found names) {
+func (s *grants) add(who credential, user, item string, found names) {
 	s.mu.Lock()
 	defer s.mu.Unlock()
 	now := s.clock.Now()
@@ -104,13 +103,11 @@ func (s *grants) add(who credential, user, item, session string, found names) {
 	}
 	g := s.byAddr[who.from][i]
 	g.made, g.used = now, now
-	if session != "" && len(session) <= maxName {
-		g.session = session
-	}
 	g.names.sources = merge(g.names.sources, found.sources)
 	g.names.live = merge(g.names.live, found.live)
 	g.names.files = merge(g.names.files, found.files)
 	g.names.playlists = merge(g.names.playlists, found.playlists)
+	g.names.sessions = merge(g.names.sessions, found.sessions)
 }
 
 // merge drops the oldest names if there are too many. It never changes list.
@@ -124,8 +121,7 @@ func merge(list, more []string) []string {
 	return out[max(0, len(out)-maxNames):]
 }
 
-// find returns the grants for a request, the most likely one first: that of the
-// same play session, then the newest.
+// find returns the grants for a request, the newest one first.
 func (s *grants) find(from netip.Addr, w wish) []*grant {
 	s.mu.Lock()
 	defer s.mu.Unlock()
@@ -137,15 +133,7 @@ func (s *grants) find(from netip.Addr, w wish) []*grant {
 			out = append(out, g)
 		}
 	}
-	slices.SortStableFunc(out, func(a, b *grant) int {
-		if x, y := a.session == w.session, b.session == w.session; w.session != "" && x != y {
-			if x {
-				return -1
-			}
-			return 1
-		}
-		return b.made.Compare(a.made)
-	})
+	slices.SortStableFunc(out, func(a, b *grant) int { return b.made.Compare(a.made) })
 	return out
 }
 

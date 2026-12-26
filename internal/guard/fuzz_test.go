@@ -52,7 +52,7 @@ func (s *tinyServer) RoundTrip(r *http.Request) (*http.Response, error) {
 		if token == expiredToken {
 			tags = []string{"jellyttl.v1.exp=1767225600.act=delete.by="}
 		}
-		return answer(200, map[string]any{"Id": strings.Repeat("3", 32), "Policy": map[string]any{
+		return answer(200, map[string]any{"Id": strings.Repeat(token[1:2], 32), "Policy": map[string]any{
 			"IsAdministrator": token == adminToken, "BlockedTags": tags, "EnableLiveTvAccess": token == tvToken,
 		}})
 	}
@@ -82,6 +82,11 @@ func FuzzGuard(f *testing.F) {
 		"/Videos/"+seenID+"/hls/"+conversion+"/"+other+"1.ts", "/Videos/"+hiddenID+"/hls/"+part+"1.ts", "/LiveTv/LiveStreamFiles/file1/stream.ts",
 		"/Videos/"+seenID+"/stream?liveStreamId=live1", "/Videos/"+seenID+"/stream?liveStreamId=live2", "/Videos/"+seenID+"/stream?ApiKey=ffff",
 		"/Videos/"+seenID+"/stream?ApiKey=", "/Audio/"+seenID+"/hls/x/stream.mp3", "/Items/"+seenID+"/PlaybackInfo", "/LiveStreams/Open?itemId="+hiddenID)
+	for _, session := range []string{"admins", "ADMINS", "hidden", "Hidden", "named", "NAMED", "x", "%20", "a&PlaySessionId=hidden", "%68idden"} {
+		addresses = append(addresses, "/Videos/"+seenID+"/stream?playSessionId="+session, "/Videos/"+seenID+"/hls1/a/0.ts?PLAYSESSIONID="+session)
+	}
+	addresses = append(addresses, "/Videos/"+seenID+"/stream?params="+strings.Repeat(";", 20)+"hidden", "/Audio/"+seenID+"/stream.mp3?a=b&playSessionId=admins",
+		"/Videos/"+seenID+"/hls/"+other+"/"+other+"1.ts", "/Audio/"+seenID+"/hls/"+other+"/stream.mp3")
 	for _, address := range addresses {
 		for _, method := range []string{"GET", "HEAD", "get", "POST", "OPTIONS"} {
 			for who := range uint8(10) {
@@ -106,11 +111,17 @@ func FuzzGuard(f *testing.F) {
 		g.proxy.Transport = s
 		// Three grants that must not open more than what they name.
 		g.trusted = []netip.Prefix{netip.MustParsePrefix("192.0.2.1/32")} // The peer that httptest makes up.
-		named := names{live: []string{"live1"}, files: []string{"file1"}, playlists: []string{conversion}}
+		named := names{live: []string{"live1"}, files: []string{"file1"}, playlists: []string{conversion}, sessions: []string{"named"}}
 		for _, token := range []string{guestToken, expiredToken, tvToken} {
-			g.grants.add(credential{token, netip.MustParseAddr(grantAddress)}, token, seenID, "", named)
-			g.grants.add(credential{token, netip.MustParseAddr(grantAddress)}, token, hiddenID, "", named)
+			g.grants.add(credential{token, netip.MustParseAddr(grantAddress)}, token, seenID, named)
+			g.grants.add(credential{token, netip.MustParseAddr(grantAddress)}, token, hiddenID, named)
 		}
+		// The admin plays something hidden, in a session that Jellyfin has made up, in
+		// one of their own choice, and in a live conversion.
+		admin := strings.Repeat("b", 32)
+		g.owners.own(sessionName("admins"), admin)
+		g.owners.own(conversionName(other), admin)
+		g.owners.start(sessionName("hidden"), admin, []string{hiddenID})
 		r := httptest.NewRequest("GET", "/", nil)
 		granted := who%10 < 5
 		r.Header.Set("X-Forwarded-For", map[bool]string{true: grantAddress, false: "203.0.113.8"}[granted])
@@ -142,8 +153,11 @@ func FuzzGuard(f *testing.F) {
 			if c == nil {
 				continue
 			}
-			if token == "" && granted && c.granted(method, address, base) {
+			if token == "" && granted && !c.admins && c.granted(method, address, base) {
 				continue
+			}
+			if c.admins && token != adminToken {
+				t.Errorf("%s %s with token %q reaches what the admin plays", method, address, token)
 			}
 			if seen == nil || c.live && token != adminToken || slices.ContainsFunc(c.ids, func(id string) bool { return !slices.Contains(seen, id) }) {
 				t.Errorf("%s %s with token %q reaches %+v", method, address, token, *c)
@@ -164,6 +178,9 @@ func (c *content) granted(method, uri, base string) bool {
 	if t := first(values["apikey"]) + first(values["api_key"]); t != "" {
 		return false
 	}
+	if s := strings.Trim(first(values["playsessionid"]), " "); s != "" && !strings.EqualFold(s, "named") && !c.fixed() {
+		return false
+	}
 	if live := first(values["livestreamid"]); live != "" && !strings.EqualFold(live, "live1") {
 		return false
 	}
@@ -177,4 +194,9 @@ func (c *content) granted(method, uri, base string) bool {
 		return false
 	}
 	return slices.Contains(openContent, c.route) && !slices.ContainsFunc(c.ids, func(id string) bool { return id != seenID })
+}
+
+// fixed is true where Jellyfin does not look for a running conversion.
+func (c *content) fixed() bool {
+	return strings.Contains(c.route, "Subtitles") || strings.Contains(c.route, "Attachments") || strings.Contains(c.route, "/hls/")
 }
