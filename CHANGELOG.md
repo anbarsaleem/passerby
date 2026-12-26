@@ -1,6 +1,6 @@
 # Change log
 
-What matters to users of jellyttl, newest first. The format follows
+What matters to users of passerby, newest first. The format follows
 [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and the version numbers follow
 [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
@@ -17,12 +17,12 @@ The first release.
 - Signing a user out on all devices, without a change to the account.
 - Commands for the same, with JSON output for scripts.
 - Sign-in as an administrator with Quick Connect, a password or an API key, for more than one server.
-- `jellyttl serve`, which signs out and removes users when their time is over, with a health check and notices to Discord or
-  Slack, and `jellyttl reap` for a scheduler.
+- `passerby serve`, which signs out and removes users when their time is over, with a health check and notices to Discord or
+  Slack, and `passerby reap` for a scheduler.
 - The guard, an optional proxy in front of Jellyfin that asks for a sign-in for media, and ends what is still playing when a
   user's time is over.
 - A comparison of this computer's clock with the server's before a user is created, extended or removed at
   the end of their time.
 - Programs for Linux, macOS and Windows on amd64 and arm64, and a container image.
 
-[1.0.0]: https://github.com/anbarsaleem/jellyttl/releases/tag/v1.0.0
+[1.0.0]: https://github.com/anbarsaleem/passerby/releases/tag/v1.0.0

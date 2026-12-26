@@ -26,7 +26,7 @@ go install github.com/zricethezav/gitleaks/v8@v8.30.1   # optional, used by the 
 ## Check your change
 
 `make check` runs the linter, the tests, the vulnerability check and the licence check. CI runs the same checks. The race
-detector needs a C compiler. `make build` writes `./jellyttl`.
+detector needs a C compiler. `make build` writes `./passerby`.
 
 - If you change a command or its help text, run `make commands-doc`, which writes `docs/commands.md`.
 - If you change a screen on purpose, run `go test ./internal/tui -update` and look at the difference in
@@ -47,9 +47,9 @@ ffmpeg -f lavfi -i testsrc2=size=320x180:rate=24 -f lavfi -i sine=frequency=440 
   -c:v libx264 -pix_fmt yuv420p -c:a aac "media/movies/Test Pattern (2020)/Test Pattern (2020).mp4"
 cp media/movies/*/*.mp4 "media/shows/Test Show (2020)/Season 01/Test Show (2020) S01E01.mp4"
 
-docker run -d --name jellyttl-test --network host -v "$PWD/media:$PWD/media:ro" jellyfin/jellyfin:12.4
-JELLYTTL_TEST_URL=http://127.0.0.1:8096 JELLYTTL_TEST_MEDIA="$PWD/media" go test -tags integration -count 1 -v ./test/integration/...
-docker rm -f jellyttl-test
+docker run -d --name passerby-test --network host -v "$PWD/media:$PWD/media:ro" jellyfin/jellyfin:12.4
+PASSERBY_TEST_URL=http://127.0.0.1:8096 PASSERBY_TEST_MEDIA="$PWD/media" go test -tags integration -count 1 -v ./test/integration/...
+docker rm -f passerby-test
 ```
 
 Run this in the repository and delete `media` afterwards. Start with a new container each time.
@@ -65,7 +65,7 @@ This project deals with home servers, so it is easy to paste a real address into
 - In code, tests and docs use `jellyfin.example.com`, the documentation ranges `192.0.2.0/24`, `198.51.100.0/24`,
   `203.0.113.0/24` and `2001:db8::/32`, and made-up names.
 - You can give the hooks a list of strings that must never be committed: your domain, addresses, host names, real name. Put
-  one per line in `~/.config/jellyttl-dev/private-strings`, or point `JELLYTTL_PRIVATE_STRINGS` at a file. Save it as UTF-8.
+  one per line in `~/.config/passerby-dev/private-strings`, or point `PASSERBY_PRIVATE_STRINGS` at a file. Save it as UTF-8.
   Blank lines and lines starting with `#` are ignored. Keep the file outside the repository.
 
 With a list in place, a commit is blocked if a listed string is in added content, a file name, the commit message or your
@@ -98,5 +98,5 @@ em dashes.
 
 ## Licence of your contribution
 
-jellyttl is under the [MIT licence](LICENSE). By sending a change you agree that it is published under the same licence, and
+passerby is under the [MIT licence](LICENSE). By sending a change you agree that it is published under the same licence, and
 you say that you have the right to do so. There is nothing to sign.

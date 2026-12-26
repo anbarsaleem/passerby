@@ -1,4 +1,4 @@
- jellyttl  Unlock sam
+ passerby  Unlock sam
 ────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────
 
   Done. The guest can sign in again, with the same password as before.

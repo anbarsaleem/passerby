@@ -13,8 +13,8 @@ import (
 	"testing"
 	"time"
 
-	"github.com/anbarsaleem/jellyttl/internal/core"
-	"github.com/anbarsaleem/jellyttl/internal/jellyfin"
+	"github.com/anbarsaleem/passerby/internal/core"
+	"github.com/anbarsaleem/passerby/internal/jellyfin"
 )
 
 type stop int

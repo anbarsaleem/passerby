@@ -6,9 +6,9 @@ import (
 	"fmt"
 	"time"
 
-	"github.com/anbarsaleem/jellyttl/internal/config"
-	"github.com/anbarsaleem/jellyttl/internal/core"
-	"github.com/anbarsaleem/jellyttl/internal/jellyfin"
+	"github.com/anbarsaleem/passerby/internal/config"
+	"github.com/anbarsaleem/passerby/internal/core"
+	"github.com/anbarsaleem/passerby/internal/jellyfin"
 )
 
 // Connection is a server that has been checked and is ready for use.
@@ -22,7 +22,7 @@ type Connection struct {
 }
 
 // Connect reaches a saved server. An empty name means the default one. version
-// is jellyttl's own.
+// is passerby's own.
 func Connect(ctx context.Context, store *config.Store, clock core.Clock, name, version string) (Connection, error) {
 	if name == "" {
 		server, err := store.Default()
@@ -102,7 +102,7 @@ func DirectServer(url, keyFile, serverID string, allowInsecure bool) (Source, er
 	if err != nil {
 		return Source{}, err
 	}
-	server := config.Server{URL: url, ServerID: serverID, DeviceID: "jellyttl-service", AllowInsecure: allowInsecure}
+	server := config.Server{URL: url, ServerID: serverID, DeviceID: "passerby-service", AllowInsecure: allowInsecure}
 	if err := checkAddress(server); err != nil {
 		return Source{}, err
 	}
@@ -132,7 +132,7 @@ type Link struct {
 	pinned     string // The server ID found, if none was configured.
 }
 
-// NewLink does not contact the server. version is jellyttl's own.
+// NewLink does not contact the server. version is passerby's own.
 func NewLink(source Source, clock core.Clock, version string) *Link {
 	return &Link{source: source, clock: clock, version: version}
 }

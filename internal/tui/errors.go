@@ -7,13 +7,13 @@ import (
 	"unicode"
 	"unicode/utf8"
 
-	"github.com/anbarsaleem/jellyttl/internal/app"
-	"github.com/anbarsaleem/jellyttl/internal/config"
-	"github.com/anbarsaleem/jellyttl/internal/core"
+	"github.com/anbarsaleem/passerby/internal/app"
+	"github.com/anbarsaleem/passerby/internal/config"
+	"github.com/anbarsaleem/passerby/internal/core"
 )
 
 // explain turns an error into a sentence or two for someone who does not know
-// how jellyttl works.
+// how passerby works.
 func explain(err error) string {
 	if unsure, ok := errors.AsType[*app.UnsureError](err); ok {
 		return sentence(core.SanitizeTextLimit(unsure.Brief, maxResultText))
@@ -43,7 +43,7 @@ func explain(err error) string {
 		return "This Jellyfin server is new and its own setup is not finished. Open its address in a browser, finish the setup there, then try again."
 	case errors.Is(err, core.ErrServerMismatch):
 		return "This address now leads to another Jellyfin server than the one you saved, so your sign-in was not sent. " +
-			"If you installed the server anew, remove it with \"jellyttl server remove\" and add it again."
+			"If you installed the server anew, remove it with \"passerby server remove\" and add it again."
 	case errors.Is(err, config.ErrNoCredential):
 		return "There is no saved sign-in for this server."
 	case errors.Is(err, core.ErrUnauthorized):
@@ -53,7 +53,7 @@ func explain(err error) string {
 	case errors.Is(err, core.ErrInsecureURL):
 		return "Plain HTTP (http://) is only possible on your own network, and this address is not on it. Use the server's https:// address."
 	case errors.Is(err, core.ErrUnavailable):
-		// What comes before it is about jellyttl's own steps.
+		// What comes before it is about passerby's own steps.
 		if i := strings.LastIndex(text, core.ErrUnavailable.Error()); i >= 0 {
 			text = text[i:]
 		}

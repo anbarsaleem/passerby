@@ -7,11 +7,11 @@ import (
 	"net/url"
 	"time"
 
-	"github.com/anbarsaleem/jellyttl/internal/core"
+	"github.com/anbarsaleem/passerby/internal/core"
 )
 
 const (
-	clientName      = "jellyttl"
+	clientName      = "passerby"
 	defaultTimeout  = 15 * time.Second
 	maxResponseSize = 8 << 20
 	maxHeaderSize   = 64 << 10
@@ -27,7 +27,7 @@ type Options struct {
 	Credential core.Credential
 	// DeviceID must be stable per installation.
 	DeviceID string
-	// Version is jellyttl's own, shown in the server's device list.
+	// Version is passerby's own, shown in the server's device list.
 	Version string
 	// AllowInsecure permits plain HTTP to private addresses, never to public ones.
 	AllowInsecure bool

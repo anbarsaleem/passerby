@@ -6,7 +6,7 @@ import (
 	"testing"
 	"time"
 
-	"github.com/anbarsaleem/jellyttl/internal/core"
+	"github.com/anbarsaleem/passerby/internal/core"
 )
 
 // mediaPaths is every route of Jellyfin 12.4 below /Videos, /Audio and /LiveTv
@@ -163,7 +163,7 @@ func TestGuestsMayNot(t *testing.T) {
 	damaged := e.fake.AddUser("damaged", "pw", false)
 	e.fake.EditPolicy(damaged, func(p *core.Policy) {
 		p.SetBool(core.FieldEnableContentDownloading, false)
-		if err := p.SetList(core.FieldBlockedTags, []string{"jellyttl.v1.oops"}); err != nil {
+		if err := p.SetList(core.FieldBlockedTags, []string{"passerby.v1.oops"}); err != nil {
 			t.Error(err)
 		}
 	})

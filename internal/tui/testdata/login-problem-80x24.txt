@@ -1,9 +1,9 @@
- jellyttl  Sign in again to home
+ passerby  Sign in again to home
 ────────────────────────────────────────────────────────────────────────────────
 
   Problem: This address now leads to another Jellyfin server than the one you
   saved, so your sign-in was not sent. If you installed the server anew,
-  remove it with "jellyttl server remove" and add it again.
+  remove it with "passerby server remove" and add it again.
 
   Press Enter to try again.
 

@@ -7,17 +7,17 @@ import (
 
 	tea "charm.land/bubbletea/v2"
 
-	"github.com/anbarsaleem/jellyttl/internal/app"
-	"github.com/anbarsaleem/jellyttl/internal/config"
-	"github.com/anbarsaleem/jellyttl/internal/core"
-	"github.com/anbarsaleem/jellyttl/internal/service"
+	"github.com/anbarsaleem/passerby/internal/app"
+	"github.com/anbarsaleem/passerby/internal/config"
+	"github.com/anbarsaleem/passerby/internal/core"
+	"github.com/anbarsaleem/passerby/internal/service"
 )
 
 // usualHealth is where the service answers if it runs on this computer.
 const usualHealth = "http://" + service.DefaultHealthListen + "/healthz"
 
 const healthIntro = "The background service removes users when their time runs out. " +
-	"With its health address, jellyttl can tell whether it is running. If it runs on this computer with its usual settings, the address is:"
+	"With its health address, passerby can tell whether it is running. If it runs on this computer with its usual settings, the address is:"
 
 // healthAddress sets or clears where the background service of a server answers.
 type healthAddress struct {

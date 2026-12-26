@@ -1,10 +1,10 @@
- jellyttl  Unlock sam
+ passerby  Unlock sam
 ────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────
 
   User: sam
   Ends: 2030-01-02 18:24 CET (UTC+01:00), in 3h 20m
 
-  It looks like too many wrong passwords locked this user. jellyttl cannot rule out that an administrator disabled it,
+  It looks like too many wrong passwords locked this user. passerby cannot rule out that an administrator disabled it,
   so ask if you are not sure.
 
   ID: 00000000000000000000000000000003

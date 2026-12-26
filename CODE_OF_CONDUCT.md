@@ -11,7 +11,7 @@ the project.
   [report the account](https://docs.github.com/en/communities/maintaining-your-safety-on-github/reporting-abuse-or-spam).
   GitHub's staff sees these reports.
 - To tell the maintainers in private, use the
-  [private form](https://github.com/anbarsaleem/jellyttl/security/advisories/new) that is also there for security problems,
+  [private form](https://github.com/anbarsaleem/passerby/security/advisories/new) that is also there for security problems,
   and begin the title with "Conduct".
 
 The maintainers read each report and keep it private. They may edit or remove content, and warn or block people, as the

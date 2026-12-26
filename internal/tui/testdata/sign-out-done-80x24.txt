@@ -1,4 +1,4 @@
- jellyttl  Sign out sam
+ passerby  Sign out sam
 ────────────────────────────────────────────────────────────────────────────────
 
   Done. All devices are signed out.

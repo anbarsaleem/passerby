@@ -11,8 +11,8 @@ import (
 	"net/url"
 	"time"
 
-	"github.com/anbarsaleem/jellyttl/internal/core"
-	"github.com/anbarsaleem/jellyttl/internal/marker"
+	"github.com/anbarsaleem/passerby/internal/core"
+	"github.com/anbarsaleem/passerby/internal/marker"
 )
 
 const (
@@ -174,7 +174,7 @@ func (g *Guard) ask(ctx context.Context, c credential, path string, out any) (in
 	}
 	req.Header.Set("Authorization", `MediaBrowser Token="`+url.QueryEscape(c.token)+`"`)
 	req.Header.Set("Accept", "application/json")
-	req.Header.Set("User-Agent", "jellyttl")
+	req.Header.Set("User-Agent", "passerby")
 	req.Header.Set(loopHeader, g.id)
 	setClient(req.Header, c.from)
 	resp, err := g.proxy.Transport.RoundTrip(req) // Follows no redirect.

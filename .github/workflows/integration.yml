@@ -71,10 +71,10 @@ jobs:
 
       - name: Run the tests
         env:
-          JELLYTTL_TEST_URL: http://127.0.0.1:8096
+          PASSERBY_TEST_URL: http://127.0.0.1:8096
         shell: bash # Fails if a command before a pipe fails.
         run: |
-          export JELLYTTL_TEST_MEDIA="$RUNNER_TEMP/media"
+          export PASSERBY_TEST_MEDIA="$RUNNER_TEMP/media"
           go test -tags integration -count 1 -timeout 8m -v ./test/integration/... | tee "$RUNNER_TEMP/tests.log"
           if grep -B1 -E '^ *--- SKIP' "$RUNNER_TEMP/tests.log"; then
             echo "::error::Tests were skipped, but all of them should run here"

@@ -1,4 +1,4 @@
- jellyttl  New user on home: step 4 of 6, libraries
+ passerby  New user on home: step 4 of 6, libraries
 ────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────
 
   Tick the libraries that sam may see. The others stay hidden.

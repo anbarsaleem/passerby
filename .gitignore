@@ -1,5 +1,5 @@
 /dist/
-/jellyttl
+/passerby
 *.test
 *.out
 .env

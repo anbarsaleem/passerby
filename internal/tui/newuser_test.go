@@ -13,13 +13,13 @@ import (
 
 	tea "charm.land/bubbletea/v2"
 
-	"github.com/anbarsaleem/jellyttl/internal/app"
-	"github.com/anbarsaleem/jellyttl/internal/core"
-	"github.com/anbarsaleem/jellyttl/internal/policy"
-	"github.com/anbarsaleem/jellyttl/internal/testutil/fakejellyfin"
+	"github.com/anbarsaleem/passerby/internal/app"
+	"github.com/anbarsaleem/passerby/internal/core"
+	"github.com/anbarsaleem/passerby/internal/policy"
+	"github.com/anbarsaleem/passerby/internal/testutil/fakejellyfin"
 )
 
-// RunCommand runs jellyttl's command line, see command_test.go.
+// RunCommand runs passerby's command line, see command_test.go.
 var RunCommand func(dir string, clock core.Clock, args ...string) (code int, output string)
 
 func (d *driver) newUser() *newUser {
@@ -101,7 +101,7 @@ func TestFromTheFirstLaunchToAGuest(t *testing.T) {
 	d.press("c")
 	want := "Address:   " + d.fake.URL() + "\nUser name: sam\nPassword:  " + password + "\nExpires:   2030-01-03 15:04 CET (UTC+01:00)\n"
 	d.until("the card", func() bool { return d.clipboard() == want })
-	if title := d.u.View().WindowTitle; title != "jellyttl" {
+	if title := d.u.View().WindowTitle; title != "passerby" {
 		t.Errorf("window title %q", title)
 	}
 
@@ -428,7 +428,7 @@ func TestQuittingAsTheUserIsReady(t *testing.T) {
 	d.untilEnd()
 	u, _ := d.user("sam")
 	notes := d.u.jobs.leftovers()
-	if len(notes) != 1 || !strings.Contains(notes[0], "password was not shown. Remove it with: jellyttl revoke "+u.ID) {
+	if len(notes) != 1 || !strings.Contains(notes[0], "password was not shown. Remove it with: passerby revoke "+u.ID) {
 		t.Errorf("notes: %q", notes)
 	}
 }

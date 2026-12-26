@@ -1,22 +1,22 @@
 # See README.md in this folder for the key file.
 services:
-  jellyttl:
-    # Build the image first: docker build -t jellyttl:local .
-    image: jellyttl:local
+  passerby:
+    # Build the image first: docker build -t passerby:local .
+    image: passerby:local
     restart: unless-stopped
     environment:
-      JELLYTTL_URL: https://jellyfin.example.com
-      JELLYTTL_API_KEY_FILE: /run/secrets/jellyfin-api-key
+      PASSERBY_URL: https://jellyfin.example.com
+      PASSERBY_API_KEY_FILE: /run/secrets/jellyfin-api-key
       # Required: no other server is trusted. README.md shows how to find the ID.
-      JELLYTTL_SERVER_ID: PUT_THE_SERVER_ID_HERE
+      PASSERBY_SERVER_ID: PUT_THE_SERVER_ID_HERE
       # For an address such as http://jellyfin:8096 on a private network.
-      # JELLYTTL_ALLOW_HTTP: "true"
-      # JELLYTTL_WEBHOOK_URL_FILE: /run/secrets/webhook-url
+      # PASSERBY_ALLOW_HTTP: "true"
+      # PASSERBY_WEBHOOK_URL_FILE: /run/secrets/webhook-url
       # Inside the container only, unless the port is published below.
-      JELLYTTL_HEALTH_LISTEN: 0.0.0.0:8098
+      PASSERBY_HEALTH_LISTEN: 0.0.0.0:8098
     ports:
-      # Lets "jellyttl create" on this machine check that the service runs. Save the
-      # address with: jellyttl server add ... --health-url http://127.0.0.1:8098/healthz
+      # Lets "passerby create" on this machine check that the service runs. Save the
+      # address with: passerby server add ... --health-url http://127.0.0.1:8098/healthz
       - 127.0.0.1:8098:8098
     secrets:
       - jellyfin-api-key

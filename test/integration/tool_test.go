@@ -18,12 +18,12 @@ import (
 	"testing"
 	"time"
 
-	"github.com/anbarsaleem/jellyttl/internal/cli"
-	"github.com/anbarsaleem/jellyttl/internal/core"
+	"github.com/anbarsaleem/passerby/internal/cli"
+	"github.com/anbarsaleem/passerby/internal/core"
 )
 
 // tool runs the real command line with its own settings. What it does is checked
-// with separate requests, never with jellyttl's own client.
+// with separate requests, never with passerby's own client.
 type tool struct {
 	t     *testing.T
 	s     *Server
@@ -105,7 +105,7 @@ func (x *tool) runWith(in input, args ...string) outcome {
 		In: strings.NewReader(in.text), Out: &out, Err: errs, Clock: x.clock,
 		Version: cli.VersionInfo{Version: "test"},
 		Getenv: func(name string) string {
-			if name == "JELLYTTL_CONFIG_DIR" {
+			if name == "PASSERBY_CONFIG_DIR" {
 				return x.dir
 			}
 			return ""

@@ -8,8 +8,8 @@ import (
 	"regexp"
 	"testing"
 
-	"github.com/anbarsaleem/jellyttl/internal/cli"
-	"github.com/anbarsaleem/jellyttl/internal/core"
+	"github.com/anbarsaleem/passerby/internal/cli"
+	"github.com/anbarsaleem/passerby/internal/core"
 )
 
 var codePattern = regexp.MustCompile(`Quick Connect code: ([0-9]+)`)

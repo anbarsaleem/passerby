@@ -1,12 +1,12 @@
- jellyttl  First-time setup
+ passerby  First-time setup
 ────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────
 
   Found the Jellyfin server "Living Room", version 11.0.1, at http://127.0.0.1:PORT
-  Warning: jellyttl is tested with Jellyfin 12.4, not with this version (11.0.1). It may not work correctly.
+  Warning: passerby is tested with Jellyfin 12.4, not with this version (11.0.1). It may not work correctly.
 
   Problem: The server is unavailable. Check that it is running and that the address is right.
 
-  Do not approve the Quick Connect code any more: if you already did, remove the new device "jellyttl" in the server's
+  Do not approve the Quick Connect code any more: if you already did, remove the new device "passerby" in the server's
   dashboard.
   How do you want to sign in? You need an administrator of this server.
 

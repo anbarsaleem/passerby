@@ -8,7 +8,7 @@ import (
 	"slices"
 	"strings"
 
-	"github.com/anbarsaleem/jellyttl/internal/core"
+	"github.com/anbarsaleem/passerby/internal/core"
 )
 
 // defaultPolicy is what a policy write falls back to for each field it leaves out:

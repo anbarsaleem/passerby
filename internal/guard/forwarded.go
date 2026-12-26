@@ -49,7 +49,7 @@ func (g *Guard) noticeProxy(r *http.Request) {
 	}
 	g.untrusted.Do(func() {
 		g.log.log.Warn("a request with X-Forwarded-For came from a private address that is not trusted; if this is your proxy, "+
-			"add it to --guard-trusted-proxies or JELLYTTL_GUARD_TRUSTED_PROXIES, or Jellyfin takes everyone for a local user",
+			"add it to --guard-trusted-proxies or PASSERBY_GUARD_TRUSTED_PROXIES, or Jellyfin takes everyone for a local user",
 			"address", peer.String())
 	})
 }

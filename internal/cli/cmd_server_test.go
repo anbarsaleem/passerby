@@ -14,10 +14,10 @@ import (
 	"testing"
 	"time"
 
-	"github.com/anbarsaleem/jellyttl/internal/config"
-	"github.com/anbarsaleem/jellyttl/internal/core"
-	"github.com/anbarsaleem/jellyttl/internal/testutil/fakeclock"
-	"github.com/anbarsaleem/jellyttl/internal/testutil/fakejellyfin"
+	"github.com/anbarsaleem/passerby/internal/config"
+	"github.com/anbarsaleem/passerby/internal/core"
+	"github.com/anbarsaleem/passerby/internal/testutil/fakeclock"
+	"github.com/anbarsaleem/passerby/internal/testutil/fakejellyfin"
 )
 
 const testPassword = "hunter2-fake"
@@ -46,7 +46,7 @@ func newServerEnv(t *testing.T) *serverEnv {
 }
 
 func (e *serverEnv) getenv(key string) string {
-	if key == "JELLYTTL_CONFIG_DIR" {
+	if key == "PASSERBY_CONFIG_DIR" {
 		return e.dir
 	}
 	return ""
@@ -211,7 +211,7 @@ func TestServerAddWithPassword(t *testing.T) {
 		t.Error("a refused sign-in left something behind")
 	}
 	e.addWithPassword("home")
-	e.want(e.run("", add[0], add[1], add[2], "--url", e.fake.URL()), ExitFailure, "", `use "jellyttl server login home"`)
+	e.want(e.run("", add[0], add[1], add[2], "--url", e.fake.URL()), ExitFailure, "", `use "passerby server login home"`)
 }
 
 func TestServerAddWithAnAPIKey(t *testing.T) {
@@ -380,7 +380,7 @@ func TestServerListUseAndWhoami(t *testing.T) {
 func TestWhoamiLeadsToLogin(t *testing.T) {
 	e := newServerEnv(t)
 	e.addWithPassword("home")
-	const hint = `run "jellyttl server login home"`
+	const hint = `run "passerby server login home"`
 	_, credential, err := e.store().Load("home")
 	if err != nil {
 		t.Fatal(err)

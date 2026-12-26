@@ -14,12 +14,12 @@ import (
 	tea "charm.land/bubbletea/v2"
 	"github.com/charmbracelet/x/ansi"
 
-	"github.com/anbarsaleem/jellyttl/internal/app"
-	"github.com/anbarsaleem/jellyttl/internal/config"
-	"github.com/anbarsaleem/jellyttl/internal/core"
-	"github.com/anbarsaleem/jellyttl/internal/marker"
-	"github.com/anbarsaleem/jellyttl/internal/testutil/fakeclock"
-	"github.com/anbarsaleem/jellyttl/internal/testutil/fakejellyfin"
+	"github.com/anbarsaleem/passerby/internal/app"
+	"github.com/anbarsaleem/passerby/internal/config"
+	"github.com/anbarsaleem/passerby/internal/core"
+	"github.com/anbarsaleem/passerby/internal/marker"
+	"github.com/anbarsaleem/passerby/internal/testutil/fakeclock"
+	"github.com/anbarsaleem/passerby/internal/testutil/fakejellyfin"
 )
 
 var update = flag.Bool("update", false, "rewrite the saved screens in testdata")
@@ -50,7 +50,7 @@ type driver struct {
 func newStore(t *testing.T, dir string) *config.Store {
 	t.Helper()
 	store, err := config.Open(func(name string) string {
-		return map[string]string{"JELLYTTL_CONFIG_DIR": dir}[name]
+		return map[string]string{"PASSERBY_CONFIG_DIR": dir}[name]
 	})
 	if err != nil {
 		t.Fatal(err)

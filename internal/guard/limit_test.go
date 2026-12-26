@@ -13,8 +13,8 @@ import (
 	"testing"
 	"time"
 
-	"github.com/anbarsaleem/jellyttl/internal/core"
-	"github.com/anbarsaleem/jellyttl/internal/marker"
+	"github.com/anbarsaleem/passerby/internal/core"
+	"github.com/anbarsaleem/passerby/internal/marker"
 )
 
 func TestLimiter(t *testing.T) {
@@ -329,13 +329,13 @@ func TestExpiredGuest(t *testing.T) {
 	})
 	each(204, e.guest) // Extended.
 	set(func(p *core.Policy) error {
-		return p.SetList(core.FieldBlockedTags, []string{fmt.Sprintf("jellyttl.v1.exp=%d.oops", start.Unix())})
+		return p.SetList(core.FieldBlockedTags, []string{fmt.Sprintf("passerby.v1.exp=%d.oops", start.Unix())})
 	})
 	each(204, e.guest) // Nobody knows when a damaged marker ends,
 	e.want(403, "GET", "/Users", e.guest)
 	set(func(p *core.Policy) error {
 		p.SetBool(core.FieldIsAdministrator, true)
-		return p.SetList(core.FieldBlockedTags, []string{fmt.Sprintf("jellyttl.v1.exp=%d.act=delete.by=", start.Unix())})
+		return p.SetList(core.FieldBlockedTags, []string{fmt.Sprintf("passerby.v1.exp=%d.act=delete.by=", start.Unix())})
 	})
 	each(204, e.guest) // and an admin is no temporary user.
 }

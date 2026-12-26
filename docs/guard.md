@@ -2,17 +2,17 @@
 
 Jellyfin sends films, music and subtitles to anyone who knows the address, even without a sign-in. An address that a guest has
 saved goes on working after their account is gone. The guard is an optional reverse proxy that closes this gap. It is part of
-`jellyttl serve` and off by default:
+`passerby serve` and off by default:
 
 ```sh
-jellyttl serve --guard-listen 127.0.0.1:8097 --guard-trusted-proxies 192.0.2.10
+passerby serve --guard-listen 127.0.0.1:8097 --guard-trusted-proxies 192.0.2.10
 ```
 
 | Flag | Variable | Meaning |
 | --- | --- | --- |
-| `--guard-listen` | `JELLYTTL_GUARD_LISTEN` | Address the guard listens on. Without it, the guard is off. |
-| `--guard-trusted-proxies` | `JELLYTTL_GUARD_TRUSTED_PROXIES` | Addresses or networks, separated by commas, of the proxies in front of it. [Needed with every proxy](#name-your-proxy). |
-| `--guard-grants` | `JELLYTTL_GUARD_GRANTS` | Who may play without a token what a sign-in at the same address has started: `public` (default), `all` or `off`. See [Players that send no token](#players-that-send-no-token). |
+| `--guard-listen` | `PASSERBY_GUARD_LISTEN` | Address the guard listens on. Without it, the guard is off. |
+| `--guard-trusted-proxies` | `PASSERBY_GUARD_TRUSTED_PROXIES` | Addresses or networks, separated by commas, of the proxies in front of it. [Needed with every proxy](#name-your-proxy). |
+| `--guard-grants` | `PASSERBY_GUARD_GRANTS` | Who may play without a token what a sign-in at the same address has started: `public` (default), `all` or `off`. See [Players that send no token](#players-that-send-no-token). |
 
 Requests go from your reverse proxy to the guard, and from there to the server that `serve` uses. The guard speaks plain HTTP/1.1:
 leave TLS and HTTP/2 to the proxy in front, and do not open the guard's port to the internet.
@@ -35,7 +35,7 @@ For everyone:
 
 For temporary users only:
 
-- None of the addresses above and below once their time is over, even if jellyttl could not remove or disable them. They get status
+- None of the addresses above and below once their time is over, even if passerby could not remove or disable them. They get status
   401. A damaged marker has no end, but its user keeps the limits of a temporary user.
 - No downloads (`/Items/{id}/File` and `/Items/{id}/Download`), unless you have given the user the permission to download. Then only
   of items that they may see. Jellyfin itself does not look at the permission for `/File`. A running download ends like a film.
@@ -82,7 +82,7 @@ when a signed-in user starts a title, their address may fetch **this title** wit
 - It ends after 2 hours without use, which leaves time for a long pause, and 12 hours after the token was last sent.
 - A request with a wrong token gets no help from a grant.
 - One user can have 64 grants. More push out only the user's own oldest ones. There are at most 4096 in all.
-- They are kept in memory only, so restarting jellyttl ends them. Players that send no token must then start the title again.
+- They are kept in memory only, so restarting passerby ends them. Players that send no token must then start the title again.
 
 **What a stranger behind the same address can do.** A home, a dormitory or a mobile network can share one public address. Someone
 there who knows the ID of a title that you are watching can fetch that title too, without an account, until the grant ends. IDs are long
@@ -117,7 +117,7 @@ film the request names. So the guard remembers for 12 hours whose a play session
   playing: starting the film again with another ID helps.
 - The parts of a converted live channel belong in the same way to the users to whom Jellyfin named them.
 
-The guard does not know what was started past it, for example at home directly at Jellyfin's own port, or before jellyttl was
+The guard does not know what was started past it, for example at home directly at Jellyfin's own port, or before passerby was
 restarted. **A signed-in user who knows the ID of such a playback can reach that film**, also one that they may not see. Without a
 token this does not work. IDs made by Jellyfin are random, and only admins see those of others. To close this, let all players use
 the guard. The same is true for IDs beyond the limits: 128 for each user, where a new one replaces the user's own oldest one, and
@@ -148,7 +148,7 @@ was **not** tested with real players, a real TV tuner, or recordings. So try you
 3. Play one with styled subtitles (ASS, SSA), if you have any.
 4. Watch a live channel for more than ten minutes, if you use live TV.
 5. Create a temporary user for a few minutes, start a film and wait. It must stop at the end of the time, apart from what is loaded.
-6. Look for "refused" and "must send their token" in jellyttl's log.
+6. Look for "refused" and "must send their token" in passerby's log.
 7. Do [the check with curl](#check-that-it-works) from a second network while the film plays at home. It must print 401.
 
 ## Tell Jellyfin about the guard
@@ -160,9 +160,9 @@ users seem to come from the guard: limits on remote access do not work, and Jell
 The guard passes on exactly one address, so Jellyfin does not need to know the proxies in front of the guard. The guard in turn
 must know them, as the next section says.
 
-If Jellyfin has a base URL such as `/jellyfin`, it must be part of the server's address in jellyttl, and the proxy must not remove it.
+If Jellyfin has a base URL such as `/jellyfin`, it must be part of the server's address in passerby, and the proxy must not remove it.
 
-The address that jellyttl uses must lead to Jellyfin itself and not to your public name. Otherwise the guard would send requests
+The address that passerby uses must lead to Jellyfin itself and not to your public name. Otherwise the guard would send requests
 to itself. It notices this and answers with status 508.
 
 ## Name your proxy
@@ -182,7 +182,7 @@ that address. Afterwards, check in Jellyfin's Dashboard that a device outside yo
 With nginx on the same machine:
 
 ```sh
-jellyttl serve --guard-listen 127.0.0.1:8097 --guard-trusted-proxies 127.0.0.1
+passerby serve --guard-listen 127.0.0.1:8097 --guard-trusted-proxies 127.0.0.1
 ```
 
 ```nginx
@@ -219,7 +219,7 @@ Do not cache media in nginx: a cached answer would not be checked.
 With Caddy on the same machine:
 
 ```sh
-jellyttl serve --guard-listen 127.0.0.1:8097 --guard-trusted-proxies 127.0.0.1
+passerby serve --guard-listen 127.0.0.1:8097 --guard-trusted-proxies 127.0.0.1
 ```
 
 ```caddyfile
@@ -233,7 +233,7 @@ jellyfin.example.com {
 With Traefik in a container network, here 192.0.2.0/24:
 
 ```sh
-jellyttl serve --guard-listen 0.0.0.0:8097 --guard-trusted-proxies 192.0.2.0/24
+passerby serve --guard-listen 0.0.0.0:8097 --guard-trusted-proxies 192.0.2.0/24
 ```
 
 ```yaml
@@ -248,7 +248,7 @@ http:
     jellyfin:
       loadBalancer:
         servers:
-          - url: http://jellyttl:8097
+          - url: http://passerby:8097
 ```
 
 ## In a container
@@ -257,8 +257,8 @@ Listen on all addresses inside the container, and do not publish the port if the
 
 ```yaml
     environment:
-      JELLYTTL_GUARD_LISTEN: 0.0.0.0:8097
-      JELLYTTL_GUARD_TRUSTED_PROXIES: 192.0.2.0/24   # the network of the proxy's container
+      PASSERBY_GUARD_LISTEN: 0.0.0.0:8097
+      PASSERBY_GUARD_TRUSTED_PROXIES: 192.0.2.0/24   # the network of the proxy's container
 ```
 
 The 128 MB memory limit in `examples/compose.yaml` is enough: the guard passes films on without collecting them, and
@@ -287,7 +287,7 @@ examples do.
 ## Going back
 
 1. Point your reverse proxy at Jellyfin again and reload it.
-2. Remove `--guard-listen` or `JELLYTTL_GUARD_LISTEN` and restart jellyttl.
+2. Remove `--guard-listen` or `PASSERBY_GUARD_LISTEN` and restart passerby.
 3. Replace the guard's address with your proxy's under "Known proxies" and restart Jellyfin.
 
 The guard changes nothing in Jellyfin, so there is nothing else to undo.

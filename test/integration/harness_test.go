@@ -12,8 +12,8 @@ import (
 	"testing"
 	"time"
 
-	"github.com/anbarsaleem/jellyttl/internal/core"
-	"github.com/anbarsaleem/jellyttl/internal/testutil/fakejellyfin"
+	"github.com/anbarsaleem/passerby/internal/core"
+	"github.com/anbarsaleem/passerby/internal/testutil/fakejellyfin"
 )
 
 func TestLoopbackURL(t *testing.T) {

@@ -15,7 +15,7 @@ import (
 
 	"golang.org/x/term"
 
-	"github.com/anbarsaleem/jellyttl/internal/core"
+	"github.com/anbarsaleem/passerby/internal/core"
 )
 
 // openPTY returns the keyboard side and the program's side of a terminal.

@@ -8,7 +8,7 @@ import (
 	"slices"
 	"time"
 
-	"github.com/anbarsaleem/jellyttl/internal/core"
+	"github.com/anbarsaleem/passerby/internal/core"
 )
 
 // Session is a device that AddSession signed in.

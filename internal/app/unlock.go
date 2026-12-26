@@ -5,7 +5,7 @@ import (
 	"errors"
 	"fmt"
 
-	"github.com/anbarsaleem/jellyttl/internal/core"
+	"github.com/anbarsaleem/passerby/internal/core"
 )
 
 // RefusedError means that a change does not fit the state of the user, so nothing
@@ -35,7 +35,7 @@ func lockedOut(p core.Policy) bool {
 	return countErr == nil && limitErr == nil && limit > 0 && count >= limit
 }
 
-// checkState refuses a guest that jellyttl must not enable: one that it may not
+// checkState refuses a guest that passerby must not enable: one that it may not
 // change, or whose time is over or so close to it that the reaper may be at work.
 func checkState(g Guest) error {
 	who := label(core.User{ID: g.ID, Name: g.Name})
@@ -63,7 +63,7 @@ func CheckUnlock(g Guest) error {
 // WhyDisabled tells someone who is about to unlock a guest what is known.
 func WhyDisabled(g Guest) string {
 	if g.Locked {
-		return "It looks like too many wrong passwords locked this user. jellyttl cannot rule out that an administrator disabled it, so ask if you are not sure."
+		return "It looks like too many wrong passwords locked this user. passerby cannot rule out that an administrator disabled it, so ask if you are not sure."
 	}
 	return "This user was NOT locked by wrong passwords. An administrator probably disabled it on purpose, or signing out its devices was interrupted."
 }

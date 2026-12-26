@@ -8,9 +8,9 @@ import (
 
 	"github.com/spf13/cobra"
 
-	"github.com/anbarsaleem/jellyttl/internal/config"
-	"github.com/anbarsaleem/jellyttl/internal/core"
-	"github.com/anbarsaleem/jellyttl/internal/tui"
+	"github.com/anbarsaleem/passerby/internal/config"
+	"github.com/anbarsaleem/passerby/internal/core"
+	"github.com/anbarsaleem/passerby/internal/tui"
 )
 
 func tuiCommands(deps *Deps) []*cobra.Command {
@@ -19,7 +19,7 @@ func tuiCommands(deps *Deps) []*cobra.Command {
 	cmd := &cobra.Command{
 		Use:   "tui",
 		Short: "Open the interactive interface",
-		Long: "Open the interactive interface, as \"jellyttl\" without arguments does.\n\n" +
+		Long: "Open the interactive interface, as \"passerby\" without arguments does.\n\n" +
 			"With --accessible, or if ACCESSIBLE=1 is set, it uses plain questions and answers\n" +
 			"that work with a screen reader. A yes or no must then be typed after its question.\n" +
 			"All other answers are read in order, also if they were typed or sent ahead.",
@@ -33,12 +33,12 @@ func tuiCommands(deps *Deps) []*cobra.Command {
 	return []*cobra.Command{cmd}
 }
 
-// runTUI also runs when jellyttl is started in a terminal without arguments.
+// runTUI also runs when passerby is started in a terminal without arguments.
 func runTUI(ctx context.Context, deps *Deps) error { return openTUI(ctx, deps, "", false) }
 
 func openTUI(ctx context.Context, deps *Deps, server string, accessible bool) error {
 	if !deps.IsTerminal(deps.In) || !deps.IsTerminal(deps.Out) {
-		return errors.New("the interactive interface needs a terminal: see \"jellyttl help\" for the commands")
+		return errors.New("the interactive interface needs a terminal: see \"passerby help\" for the commands")
 	}
 	store, err := config.Open(deps.Getenv)
 	if err != nil {

@@ -1,4 +1,4 @@
- jellyttl  Revoke sam
+ passerby  Revoke sam
 ────────────────────────────────────────────────────────────────────────────────
 
   Done. The user was deleted and cannot sign in any more.

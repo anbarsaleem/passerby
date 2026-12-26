@@ -13,12 +13,12 @@ import (
 	"sync"
 	"testing"
 
-	"github.com/anbarsaleem/jellyttl/internal/core"
+	"github.com/anbarsaleem/passerby/internal/core"
 )
 
 const token = "fake-fake-fake-hunter2"
 
-// TestMain lets the test binary act as another jellyttl process.
+// TestMain lets the test binary act as another passerby process.
 func TestMain(m *testing.M) {
 	dir, name := os.Getenv("CONFIG_TEST_DIR"), os.Getenv("CONFIG_TEST_SAVE")
 	if name == "" {
@@ -49,7 +49,7 @@ func TestMain(m *testing.M) {
 }
 
 func envFor(dir string) func(string) string {
-	return func(key string) string { return map[string]string{"JELLYTTL_CONFIG_DIR": dir}[key] }
+	return func(key string) string { return map[string]string{"PASSERBY_CONFIG_DIR": dir}[key] }
 }
 
 func testServer(name string) Server {
@@ -72,7 +72,7 @@ func open(t *testing.T, dir string) *Store {
 // saved returns a folder with the given servers in it.
 func saved(t *testing.T, names ...string) (string, *Store) {
 	t.Helper()
-	dir := filepath.Join(t.TempDir(), "jellyttl")
+	dir := filepath.Join(t.TempDir(), "passerby")
 	s := open(t, dir)
 	for _, name := range names {
 		must(t, s.Save(testServer(name), testCredential()))
@@ -110,7 +110,7 @@ func names(s *Store) string {
 }
 
 func TestSaveAndReopen(t *testing.T) {
-	dir := filepath.Join(t.TempDir(), "jellyttl")
+	dir := filepath.Join(t.TempDir(), "passerby")
 	s := open(t, dir)
 	if _, err := os.Stat(dir); !errors.Is(err, os.ErrNotExist) {
 		t.Error("Open must not create anything")
@@ -127,7 +127,7 @@ func TestSaveAndReopen(t *testing.T) {
 	}
 	got, err := s.Server("home")
 	must(t, err)
-	if !strings.HasPrefix(got.DeviceID, "jellyttl-") {
+	if !strings.HasPrefix(got.DeviceID, "passerby-") {
 		t.Errorf("device ID = %q", got.DeviceID)
 	}
 	server.URL, server.UserName, server.DeviceID = "http://jellyfin.example.com:8096/media", "alex", got.DeviceID
@@ -270,7 +270,7 @@ func TestRemoveAfterSettingsWereMovedAway(t *testing.T) {
 }
 
 func TestSaveRejects(t *testing.T) {
-	dir := filepath.Join(t.TempDir(), "jellyttl")
+	dir := filepath.Join(t.TempDir(), "passerby")
 	s := open(t, dir)
 	for what, edit := range map[string]func(*Server, *core.Credential){
 		"empty name":        func(s *Server, _ *core.Credential) { s.Name = "" },
@@ -337,22 +337,22 @@ func TestConfigDir(t *testing.T) {
 		goos, own, xdg, home, want string
 	}{
 		{"linux", "/own", "/xdg", "/home/alex", "/own"},
-		{"linux", "", "/xdg", "/home/alex", "/xdg/jellyttl"},
-		{"linux", "", "", "/home/alex", "/home/alex/.config/jellyttl"},
-		{"darwin", "", "", "/Users/alex", "/Users/alex/Library/Application Support/jellyttl"},
-		{"darwin", "", "/xdg", "/Users/alex", "/xdg/jellyttl"},
+		{"linux", "", "/xdg", "/home/alex", "/xdg/passerby"},
+		{"linux", "", "", "/home/alex", "/home/alex/.config/passerby"},
+		{"darwin", "", "", "/Users/alex", "/Users/alex/Library/Application Support/passerby"},
+		{"darwin", "", "/xdg", "/Users/alex", "/xdg/passerby"},
 		{"linux", "relative", "/xdg", "/home/alex", ""},
 		{"linux", "", "relative", "/home/alex", ""},
 		{"linux", "", "", "", ""},
 	} {
-		env := map[string]string{"JELLYTTL_CONFIG_DIR": tt.own, "XDG_CONFIG_HOME": tt.xdg, "HOME": tt.home}
+		env := map[string]string{"PASSERBY_CONFIG_DIR": tt.own, "XDG_CONFIG_HOME": tt.xdg, "HOME": tt.home}
 		got, err := configDir(tt.goos, func(k string) string { return env[k] })
 		if got != tt.want || (err == nil) != (tt.want != "") {
 			t.Errorf("%+v: got %q, %v", tt, got, err)
 		}
 	}
 	got, err := configDir("windows", func(k string) string { return map[string]string{"AppData": "/data"}[k] })
-	if got != "/data/jellyttl" || err != nil {
+	if got != "/data/passerby" || err != nil {
 		t.Errorf("got %q, %v", got, err)
 	}
 }

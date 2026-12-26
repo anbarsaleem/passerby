@@ -9,7 +9,7 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/anbarsaleem/jellyttl/internal/core"
+	"github.com/anbarsaleem/passerby/internal/core"
 )
 
 // What the tests of this repository believe about Jellyfin. If one of these

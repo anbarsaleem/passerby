@@ -11,8 +11,8 @@ import (
 	"testing"
 	"time"
 
-	"github.com/anbarsaleem/jellyttl/internal/core"
-	"github.com/anbarsaleem/jellyttl/internal/testutil/fakeclock"
+	"github.com/anbarsaleem/passerby/internal/core"
+	"github.com/anbarsaleem/passerby/internal/testutil/fakeclock"
 )
 
 // startRun runs r until the test ends or stop is called. stop returns Run's error.
@@ -102,7 +102,7 @@ func TestRunNoticesAClockThatJumpsForward(t *testing.T) {
 func TestRunSurvivesAnOutageAndLogsItOnce(t *testing.T) {
 	e := newEnv(t)
 	id := e.guest("sam", 10*time.Second, core.ActionDelete)
-	e.setTags(e.fake.AddUser("odd", "pw", false), "jellyttl.broken")
+	e.setTags(e.fake.AddUser("odd", "pw", false), "passerby.broken")
 	var logged bytes.Buffer // Only read while Run waits or has stopped.
 	stop := startRun(t, New(e.client, e.clock, Options{Log: slog.New(slog.NewTextHandler(&logged, nil))}))
 	e.clock.WaitForTimers(t, 1)

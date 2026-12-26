@@ -1,9 +1,9 @@
- jellyttl  Temporary users on home
+ passerby  Temporary users on home
 ────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────
 
   Background service: NOT REACHABLE. Users may not be removed when their time runs out. Press ? for help.
   OUT OF DATE: this list is from 15:04:05. This address now leads to another Jellyfin server than the one you saved,
-  so your sign-in was not sent. If you installed the server anew, remove it with "jellyttl server remove" and add it
+  so your sign-in was not sent. If you installed the server anew, remove it with "passerby server remove" and add it
   again.
   Press s to use another server.
 

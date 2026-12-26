@@ -9,7 +9,7 @@ import (
 	"charm.land/lipgloss/v2"
 	"github.com/charmbracelet/x/ansi"
 
-	"github.com/anbarsaleem/jellyttl/internal/core"
+	"github.com/anbarsaleem/passerby/internal/core"
 )
 
 const (
@@ -39,13 +39,13 @@ func (u *ui) View() (view tea.View) {
 			if u.crash == nil {
 				u.crash = crashError(r)
 			}
-			view = tea.NewView("jellyttl ran into a problem. Press Ctrl+C to quit.")
+			view = tea.NewView("passerby ran into a problem. Press Ctrl+C to quit.")
 			view.AltScreen = true
 		}
 	}()
 	view = tea.NewView(u.render())
 	view.AltScreen = true
-	view.WindowTitle = "jellyttl"
+	view.WindowTitle = "passerby"
 	return view
 }
 
@@ -64,7 +64,7 @@ func (u *ui) render() string {
 }
 
 func (u *ui) smallText() string {
-	text := fmt.Sprintf("This window is too small: %d by %d. jellyttl needs %d by %d. ", u.width, u.height, minWidth, minHeight)
+	text := fmt.Sprintf("This window is too small: %d by %d. passerby needs %d by %d. ", u.width, u.height, minWidth, minHeight)
 	if top, ok := u.top().(holder); ok && top.unseen() {
 		quit := "or press Ctrl+C twice to quit without it. "
 		if top.asked() {
@@ -107,7 +107,7 @@ func (u *ui) frame(title, body string, hints []hint) string {
 	height := u.bodyHeight(hints)
 	rule := faint.Render(strings.Repeat("─", u.width))
 
-	lines := []string{" " + bold.Render("jellyttl") + "  " + title, rule, ""}
+	lines := []string{" " + bold.Render("passerby") + "  " + title, rule, ""}
 	var content []string
 	if body != "" {
 		content = strings.Split(body, "\n")

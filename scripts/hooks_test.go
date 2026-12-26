@@ -49,7 +49,7 @@ func newRepo(t *testing.T) *repo {
 		"TZ":                       "UTC",
 		"GIT_CONFIG_GLOBAL":        os.DevNull,
 		"GIT_CONFIG_NOSYSTEM":      "1",
-		"JELLYTTL_PRIVATE_STRINGS": r.list,
+		"PASSERBY_PRIVATE_STRINGS": r.list,
 	}
 
 	for _, name := range []string{
@@ -343,7 +343,7 @@ func TestLinkedWorktree(t *testing.T) {
 
 func TestMissingListWarnsAndContinues(t *testing.T) {
 	r := newRepo(t)
-	delete(r.env, "JELLYTTL_PRIVATE_STRINGS") // The default path does not exist either.
+	delete(r.env, "PASSERBY_PRIVATE_STRINGS") // The default path does not exist either.
 	r.write("notes.txt", "zanzibar-teapot")
 	r.git("add", ".")
 	out, err := r.commit("--author=sam <sam@example.com>")
@@ -360,8 +360,8 @@ func TestMissingListWarnsAndContinues(t *testing.T) {
 
 func TestDefaultListPath(t *testing.T) {
 	r := newRepo(t)
-	delete(r.env, "JELLYTTL_PRIVATE_STRINGS")
-	r.write(filepath.Join(r.env["HOME"], ".config/jellyttl-dev/private-strings"), wordList)
+	delete(r.env, "PASSERBY_PRIVATE_STRINGS")
+	r.write(filepath.Join(r.env["HOME"], ".config/passerby-dev/private-strings"), wordList)
 	r.write("notes.txt", "zanzibar-teapot")
 	r.git("add", ".")
 	out, err := r.commit()
@@ -387,7 +387,7 @@ func TestListWithoutStringsFails(t *testing.T) {
 func TestUnreadableListFails(t *testing.T) {
 	t.Run("directory", func(t *testing.T) {
 		r := newRepo(t)
-		r.env["JELLYTTL_PRIVATE_STRINGS"] = t.TempDir()
+		r.env["PASSERBY_PRIVATE_STRINGS"] = t.TempDir()
 		out, err := r.commit("--allow-empty")
 		r.blocked(out, err, "cannot be read")
 	})

@@ -10,9 +10,9 @@ import (
 	"sync"
 	"testing"
 
-	"github.com/anbarsaleem/jellyttl/internal/config"
-	"github.com/anbarsaleem/jellyttl/internal/core"
-	"github.com/anbarsaleem/jellyttl/internal/testutil/fakejellyfin"
+	"github.com/anbarsaleem/passerby/internal/config"
+	"github.com/anbarsaleem/passerby/internal/core"
+	"github.com/anbarsaleem/passerby/internal/testutil/fakejellyfin"
 )
 
 func openStore(t *testing.T) *config.Store {
@@ -23,7 +23,7 @@ func openStore(t *testing.T) *config.Store {
 func openStoreIn(t *testing.T, dir string) *config.Store {
 	t.Helper()
 	store, err := config.Open(func(key string) string {
-		if key == "JELLYTTL_CONFIG_DIR" {
+		if key == "PASSERBY_CONFIG_DIR" {
 			return dir
 		}
 		return ""

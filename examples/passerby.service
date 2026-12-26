@@ -1,22 +1,24 @@
-# Started by jellyttl-reap.timer. Use this pair or jellyttl.service, not both.
 [Unit]
-Description=Remove expired temporary Jellyfin users once
+Description=Remove temporary Jellyfin users when they expire
 After=network-online.target time-sync.target
 Wants=network-online.target
 
 [Service]
-Type=oneshot
-ExecStart=/usr/local/bin/jellyttl reap
-TimeoutStartSec=5min
+ExecStart=/usr/local/bin/passerby serve
+Restart=on-failure
+RestartSec=30
 # Needs systemd 250 or newer, for %d.
 DynamicUser=yes
 # systemd reads the file as root and shows it to this service only.
-LoadCredential=jellyfin-api-key:/etc/jellyttl/jellyfin-api-key
-Environment=JELLYTTL_API_KEY_FILE=%d/jellyfin-api-key
-Environment=JELLYTTL_URL=https://jellyfin.example.com
+LoadCredential=jellyfin-api-key:/etc/passerby/jellyfin-api-key
+Environment=PASSERBY_API_KEY_FILE=%d/jellyfin-api-key
+Environment=PASSERBY_URL=https://jellyfin.example.com
 # Required: no other server is trusted. README.md shows how to find the ID.
-Environment=JELLYTTL_SERVER_ID=PUT_THE_SERVER_ID_HERE
-#Environment=JELLYTTL_ALLOW_HTTP=true
+Environment=PASSERBY_SERVER_ID=PUT_THE_SERVER_ID_HERE
+#Environment=PASSERBY_ALLOW_HTTP=true
+#LoadCredential=webhook-url:/etc/passerby/webhook-url
+#Environment=PASSERBY_WEBHOOK_URL_FILE=%d/webhook-url
+
 CapabilityBoundingSet=
 LockPersonality=yes
 MemoryDenyWriteExecute=yes
@@ -39,3 +41,6 @@ SystemCallArchitectures=native
 SystemCallFilter=@system-service
 SystemCallErrorNumber=EPERM
 UMask=0077
+
+[Install]
+WantedBy=multi-user.target

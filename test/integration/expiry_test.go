@@ -7,7 +7,7 @@ import (
 	"testing"
 	"time"
 
-	"github.com/anbarsaleem/jellyttl/internal/core"
+	"github.com/anbarsaleem/passerby/internal/core"
 )
 
 // streamsNeedSignIn is false because Jellyfin sends /Videos/{id}/stream to anyone
@@ -112,7 +112,7 @@ func TestReapLeavesOthersAlone(t *testing.T) {
 	robin := s.newUser(t, "robin", password, true)
 	casey := s.newUser(t, "casey", password, false)
 	marked := s.newUser(t, "marked admin", password, true)
-	s.editPolicy(t, marked.ID, object{"BlockedTags": []string{"jellyttl.v1.exp=1700000000.act=delete.by="}})
+	s.editPolicy(t, marked.ID, object{"BlockedTags": []string{"passerby.v1.exp=1700000000.act=delete.by="}})
 	s.editPolicy(t, casey.ID, object{"BlockedTags": []string{"horror"}, "MaxParentalRating": 12, "EnableContentDownloading": false})
 
 	var admin account

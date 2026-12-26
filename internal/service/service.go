@@ -1,4 +1,4 @@
-// Package service is the always-on part of jellyttl. It removes users as they
+// Package service is the always-on part of passerby. It removes users as they
 // expire, answers health checks and tells the admin when something is wrong.
 package service
 
@@ -10,10 +10,10 @@ import (
 	"sync"
 	"time"
 
-	"github.com/anbarsaleem/jellyttl/internal/app"
-	"github.com/anbarsaleem/jellyttl/internal/config"
-	"github.com/anbarsaleem/jellyttl/internal/core"
-	"github.com/anbarsaleem/jellyttl/internal/reaper"
+	"github.com/anbarsaleem/passerby/internal/app"
+	"github.com/anbarsaleem/passerby/internal/config"
+	"github.com/anbarsaleem/passerby/internal/core"
+	"github.com/anbarsaleem/passerby/internal/reaper"
 )
 
 const (
@@ -67,7 +67,7 @@ func Run(ctx context.Context, opts Options) error {
 		notices: newNotices(opts.Clock, opts.Log),
 	}
 	defer s.notices.close()
-	s.Log.Info("jellyttl started", "version", opts.Version)
+	s.Log.Info("passerby started", "version", opts.Version)
 
 	parts := []func(context.Context) error{s.reap}
 	if opts.Guard != nil {
@@ -87,7 +87,7 @@ func Run(ctx context.Context, opts Options) error {
 	}
 	err := runAll(ctx, parts)
 	if err == nil {
-		s.Log.Info("jellyttl stopped")
+		s.Log.Info("passerby stopped")
 	}
 	return err
 }
@@ -195,7 +195,7 @@ func (s *service) logConnection(checked app.Checked) {
 	}
 	if checked.FoundID != "" && !s.foundLogged {
 		s.foundLogged = true
-		s.Log.Warn("no server ID is configured: set JELLYTTL_SERVER_ID to this one, so that no other server is trusted",
+		s.Log.Warn("no server ID is configured: set PASSERBY_SERVER_ID to this one, so that no other server is trusted",
 			"server_id", core.SanitizeText(checked.FoundID))
 	}
 }

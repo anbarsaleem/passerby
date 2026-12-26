@@ -1,7 +1,7 @@
- jellyttl  First-time setup
+ passerby  First-time setup
 ────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────
 
-  Welcome! jellyttl creates Jellyfin users that are for watching, not for managing the server, and removes them when
+  Welcome! passerby creates Jellyfin users that are for watching, not for managing the server, and removes them when
   their time runs out. First, tell it where your Jellyfin server is.
 
   Address of your Jellyfin server
@@ -12,7 +12,7 @@
   Any short name, to tell your servers apart. You can keep this one.
   > home
 
-  Health address of jellyttl's background service (optional)
+  Health address of passerby's background service (optional)
   Leave this empty if you do not know what it is.
   >
 

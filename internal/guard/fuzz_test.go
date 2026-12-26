@@ -11,7 +11,7 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/anbarsaleem/jellyttl/internal/core"
+	"github.com/anbarsaleem/passerby/internal/core"
 )
 
 const (
@@ -47,10 +47,10 @@ func (s *tinyServer) RoundTrip(r *http.Request) (*http.Response, error) {
 	if path == "/Users/Me" {
 		tags := []string{}
 		if token == guestToken {
-			tags = []string{"jellyttl.v1.exp=1900000000.act=delete.by="}
+			tags = []string{"passerby.v1.exp=1900000000.act=delete.by="}
 		}
 		if token == expiredToken {
-			tags = []string{"jellyttl.v1.exp=1767225600.act=delete.by="}
+			tags = []string{"passerby.v1.exp=1767225600.act=delete.by="}
 		}
 		return answer(200, map[string]any{"Id": strings.Repeat(token[1:2], 32), "Policy": map[string]any{
 			"IsAdministrator": token == adminToken, "BlockedTags": tags, "EnableLiveTvAccess": token == tvToken,

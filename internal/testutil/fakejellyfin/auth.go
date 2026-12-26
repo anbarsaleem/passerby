@@ -7,7 +7,7 @@ import (
 	"strings"
 	"time"
 
-	"github.com/anbarsaleem/jellyttl/internal/core"
+	"github.com/anbarsaleem/passerby/internal/core"
 )
 
 // clientInfo is what a client says about itself in the Authorization header.

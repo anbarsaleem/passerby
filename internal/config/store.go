@@ -12,7 +12,7 @@ import (
 	"sync"
 	"time"
 
-	"github.com/anbarsaleem/jellyttl/internal/core"
+	"github.com/anbarsaleem/passerby/internal/core"
 )
 
 // Sentinel errors. Test for them with errors.Is.
@@ -60,7 +60,7 @@ func configDir(goos string, getenv func(string) string) (string, error) {
 		}
 		return dir, nil
 	}
-	if dir, err := absolute("JELLYTTL_CONFIG_DIR"); dir != "" || err != nil {
+	if dir, err := absolute("PASSERBY_CONFIG_DIR"); dir != "" || err != nil {
 		return dir, err
 	}
 	home, sub := "HOME", ".config"
@@ -73,16 +73,16 @@ func configDir(goos string, getenv func(string) string) (string, error) {
 	if dir, err := absolute("XDG_CONFIG_HOME"); err != nil {
 		return "", err
 	} else if dir != "" {
-		return filepath.Join(dir, "jellyttl"), nil
+		return filepath.Join(dir, "passerby"), nil
 	}
 	dir, err := absolute(home)
 	if err != nil {
 		return "", err
 	}
 	if dir == "" {
-		return "", fmt.Errorf("cannot find the settings folder: set %s or JELLYTTL_CONFIG_DIR", home)
+		return "", fmt.Errorf("cannot find the settings folder: set %s or PASSERBY_CONFIG_DIR", home)
 	}
-	return filepath.Join(dir, sub, "jellyttl"), nil
+	return filepath.Join(dir, sub, "passerby"), nil
 }
 
 // Servers returns the saved servers sorted by name.

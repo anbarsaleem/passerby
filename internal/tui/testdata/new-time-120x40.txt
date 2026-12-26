@@ -1,4 +1,4 @@
- jellyttl  New user on home: step 2 of 6, time
+ passerby  New user on home: step 2 of 6, time
 ────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────
 
   How long may sam watch? The time starts when you create the user.

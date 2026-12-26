@@ -8,7 +8,7 @@ import (
 	"strconv"
 	"strings"
 
-	"github.com/anbarsaleem/jellyttl/internal/core"
+	"github.com/anbarsaleem/passerby/internal/core"
 )
 
 // Server is a saved server. It holds nothing secret.
@@ -32,7 +32,7 @@ var (
 )
 
 // NewDeviceID returns a random device ID.
-func NewDeviceID() string { return "jellyttl-" + rand.Text() }
+func NewDeviceID() string { return "passerby-" + rand.Text() }
 
 // ValidateName checks a server name.
 func ValidateName(name string) error {

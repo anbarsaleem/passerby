@@ -10,7 +10,7 @@ import (
 	"testing"
 	"time"
 
-	"github.com/anbarsaleem/jellyttl/internal/testutil/fakeclock"
+	"github.com/anbarsaleem/passerby/internal/testutil/fakeclock"
 )
 
 const madeUp = "a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1" // As Jellyfin makes play sessions up.

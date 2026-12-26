@@ -7,22 +7,22 @@ import (
 	"net/http"
 	"time"
 
-	"github.com/anbarsaleem/jellyttl/internal/config"
+	"github.com/anbarsaleem/passerby/internal/config"
 )
 
 const healthTimeout = 5 * time.Second
 
 const (
-	warnNoService = "no health address is saved for this server, so jellyttl cannot tell whether expired users are removed: " +
-		"nobody is removed unless \"jellyttl serve\" or \"jellyttl reap\" runs"
-	warnSkipped = "the health check was skipped: nobody is removed unless \"jellyttl serve\" or \"jellyttl reap\" runs"
+	warnNoService = "no health address is saved for this server, so passerby cannot tell whether expired users are removed: " +
+		"nobody is removed unless \"passerby serve\" or \"passerby reap\" runs"
+	warnSkipped = "the health check was skipped: nobody is removed unless \"passerby serve\" or \"passerby reap\" runs"
 )
 
 // ErrNoHealthURL means that no health address is saved for the server.
 var ErrNoHealthURL = errors.New(warnNoService)
 
 // Health asks the background service whether it is running. It returns
-// ErrNoHealthURL if jellyttl does not know where that is.
+// ErrNoHealthURL if passerby does not know where that is.
 func (s *Service) Health(ctx context.Context) error {
 	if s.server.HealthURL == "" {
 		return ErrNoHealthURL

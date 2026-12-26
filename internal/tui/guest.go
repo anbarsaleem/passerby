@@ -8,9 +8,9 @@ import (
 
 	tea "charm.land/bubbletea/v2"
 
-	"github.com/anbarsaleem/jellyttl/internal/app"
-	"github.com/anbarsaleem/jellyttl/internal/core"
-	"github.com/anbarsaleem/jellyttl/internal/ttl"
+	"github.com/anbarsaleem/passerby/internal/app"
+	"github.com/anbarsaleem/passerby/internal/core"
+	"github.com/anbarsaleem/passerby/internal/ttl"
 )
 
 type phase int
@@ -277,7 +277,7 @@ func explainChange(err error) string {
 	case errors.Is(err, app.ErrNoUser):
 		return "This user does not exist any more. Someone deleted it, or its time ran out." + nothing
 	case errors.Is(err, core.ErrNotManaged):
-		return "jellyttl may not change this account: " + core.SanitizeTextLimit(err.Error(), maxResultText) + "." + nothing
+		return "passerby may not change this account: " + core.SanitizeTextLimit(err.Error(), maxResultText) + "." + nothing
 	case errors.Is(err, context.Canceled):
 		return "Cancelled in time." + nothing
 	case errors.Is(err, core.ErrUnavailable), errors.Is(err, core.ErrUnauthorized), errors.Is(err, core.ErrNotAdmin):
@@ -343,7 +343,7 @@ func (s *guestAction) view(width, height int) string {
 	case working:
 		switch {
 		case s.cancelled && s.kind == signingOut:
-			p.text("Stopping halfway would leave the user without access, so jellyttl finishes it if it has begun.")
+			p.text("Stopping halfway would leave the user without access, so passerby finishes it if it has begun.")
 		case s.cancelled:
 			p.text("Cancelling. Waiting for the server, to know whether the user was changed.")
 		case s.kind == extending:

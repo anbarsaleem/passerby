@@ -56,7 +56,7 @@ func TestCheckDist(t *testing.T) {
 func TestCheckDistCannotCheck(t *testing.T) {
 	r := newRepo(t)
 	dist := r.release("tool", "Zanzibar-Teapot")
-	r.env["JELLYTTL_PRIVATE_STRINGS"] = filepath.Join(dist, "missing")
+	r.env["PASSERBY_PRIVATE_STRINGS"] = filepath.Join(dist, "missing")
 	out, err := r.run("scripts/check-dist.sh", dist)
 	r.blocked(out, err, "nothing was checked")
 	if out, err := r.run("scripts/check-dist.sh", "--paths-only", dist); err != nil || !strings.Contains(out, "local paths only") {

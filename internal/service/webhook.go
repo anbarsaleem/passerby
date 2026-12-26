@@ -18,7 +18,7 @@ import (
 	"time"
 	"unicode"
 
-	"github.com/anbarsaleem/jellyttl/internal/core"
+	"github.com/anbarsaleem/passerby/internal/core"
 )
 
 const webhookTimeout = 10 * time.Second
@@ -95,7 +95,7 @@ func (w *Webhook) send(ctx context.Context, message string) error {
 		return errors.New("the webhook address is not valid")
 	}
 	req.Header.Set("Content-Type", "application/json")
-	req.Header.Set("User-Agent", "jellyttl")
+	req.Header.Set("User-Agent", "passerby")
 	resp, err := w.client.Do(req)
 	switch {
 	case err == nil:

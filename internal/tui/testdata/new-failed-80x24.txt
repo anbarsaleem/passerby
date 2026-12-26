@@ -1,4 +1,4 @@
- jellyttl  New user on home
+ passerby  New user on home
 ────────────────────────────────────────────────────────────────────────────────
 
   Please check your server: a user may have been left behind.
@@ -10,7 +10,7 @@
   not be deleted again and it may be able to sign in: delete it in the
   Jellyfin dashboard. The first problem was:.
 
-  jellyttl shows this message again when you quit.
+  passerby shows this message again when you quit.
 
 
 

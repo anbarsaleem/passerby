@@ -1,4 +1,4 @@
-module github.com/anbarsaleem/jellyttl
+module github.com/anbarsaleem/passerby
 
 go 1.27.0
 

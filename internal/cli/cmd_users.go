@@ -11,10 +11,10 @@ import (
 
 	"github.com/spf13/cobra"
 
-	"github.com/anbarsaleem/jellyttl/internal/app"
-	"github.com/anbarsaleem/jellyttl/internal/core"
-	"github.com/anbarsaleem/jellyttl/internal/policy"
-	"github.com/anbarsaleem/jellyttl/internal/ttl"
+	"github.com/anbarsaleem/passerby/internal/app"
+	"github.com/anbarsaleem/passerby/internal/core"
+	"github.com/anbarsaleem/passerby/internal/policy"
+	"github.com/anbarsaleem/passerby/internal/ttl"
 )
 
 func userCommands(deps *Deps) []*cobra.Command {
@@ -111,7 +111,7 @@ func (u userCLI) create() *cobra.Command {
 			}
 			if app.LocalAddress(created.Address) {
 				created.Warnings = append(created.Warnings, "guests outside this network probably cannot use this address. "+
-					"If the server has a public one, save it with \"jellyttl server add NAME --url URL\" and create guests with --server NAME")
+					"If the server has a public one, save it with \"passerby server add NAME --url URL\" and create guests with --server NAME")
 			}
 			u.warn(created.Warnings)
 			if flags.json {
@@ -120,7 +120,7 @@ func (u userCLI) create() *cobra.Command {
 				err = u.printCreated(created)
 			}
 			if err != nil && !created.DryRun {
-				return fmt.Errorf("user %s (ID %s) was created, but its password could not be shown: run \"jellyttl revoke %s\" and create it again: %w",
+				return fmt.Errorf("user %s (ID %s) was created, but its password could not be shown: run \"passerby revoke %s\" and create it again: %w",
 					core.SanitizeText(created.Guest.Name), created.Guest.ID, created.Guest.ID, err)
 			}
 			return err
@@ -129,7 +129,7 @@ func (u userCLI) create() *cobra.Command {
 	flags.add(cmd)
 	limit.add(cmd, "how long the user lasts, such as 12h, 3d or 1w2d")
 	f := cmd.Flags()
-	f.StringVar(&req.Preset, "preset", policy.DefaultPreset, `permission preset, see "jellyttl presets"`)
+	f.StringVar(&req.Preset, "preset", policy.DefaultPreset, `permission preset, see "passerby presets"`)
 	// An array and not a slice, because a library name may contain a comma.
 	f.StringArrayVar(&req.Libraries, "library", nil, "library name or ID the user may see, repeatable (default all)")
 	f.StringSliceVar(&req.Allow, "allow", nil, "permission to add to the preset, repeatable")
@@ -193,7 +193,7 @@ func (u userCLI) list() *cobra.Command {
 			if err := u.printTable(rows); err != nil {
 				return err
 			}
-			u.note(`Run "jellyttl show USER" for a user's permissions and devices.`)
+			u.note(`Run "passerby show USER" for a user's permissions and devices.`)
 			return nil
 		},
 	}
@@ -276,9 +276,9 @@ func (u userCLI) extend() *cobra.Command {
 
 func stillDisabled(g app.Guest) string {
 	if g.Locked {
-		return "the user is still locked after too many wrong passwords, see \"jellyttl unlock\""
+		return "the user is still locked after too many wrong passwords, see \"passerby unlock\""
 	}
-	return "the user is still disabled: an administrator probably did that before its time ran out, or signing out its devices was interrupted, see \"jellyttl unlock\""
+	return "the user is still disabled: an administrator probably did that before its time ran out, or signing out its devices was interrupted, see \"passerby unlock\""
 }
 
 func (u userCLI) unlock() *cobra.Command {
@@ -291,7 +291,7 @@ func (u userCLI) unlock() *cobra.Command {
 		Short: "Let a temporary user in again after too many wrong passwords",
 		Long: "Unlock a temporary user, given by name or ID, that Jellyfin has disabled after too\n" +
 			"many wrong passwords. The password and the expiry stay as they are.\n\n" +
-			"jellyttl recognises a lockout by the number of wrong passwords that Jellyfin has\n" +
+			"passerby recognises a lockout by the number of wrong passwords that Jellyfin has\n" +
 			"counted. In rare cases an administrator disabled such a user on purpose, so this\n" +
 			"asks first. With --yes it does not ask, and refuses a user that was disabled for\n" +
 			"another reason unless you add --by-hand.",
@@ -351,7 +351,7 @@ func (u userCLI) signOut() *cobra.Command {
 			"password and its expiry stay, so the user can sign in again. This also helps when\n" +
 			"Jellyfin refuses a sign-in because too many devices are signed in.\n\n" +
 			"The user has no access for a few seconds. If this is killed just then, it stays\n" +
-			"so: run \"jellyttl unlock\", and then this again.",
+			"so: run \"passerby unlock\", and then this again.",
 		Args: usageArgs(cobra.ExactArgs(1)),
 		RunE: func(cmd *cobra.Command, args []string) error {
 			if err := u.canConfirm(yes); err != nil {

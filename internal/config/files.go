@@ -156,7 +156,7 @@ func acquireLock(root *os.Root, wait time.Duration) (unlock func(), err error) {
 			return unlock, nil
 		}
 		if time.Now().After(deadline) {
-			return nil, errors.New("another jellyttl process is saving settings, try again")
+			return nil, errors.New("another passerby process is saving settings, try again")
 		}
 		time.Sleep(10 * time.Millisecond)
 	}

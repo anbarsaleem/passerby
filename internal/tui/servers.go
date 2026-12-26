@@ -6,8 +6,8 @@ import (
 
 	tea "charm.land/bubbletea/v2"
 
-	"github.com/anbarsaleem/jellyttl/internal/config"
-	"github.com/anbarsaleem/jellyttl/internal/core"
+	"github.com/anbarsaleem/passerby/internal/config"
+	"github.com/anbarsaleem/passerby/internal/core"
 )
 
 // servers chooses between the saved servers.
@@ -88,7 +88,7 @@ func (s *servers) view(width, height int) string {
 	if s.current == "" {
 		p.text("No default server is set. Choose one to open.")
 	} else {
-		p.text("Choose the server to open. The default one opens when jellyttl starts.")
+		p.text("Choose the server to open. The default one opens when passerby starts.")
 	}
 	p.gap()
 	p.problem(s.problem)

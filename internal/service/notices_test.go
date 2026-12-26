@@ -11,10 +11,10 @@ import (
 	"testing"
 	"time"
 
-	"github.com/anbarsaleem/jellyttl/internal/app"
-	"github.com/anbarsaleem/jellyttl/internal/core"
-	"github.com/anbarsaleem/jellyttl/internal/reaper"
-	"github.com/anbarsaleem/jellyttl/internal/testutil/fakeclock"
+	"github.com/anbarsaleem/passerby/internal/app"
+	"github.com/anbarsaleem/passerby/internal/core"
+	"github.com/anbarsaleem/passerby/internal/reaper"
+	"github.com/anbarsaleem/passerby/internal/testutil/fakeclock"
 )
 
 // noticeEnv drives notices without a service, one pass at a time.
@@ -200,7 +200,7 @@ func TestNamesCannotMentionAnyone(t *testing.T) {
 		reaper.User{ID: "a1", Name: "@everyone"}, reaper.User{ID: "b2", Name: "<!channel> <@123> <@&9>"},
 		reaper.User{ID: "c3", Name: "[x](https://example.com/y) `*_~|"}), nil)
 	e.want(got, "(at)everyone (ID a1)")
-	if text := strings.TrimPrefix(got[0], "jellyttl: "); strings.ContainsAny(text, "@<>&[]`*_~|/") {
+	if text := strings.TrimPrefix(got[0], "passerby: "); strings.ContainsAny(text, "@<>&[]`*_~|/") {
 		t.Errorf("unsafe message %q", text)
 	}
 }
@@ -212,7 +212,7 @@ func TestLongMessagesAreCut(t *testing.T) {
 		users = append(users, reaper.User{ID: strings.Repeat("f", 64), Name: strings.Repeat("@", 64)})
 	}
 	got := e.pass(0, failed(users...), nil)
-	e.want(got, "jellyttl: ")
+	e.want(got, "passerby: ")
 	if n := len([]rune(got[0])); n > maxMessage {
 		t.Errorf("%d characters", n)
 	}
@@ -315,7 +315,7 @@ func TestHangingWebhookDoesNotDelayAPass(t *testing.T) {
 	c.setAnswer(func(_ http.ResponseWriter, r *http.Request) { <-r.Context().Done() })
 	bad := e.fake.AddUser("damaged", "pw", false)
 	e.fake.EditPolicy(bad, func(p *core.Policy) {
-		if err := p.SetList(core.FieldBlockedTags, []string{"jellyttl.v1.damaged"}); err != nil {
+		if err := p.SetList(core.FieldBlockedTags, []string{"passerby.v1.damaged"}); err != nil {
 			t.Error(err)
 		}
 	})

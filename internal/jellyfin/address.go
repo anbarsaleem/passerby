@@ -14,7 +14,7 @@ import (
 	"syscall"
 	"time"
 
-	"github.com/anbarsaleem/jellyttl/internal/core"
+	"github.com/anbarsaleem/passerby/internal/core"
 )
 
 // sharedAddresses is the carrier-grade NAT range, also used by mesh VPNs.

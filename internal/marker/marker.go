@@ -9,13 +9,13 @@ import (
 	"strings"
 	"time"
 
-	"github.com/anbarsaleem/jellyttl/internal/core"
+	"github.com/anbarsaleem/passerby/internal/core"
 )
 
-const prefix = "jellyttl"
+const prefix = "passerby"
 
 var (
-	pattern = regexp.MustCompile(`^jellyttl\.v1\.exp=([1-9][0-9]*)\.act=(delete|disable)\.by=([A-Za-z0-9-]{0,64})$`)
+	pattern = regexp.MustCompile(`^passerby\.v1\.exp=([1-9][0-9]*)\.act=(delete|disable)\.by=([A-Za-z0-9-]{0,64})$`)
 	creator = regexp.MustCompile(`^[A-Za-z0-9-]{0,64}$`)
 
 	earliest = time.Date(2020, 1, 1, 0, 0, 0, 0, time.UTC)
@@ -77,9 +77,11 @@ func otherTags(p core.Policy) ([]string, error) {
 }
 
 // resembles is deliberately broad: a near miss must count as a damaged marker.
+// The word alone does not, because it can be an ordinary tag of a film.
 func resembles(tag string) bool {
-	tag = strings.ToLower(strings.TrimSpace(tag))
-	return strings.HasPrefix(tag, prefix) || strings.Contains(tag, prefix+".")
+	tag = strings.ToLower(tag)
+	return strings.Contains(tag, prefix+".") || strings.Contains(tag, prefix) && strings.Contains(tag, "=") ||
+		strings.Contains(tag, "v1.exp=") // What is left if someone types a comma, which splits the entry.
 }
 
 func encode(m core.Marker) (string, error) {
@@ -95,7 +97,7 @@ func encode(m core.Marker) (string, error) {
 	if !creator.MatchString(m.CreatedBy) {
 		return "", errors.New("marker creator must be at most 64 letters, digits and dashes")
 	}
-	return fmt.Sprintf("jellyttl.v1.exp=%d.act=%s.by=%s", m.Expires.Unix(), m.Action, m.CreatedBy), nil
+	return fmt.Sprintf("passerby.v1.exp=%d.act=%s.by=%s", m.Expires.Unix(), m.Action, m.CreatedBy), nil
 }
 
 func decode(tag string) (core.Marker, bool) {

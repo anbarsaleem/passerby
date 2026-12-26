@@ -79,7 +79,7 @@ type LibraryAPI interface {
 	ListLibraries(ctx context.Context) ([]Library, error)
 }
 
-// Jellyfin is everything jellyttl can ask of a server.
+// Jellyfin is everything passerby can ask of a server.
 type Jellyfin interface {
 	ServerInfoAPI
 	AuthAPI

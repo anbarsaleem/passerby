@@ -12,7 +12,7 @@ import (
 	"testing"
 	"time"
 
-	"github.com/anbarsaleem/jellyttl/internal/core"
+	"github.com/anbarsaleem/passerby/internal/core"
 )
 
 func TestPassDisablesOrDeletesExpiredUsers(t *testing.T) {
@@ -53,7 +53,7 @@ func TestPassDisablesOrDeletesExpiredUsers(t *testing.T) {
 
 func TestNeverTouchedInAHundredPasses(t *testing.T) {
 	e := newEnv(t)
-	expired := fmt.Sprintf("jellyttl.v1.exp=%d.act=delete.by=", start.Add(-time.Hour).Unix())
+	expired := fmt.Sprintf("passerby.v1.exp=%d.act=delete.by=", start.Add(-time.Hour).Unix())
 	ids := map[string]string{"admin": e.admin}
 	add := func(name string, tags ...string) {
 		ids[name] = e.fake.AddUser(name, "pw", false)
@@ -61,12 +61,12 @@ func TestNeverTouchedInAHundredPasses(t *testing.T) {
 	}
 	add("no marker")
 	add("ordinary tag", "horror")
-	add("malformed", "jellyttl.v1.exp=soon.act=delete.by=")
+	add("malformed", "passerby.v1.exp=soon.act=delete.by=")
 	add("unknown action", strings.Replace(expired, "delete", "explode", 1))
 	add("upper case", strings.ToUpper(expired))
 	add("duplicate", expired, expired+"x")
 	add("future version", strings.Replace(expired, "v1", "v2", 1))
-	add("not expired", fmt.Sprintf("jellyttl.v1.exp=%d.act=delete.by=", start.Add(time.Second).Unix()))
+	add("not expired", fmt.Sprintf("passerby.v1.exp=%d.act=delete.by=", start.Add(time.Second).Unix()))
 	ids["admin with marker"] = e.fake.AddUser("boss", "pw", true)
 	e.setTags(ids["admin with marker"], expired)
 
@@ -140,7 +140,7 @@ func TestChangeDuringThePassWins(t *testing.T) {
 		},
 		"extended but still disabled": func(e *env, id string) { e.mark(id, time.Hour, core.ActionDelete) },
 		"marker removed":              func(e *env, id string) { e.setTags(id) },
-		"marker damaged":              func(e *env, id string) { e.setTags(id, "jellyttl.v1.oops") },
+		"marker damaged":              func(e *env, id string) { e.setTags(id, "passerby.v1.oops") },
 		"promoted to admin":           func(e *env, id string) { e.setBool(id, core.FieldIsAdministrator, true) },
 	}
 	for name, change := range changes {

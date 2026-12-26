@@ -14,10 +14,10 @@ import (
 	"testing"
 	"time"
 
-	"github.com/anbarsaleem/jellyttl/internal/config"
-	"github.com/anbarsaleem/jellyttl/internal/core"
-	"github.com/anbarsaleem/jellyttl/internal/testutil/fakeclock"
-	"github.com/anbarsaleem/jellyttl/internal/testutil/fakejellyfin"
+	"github.com/anbarsaleem/passerby/internal/config"
+	"github.com/anbarsaleem/passerby/internal/core"
+	"github.com/anbarsaleem/passerby/internal/testutil/fakeclock"
+	"github.com/anbarsaleem/passerby/internal/testutil/fakejellyfin"
 )
 
 const (
@@ -71,11 +71,11 @@ func (e *signInEnv) login(name string) *SignInFlow {
 	return flow
 }
 
-// own counts the sessions that jellyttl itself opened on the server.
+// own counts the sessions that passerby itself opened on the server.
 func (e *signInEnv) own() int {
 	n := 0
 	for _, s := range e.fake.Sessions() {
-		if s.Client == "jellyttl" {
+		if s.Client == "passerby" {
 			n++
 		}
 	}

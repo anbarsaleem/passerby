@@ -10,7 +10,7 @@ import (
 	"strings"
 )
 
-// The policy fields jellyttl knows, grouped by type so that a field can only be
+// The policy fields passerby knows, grouped by type so that a field can only be
 // read and written as what it is.
 type (
 	// BoolField names a policy field that holds true or false.
@@ -86,7 +86,7 @@ const (
 )
 
 // Policy is a user's permissions as the server sent them. The server replaces
-// the whole policy on every write, so fields jellyttl does not know are kept
+// the whole policy on every write, so fields passerby does not know are kept
 // exactly as they were. Always start from a policy the server returned.
 //
 // Policy behaves as a value: changing a copy never changes the original.
@@ -121,7 +121,7 @@ func (p *Policy) UnmarshalJSON(data []byte) error {
 
 // checkDuplicates rejects a JSON object that has a key twice, including keys that
 // differ only in case, which the server treats as the same. A decoder keeps just
-// one of them, so jellyttl could take an administrator for an ordinary user.
+// one of them, so passerby could take an administrator for an ordinary user.
 func checkDuplicates(object []byte) error {
 	dec := json.NewDecoder(bytes.NewReader(object))
 	if _, err := dec.Token(); err != nil { // The opening brace.

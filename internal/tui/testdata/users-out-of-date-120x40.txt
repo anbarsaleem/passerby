@@ -1,4 +1,4 @@
- jellyttl  Temporary users on home
+ passerby  Temporary users on home
 ────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────
 
   Background service: NOT REACHABLE. Users may not be removed when their time runs out. Press ? for help.

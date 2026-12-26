@@ -8,7 +8,7 @@ package cli
 import (
 	"io"
 
-	"github.com/anbarsaleem/jellyttl/internal/core"
+	"github.com/anbarsaleem/passerby/internal/core"
 )
 
 // Deps is everything the commands get from outside. Commands must not use

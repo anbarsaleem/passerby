@@ -9,9 +9,9 @@ import (
 
 	"github.com/charmbracelet/x/ansi"
 
-	"github.com/anbarsaleem/jellyttl/internal/app"
-	"github.com/anbarsaleem/jellyttl/internal/core"
-	"github.com/anbarsaleem/jellyttl/internal/ttl"
+	"github.com/anbarsaleem/passerby/internal/app"
+	"github.com/anbarsaleem/passerby/internal/core"
+	"github.com/anbarsaleem/passerby/internal/ttl"
 )
 
 // plainWidth keeps lines short. A screen reader does not care, a magnifier does.
@@ -276,7 +276,7 @@ func (p plain) deps() app.SignInDeps {
 // addServer returns the name of the new server.
 func (p plain) addServer(ctx context.Context) (string, error) {
 	if len(p.opts.Store.Servers()) == 0 {
-		if err := p.say("Welcome! jellyttl creates Jellyfin users that are for watching, not for managing the server, and removes them when their time runs out. " +
+		if err := p.say("Welcome! passerby creates Jellyfin users that are for watching, not for managing the server, and removes them when their time runs out. " +
 			"First, tell it where your Jellyfin server is."); err != nil {
 			return "", err
 		}
@@ -297,7 +297,7 @@ func (p plain) addServer(ctx context.Context) (string, error) {
 		if add.Name == "" {
 			add.Name = suggested
 		}
-		if add.HealthURL, err = p.ask.Line(ctx, "Health address of jellyttl's background service, or Enter if you do not know it: "); err != nil {
+		if add.HealthURL, err = p.ask.Line(ctx, "Health address of passerby's background service, or Enter if you do not know it: "); err != nil {
 			return "", err
 		}
 		flow, err := app.BeginAdd(ctx, p.deps(), add)

@@ -1,4 +1,4 @@
- jellyttl  First-time setup
+ passerby  First-time setup
 ────────────────────────────────────────────────────────────────────────────────
 
   Found the Jellyfin server "Living Room", version 12.4.0, at

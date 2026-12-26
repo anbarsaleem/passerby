@@ -7,11 +7,11 @@ import (
 	"fmt"
 	"time"
 
-	"github.com/anbarsaleem/jellyttl/internal/core"
+	"github.com/anbarsaleem/passerby/internal/core"
 )
 
 // SignOutNeedsPassword is what someone has to know before SignOut.
-const SignOutNeedsPassword = "The guest needs the password to sign in again, and jellyttl cannot show it any more."
+const SignOutNeedsPassword = "The guest needs the password to sign in again, and passerby cannot show it any more."
 
 // SignedOut is the result of SignOut.
 type SignedOut struct {
@@ -207,7 +207,7 @@ func halfSignedOut(u core.User, what string, cause error) error {
 	what = fmt.Sprintf(what, label(u)) + ": " + cause.Error()
 	return &UnsureError{
 		Brief: what + ". Look at the user again. Unlock it if it is disabled, then sign it out again, because devices may still be signed in",
-		text: what + fmt.Sprintf(". Check it with \"show\". If it is disabled, run \"jellyttl unlock %s\". "+
-			"Then run \"jellyttl sign-out %[1]s\" again, because devices may still be signed in", core.SanitizeText(u.ID)),
+		text: what + fmt.Sprintf(". Check it with \"show\". If it is disabled, run \"passerby unlock %s\". "+
+			"Then run \"passerby sign-out %[1]s\" again, because devices may still be signed in", core.SanitizeText(u.ID)),
 	}
 }

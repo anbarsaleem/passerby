@@ -11,14 +11,14 @@ import (
 
 	"github.com/spf13/cobra"
 
-	"github.com/anbarsaleem/jellyttl/internal/app"
-	"github.com/anbarsaleem/jellyttl/internal/config"
-	"github.com/anbarsaleem/jellyttl/internal/core"
-	"github.com/anbarsaleem/jellyttl/internal/service"
+	"github.com/anbarsaleem/passerby/internal/app"
+	"github.com/anbarsaleem/passerby/internal/config"
+	"github.com/anbarsaleem/passerby/internal/core"
+	"github.com/anbarsaleem/passerby/internal/service"
 )
 
 func serverCommands(deps *Deps) []*cobra.Command {
-	server := group("server", "Manage the servers jellyttl knows",
+	server := group("server", "Manage the servers passerby knows",
 		serverAddCommand(deps),
 		serverLoginCommand(deps),
 		serverListCommand(deps),
@@ -126,7 +126,7 @@ func showFound(deps *Deps, flow *app.SignInFlow) {
 	progress(deps, "Found %q, Jellyfin %s, server ID %q",
 		core.SanitizeTextLimit(found.Info.Name, maxServerName), version, core.SanitizeText(found.Info.ID))
 	if !found.Tested {
-		warn(deps, "jellyttl is tested with Jellyfin %s, not with %s", app.TestedVersion, version)
+		warn(deps, "passerby is tested with Jellyfin %s, not with %s", app.TestedVersion, version)
 	}
 	if flow.Server().AllowInsecure {
 		warn(deps, "this address uses plain HTTP: anyone on the network path can read the sign-in")
@@ -166,7 +166,7 @@ func serverAddCommand(deps *Deps) *cobra.Command {
 			flow, err := app.BeginAdd(ctx, signInDeps(deps, store), add)
 			switch {
 			case errors.Is(err, app.ErrServerExists):
-				return fmt.Errorf("%w: use \"jellyttl server login %s\" to sign in again", err, add.Name)
+				return fmt.Errorf("%w: use \"passerby server login %s\" to sign in again", err, add.Name)
 			case errors.Is(err, core.ErrInsecureURL) && !add.AllowInsecure:
 				return fmt.Errorf("%w: use https://, or --allow-http for a server on a private network", err)
 			case err != nil:
@@ -181,7 +181,7 @@ func serverAddCommand(deps *Deps) *cobra.Command {
 	}
 	how.add(cmd)
 	cmd.Flags().StringVar(&add.URL, "url", "", "the server's address, such as https://jellyfin.example.com")
-	cmd.Flags().StringVar(&add.HealthURL, "health-url", "", "the health address of jellyttl's background service, saved but not contacted")
+	cmd.Flags().StringVar(&add.HealthURL, "health-url", "", "the health address of passerby's background service, saved but not contacted")
 	cmd.Flags().BoolVar(&add.AllowInsecure, "allow-http", false, "allow plain HTTP to a private address")
 	return cmd
 }
@@ -259,7 +259,7 @@ func serverListCommand(deps *Deps) *cobra.Command {
 				return printJSON(deps.Out, map[string]any{"servers": list})
 			}
 			if len(list) == 0 {
-				return printLine(deps, `No servers yet. Add one with "jellyttl server add".`)
+				return printLine(deps, `No servers yet. Add one with "passerby server add".`)
 			}
 			table := tabwriter.NewWriter(deps.Out, 0, 0, 2, ' ', 0)
 			_, _ = fmt.Fprintln(table, "NAME\tDEFAULT\tACCOUNT\tURL")
@@ -303,7 +303,7 @@ func serverSetHealthCommand(deps *Deps) *cobra.Command {
 	cmd := &cobra.Command{
 		Use:   "set-health NAME (URL | --clear)",
 		Short: "Change the health address of the background service",
-		Long: "Save where jellyttl can ask whether its background service is running, such as\n" +
+		Long: "Save where passerby can ask whether its background service is running, such as\n" +
 			"http://" + service.DefaultHealthListen + "/healthz. An empty URL removes the address, as --clear does.",
 		Args: usageArgs(cobra.RangeArgs(1, 2)),
 		RunE: func(cmd *cobra.Command, args []string) error {
@@ -390,10 +390,10 @@ func explainRemoved(deps *Deps, removed app.Removed) {
 	case removed.Kind == core.CredentialAPIKey:
 		warn(deps, "the API key itself still works: revoke it in the server's dashboard if you no longer need it")
 	case removed.Kind == "":
-		warn(deps, "there was no saved credential to sign out with: check the server's dashboard for an old device \"jellyttl\"")
+		warn(deps, "there was no saved credential to sign out with: check the server's dashboard for an old device \"passerby\"")
 	}
 	if removed.WasDefault {
-		progress(deps, `There is no default server now. Choose one with "jellyttl server use".`)
+		progress(deps, `There is no default server now. Choose one with "passerby server use".`)
 	}
 }
 

@@ -12,7 +12,7 @@ LDFLAGS = -s -w -X main.version=$(VERSION) -X main.commit=$(COMMIT) -X main.date
 
 # -trimpath and CGO_ENABLED=0 keep paths of the build machine out of the binary.
 build:
-	CGO_ENABLED=0 go build -trimpath -ldflags '$(LDFLAGS)' -o jellyttl ./cmd/jellyttl
+	CGO_ENABLED=0 go build -trimpath -ldflags '$(LDFLAGS)' -o passerby ./cmd/passerby
 
 test:
 	go test -race -p $(JOBS) ./...
@@ -26,7 +26,7 @@ vuln:
 # go-licenses recognises the standard library by GOROOT, which it gets wrong when
 # go.mod selects another toolchain than the installed one.
 licenses:
-	GOROOT="$$(go env GOROOT)" go-licenses check --include_tests --ignore github.com/anbarsaleem/jellyttl \
+	GOROOT="$$(go env GOROOT)" go-licenses check --include_tests --ignore github.com/anbarsaleem/passerby \
 		--allowed_licenses=MIT,BSD-2-Clause,BSD-3-Clause,ISC,Apache-2.0 ./...
 
 check: lint test vuln licenses
@@ -39,10 +39,10 @@ history:
 	scripts/check-history.sh $(if $(filter command line,$(origin RANGE)),'$(RANGE)')
 
 commands-doc: build
-	scripts/commands-doc.sh ./jellyttl >docs/commands.md
+	scripts/commands-doc.sh ./passerby >docs/commands.md
 
 check-commands-doc: build
-	@scripts/commands-doc.sh ./jellyttl | diff docs/commands.md - || { echo "run: make commands-doc" >&2; exit 1; }
+	@scripts/commands-doc.sh ./passerby | diff docs/commands.md - || { echo "run: make commands-doc" >&2; exit 1; }
 
 release-tools:
 	go install github.com/goreleaser/goreleaser/v2@v2.20.7

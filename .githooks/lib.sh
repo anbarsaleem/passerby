@@ -30,7 +30,7 @@ setup() {
 	trap 'exit 130' INT
 	trap 'exit 143' TERM
 
-	list=${JELLYTTL_PRIVATE_STRINGS:-${XDG_CONFIG_HOME:-$HOME/.config}/jellyttl-dev/private-strings}
+	list=${PASSERBY_PRIVATE_STRINGS:-${XDG_CONFIG_HOME:-$HOME/.config}/passerby-dev/private-strings}
 	list_dir=$(dirname -- "$list")
 	if [ -d "$list_dir" ] && [ ! -x "$list_dir" ]; then
 		# The list may well exist in there, so do not mistake this for "missing".
