@@ -541,5 +541,8 @@ func checkAndSignOut(ctx context.Context, deps SignInDeps, server config.Server,
 	if err := checkServerID(ctx, client, server.ServerID); err != nil {
 		return err
 	}
+	if err := ctx.Err(); err != nil {
+		return err // Cancelled just as the answer came in: signOut would go ahead.
+	}
 	return signOut(ctx, client, deps.OnCancel)
 }
