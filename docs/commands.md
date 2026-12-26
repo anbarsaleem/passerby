@@ -130,9 +130,10 @@ Flags:
 ## jellyttl reap
 
 ```text
-Ends the access of every user whose time has run out, then exits. Run it from
-cron if you do not use the background service. It fails if any user could not
-be dealt with, or has an expiry that cannot be read; the next run tries again.
+Ends the access of every user whose time has run out, then exits. If you do
+not use the background service, run it every minute, for example from cron. It
+fails if any user could not be dealt with, or has an expiry that cannot be read;
+the next run tries again.
 
 Instead of a saved server, the server can come from the environment. These
 variables win over the default server and cannot be combined with --server:

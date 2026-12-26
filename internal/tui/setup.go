@@ -627,5 +627,5 @@ func serviceHelp(p *page) {
 	p.item("2.", "Run this command there and keep it running:")
 	p.line("       " + bold.Render("jellyttl serve"))
 	p.gap()
-	p.text("Or let that computer's scheduler run \"jellyttl reap\" every few minutes.")
+	p.text("Or let that computer's scheduler run \"jellyttl reap\" every minute.")
 }

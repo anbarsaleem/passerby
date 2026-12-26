@@ -18,9 +18,10 @@ func reapCommands(deps *Deps) []*cobra.Command {
 	cmd := &cobra.Command{
 		Use:   "reap",
 		Short: "Remove expired users once, then exit",
-		Long: "Ends the access of every user whose time has run out, then exits. Run it from\n" +
-			"cron if you do not use the background service. It fails if any user could not\n" +
-			"be dealt with, or has an expiry that cannot be read; the next run tries again.\n\n" +
+		Long: "Ends the access of every user whose time has run out, then exits. If you do\n" +
+			"not use the background service, run it every minute, for example from cron. It\n" +
+			"fails if any user could not be dealt with, or has an expiry that cannot be read;\n" +
+			"the next run tries again.\n\n" +
 			sourceHelp,
 		Args: usageArgs(cobra.NoArgs),
 		RunE: func(cmd *cobra.Command, _ []string) error {

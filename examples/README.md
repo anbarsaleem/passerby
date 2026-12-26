@@ -7,7 +7,7 @@ Temporary users are only removed while something looks for them. Choose one way:
 | Container | `compose.yaml` | within seconds |
 | systemd service | `jellyttl.service` | within seconds |
 | systemd timer | `jellyttl-reap.service`, `jellyttl-reap.timer` | within about a minute |
-| cron | the line below | at the next run |
+| cron | the line below | within about a minute |
 
 All of them need an API key: in Jellyfin, open Dashboard, then API Keys. The key has full admin rights, so keep it in a file
 that only the service can read. jellyttl refuses a key file that other users can read.
@@ -87,6 +87,8 @@ you looked up.
 ```sh
 jellyttl server add home --url https://jellyfin.example.com --api-key-file PATH_TO_THE_KEY
 ```
+
+This line looks every minute:
 
 ```cron
 * * * * * /usr/local/bin/jellyttl reap >/dev/null
