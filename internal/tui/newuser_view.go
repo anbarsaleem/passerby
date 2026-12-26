@@ -422,7 +422,7 @@ func (s *newUser) viewOutcome(p *page) {
 	}
 }
 
-const localAddress = "Guests outside this network cannot use this address. To save the server's public one,"
+const localAddress = "Guests outside this network probably cannot use this address. To save the server's public one,"
 
 func (s *newUser) viewCard(width, height int) string {
 	if s.task != nil && s.copied == "" {

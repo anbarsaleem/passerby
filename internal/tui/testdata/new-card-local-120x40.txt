@@ -4,7 +4,7 @@
   Done. Send this to your guest:
 
     Address:   http://jellyfin.local:8096
-  Guests outside this network cannot use this address. To save the server's public one, press a in the list.
+  Guests outside this network probably cannot use this address. To save the server's public one, press a in the list.
     User name: sam
     Password:  abcdefghjknprstuwxyzab
     Expires:   2030-01-05 15:04 CET (UTC+01:00)

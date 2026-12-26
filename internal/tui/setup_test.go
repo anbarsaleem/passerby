@@ -340,11 +340,16 @@ func TestQuittingWaitsOnlySoLong(t *testing.T) {
 		release := sync.OnceFunc(func() { close(blocked) })
 		t.Cleanup(release)
 		s, _ := d.u.top().(*setup)
-		d.exec(s.signIn(func(context.Context) (app.SignedIn, error) {
+		d.exec(s.signIn(time.Time{}, func(context.Context) (app.SignedIn, error) {
 			<-blocked
 			return app.SignedIn{}, context.Canceled
 		}))
 		d.until("the sign-in", d.u.jobs.signingIn)
+		want := 1
+		if how == "limit" {
+			d.u.jobs.codeShown(d.clock.Now().Add(time.Hour)) // It may be approved later.
+			want = 2
+		}
 		d.press("ctrl+c")
 		d.see("Cancelling the sign-in")
 		if how == "limit" {
@@ -356,7 +361,7 @@ func TestQuittingWaitsOnlySoLong(t *testing.T) {
 			d.press("ctrl+c")
 		}
 		d.untilEnd()
-		if notes := d.u.jobs.leftovers(); len(notes) != 1 {
+		if notes := d.u.jobs.leftovers(); len(notes) != want {
 			t.Errorf("%s: notes: %q", how, notes)
 		}
 		release()
@@ -437,11 +442,10 @@ func TestAnOpenCodeIsNamed(t *testing.T) {
 	d.seeNot("Problem")
 	d.toPassword()
 	d.press("esc")
-	d.see("How do you want to sign in?")
-	d.seeNot("not approve")
+	d.see("D" + advice) // Trying something else does not close the code.
 	d.press("up")
 	d.toCode()
-	d.seeNot("old code")
+	d.see("Do not approve the old code any more.")
 
 	d.fake.Fail("POST", "/QuickConnect/Initiate", 500)
 	d.press("n")
@@ -456,6 +460,55 @@ func TestAnOpenCodeIsNamed(t *testing.T) {
 	d.untilEnd()
 	if notes := d.u.jobs.leftovers(); len(notes) != 1 || !strings.Contains(notes[0], "d"+advice) {
 		t.Errorf("notes: %q", notes)
+	}
+}
+
+// TestQuittingLaterNamesAnOpenCode: the advice was on a screen that is gone.
+func TestQuittingLaterNamesAnOpenCode(t *testing.T) {
+	const advice, earlier = "do not approve the Quick Connect code any more: if", "an earlier Quick Connect code still works"
+	signIn := func(d *driver) {
+		d.toPassword()
+		d.write("alex")
+		d.press("enter")
+		d.write("correct horse")
+		d.press("enter")
+		d.see("Done. You are signed in")
+	}
+	for name, test := range map[string]struct {
+		before, later func(*driver)
+		note          string
+	}{
+		"at once":               {note: advice},
+		"while typing":          {later: func(d *driver) { d.toPassword() }, note: advice},
+		"at the address again":  {later: func(d *driver) { d.press("esc") }, note: advice},
+		"after another sign-in": {later: signIn, note: earlier},
+		"after a cancel without an answer": {
+			before: func(d *driver) { d.fake.Fail("GET", "/QuickConnect/Connect", 503) },
+			later:  func(d *driver) { d.see("may still be signed in") }, note: advice,
+		},
+		"after it has expired":                        {later: func(d *driver) { d.clock.Advance(time.Hour) }},
+		"after another sign-in, and after it expired": {later: func(d *driver) { signIn(d); d.clock.Advance(time.Hour) }},
+	} {
+		t.Run(name, func(t *testing.T) {
+			d := newDriver(t)
+			d.open(80, 24)
+			d.toMethods()
+			d.toCode()
+			if test.before != nil {
+				test.before(d)
+			}
+			d.press("esc")
+			d.see("How do you want to sign in?")
+			if test.later != nil {
+				test.later(d)
+			}
+			d.press("ctrl+c")
+			d.untilEnd()
+			notes := d.u.jobs.leftovers()
+			if test.note == "" && len(notes) != 0 || test.note != "" && (len(notes) != 1 || !strings.HasPrefix(notes[0], test.note)) {
+				t.Errorf("notes: %q", notes)
+			}
+		})
 	}
 }
 

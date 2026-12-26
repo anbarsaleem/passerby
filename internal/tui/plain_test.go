@@ -178,7 +178,7 @@ func TestPlainUsers(t *testing.T) {
 	contains(t, text, "This gives more than watching", "The name is taken by", `Invalid duration "3 days"`,
 		"Ends: 2030-01-05 18:00 CET (UTC+01:00)", "Type at least one number from 1 to 2", "only 1 of 2: Shows", "in 3d 2h, then disabled",
 		"be signed in on 3 devices", "Warning: no health address", "No user was created.", "Done. The password is shown only now.",
-		"The libraries that the guest can see: - Shows Name", "Guests outside this network cannot use this address.")
+		"The libraries that the guest can see: - Shows Name", "Guests outside this network probably cannot use this address.")
 	contains(t, text[strings.Index(text, "Done."):], "Warning: no health address")
 	u, ok := d.user("sam")
 	if !ok {

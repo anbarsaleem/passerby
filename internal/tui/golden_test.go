@@ -94,21 +94,21 @@ func TestGoldenScreens(t *testing.T) {
 		{"setup-code-replaced", func(d *driver) screen {
 			s := newSetup(d.u)
 			return at(s, stepCode, func() {
-				s.openCode = true
+				s.openUntil = start.Add(time.Minute)
 				s.pending = app.PendingQuickConnect{Code: "482913", Expires: start.Add(4*time.Minute + 32*time.Second)}
 			})
 		}},
 		{"setup-code-replaced-copied", func(d *driver) screen {
 			s := newSetup(d.u)
 			return at(s, stepCode, func() {
-				s.openCode, s.copied = true, true
+				s.openUntil, s.copied = start.Add(time.Minute), true
 				s.pending = app.PendingQuickConnect{Code: "482913", Expires: start.Add(4*time.Minute + 32*time.Second)}
 			})
 		}},
 		{"setup-method-open-code", func(d *driver) screen {
 			s := newSetup(d.u)
 			return at(s, stepMethod, func() {
-				s.flow, s.openCode, s.problem = flow(d, "11.0.1"), true, explain(core.ErrUnavailable)
+				s.flow, s.openUntil, s.problem = flow(d, "11.0.1"), start.Add(time.Minute), explain(core.ErrUnavailable)
 			})
 		}},
 		{"setup-code-expired", func(d *driver) screen {

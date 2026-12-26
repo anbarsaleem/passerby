@@ -84,7 +84,7 @@ func TestFromTheFirstLaunchToAGuest(t *testing.T) {
 	}
 	d.see("Password: " + password)
 	d.see(u.ID)
-	d.see("Guests outside this network cannot use this address.")
+	d.see("Guests outside this network probably cannot use this address.")
 	if _, err := signIn(d, "sam", password); err != nil {
 		t.Errorf("the password on the card is wrong: %v", err)
 	}
