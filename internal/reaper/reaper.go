@@ -40,6 +40,11 @@ type Options struct {
 	DryRun bool
 	// Log may be nil.
 	Log *slog.Logger
+	// Prepare, if set, runs ahead of each pass and returns the server to use. An
+	// error cancels the pass, and Prepare reports it itself.
+	Prepare func(context.Context) (Server, error)
+	// After, if set, gets what each pass of Run returned.
+	After func(Result, error)
 }
 
 // Reaper ends the access of expired users on one server.
@@ -55,7 +60,7 @@ type Reaper struct {
 	open map[string]problem // Already logged and not over yet.
 }
 
-// New makes a Reaper.
+// New makes a Reaper. The server may be nil if there is a Prepare function.
 func New(server Server, clock core.Clock, opts Options) *Reaper {
 	if opts.Interval <= 0 {
 		opts.Interval = defaultInterval
@@ -104,7 +109,10 @@ type Result struct {
 // passes fail, and returns nil once ctx ends.
 func (r *Reaper) Run(ctx context.Context) error {
 	for ctx.Err() == nil {
-		res, _ := r.RunOnce(ctx) // Already logged.
+		res, err := r.RunOnce(ctx) // Already logged.
+		if r.opts.After != nil {
+			r.opts.After(res, err)
+		}
 		// Timers can stand still while the machine sleeps, so never wait long.
 		wait := r.opts.Interval
 		if !res.NextExpiry.IsZero() {
@@ -123,6 +131,13 @@ func (r *Reaper) Run(ctx context.Context) error {
 // RunOnce makes one pass. The error says that the pass could not start or was
 // interrupted. Trouble with single users is only in Result.Failed, so check both.
 func (r *Reaper) RunOnce(ctx context.Context) (Result, error) {
+	if r.opts.Prepare != nil {
+		server, err := r.opts.Prepare(ctx)
+		if err != nil {
+			return Result{}, err
+		}
+		r.server = server
+	}
 	users, err := r.server.ListUsers(ctx)
 	if err != nil {
 		if ctx.Err() == nil {
