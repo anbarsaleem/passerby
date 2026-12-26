@@ -109,6 +109,10 @@ func (u userCLI) create() *cobra.Command {
 			if err != nil {
 				return userInput(err)
 			}
+			if app.LocalAddress(created.Address) {
+				created.Warnings = append(created.Warnings, "guests outside this network probably cannot use this address. "+
+					"If the server has a public one, save it with \"jellyttl server add NAME --url URL\" and create guests with --server NAME")
+			}
 			u.warn(created.Warnings)
 			if flags.json {
 				err = u.printJSON(createdToJSON(created))
@@ -333,6 +337,7 @@ func (u userCLI) confirmRevoke(ctx context.Context, g app.Guest) error {
 	if _, err := fmt.Fprint(u.Err, b.String()); err != nil {
 		return err
 	}
+	dropTyped(u.In)
 	answer := make(chan string, 1)
 	in := bufio.NewReader(u.In)
 	go func() { // Reading cannot be cancelled, so Ctrl+C leaves it behind.

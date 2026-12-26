@@ -1,0 +1,40 @@
+ jellyttl  New user on home: step 4 of 6, libraries
+────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────
+
+  Which libraries may sam see?
+
+    All libraries, also ones that are added later
+  > Only some libraries, which you pick next
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────
+ up/down choose   enter continue   esc go back   ctrl+c quit

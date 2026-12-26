@@ -4,6 +4,7 @@ import (
 	"crypto/rand"
 	"fmt"
 	"math/big"
+	"slices"
 
 	"github.com/anbarsaleem/jellyttl/internal/core"
 )
@@ -144,6 +145,24 @@ func (s *Server) AddLibrary(name, collectionType string) string {
 	l := core.Library{ID: newID(), Name: name, CollectionType: collectionType}
 	s.libraries = append(s.libraries, l)
 	return l.ID
+}
+
+// RemoveLibrary removes a library.
+func (s *Server) RemoveLibrary(id string) {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	s.libraries = slices.DeleteFunc(s.libraries, func(l core.Library) bool { return l.ID == id })
+}
+
+// RenameLibrary changes the name and keeps the id.
+func (s *Server) RenameLibrary(id, name string) {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	for i := range s.libraries {
+		if s.libraries[i].ID == id {
+			s.libraries[i].Name = name
+		}
+	}
 }
 
 // AddItem adds a playable item to a library and returns its id.

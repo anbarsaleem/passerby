@@ -17,6 +17,7 @@ type servers struct {
 	list    []config.Server
 	at      int
 	problem string
+	notice  string
 	call    call
 }
 
@@ -47,6 +48,7 @@ func (s *servers) update(msg tea.Msg) tea.Cmd {
 	if !ok {
 		return nil
 	}
+	s.notice = ""
 	switch key.String() {
 	case "up", "k":
 		s.at = max(0, s.at-1)
@@ -58,6 +60,11 @@ func (s *servers) update(msg tea.Msg) tea.Cmd {
 		s.problem = ""
 		store, name := s.u.opts.Store, s.list[s.at].Name
 		return s.u.run(&s.call, func(context.Context) any { return defaultSaved{store.SetDefault(name)} })
+	case "h":
+		server := s.list[s.at]
+		return s.u.push(newHealthAddress(s.u, server, func(text string) {
+			s.list, s.notice, s.problem = s.u.opts.Store.Servers(), server.Name+": "+text, ""
+		}))
 	case "a":
 		return s.u.push(newSetup(s.u))
 	case "esc":
@@ -69,7 +76,7 @@ func (s *servers) update(msg tea.Msg) tea.Cmd {
 }
 
 func (s *servers) keys() []hint {
-	keys := []hint{{"up/down", "choose"}, {"enter", "open"}, {"d", "make it the default"}, {"a", "add server"}}
+	keys := []hint{{"up/down", "choose"}, {"enter", "open"}, {"d", "make it the default"}, {"h", "health address"}, {"a", "add server"}}
 	if s.current != "" {
 		keys = append(keys, hint{"esc", "go back"})
 	}
@@ -86,7 +93,12 @@ func (s *servers) view(width, height int) string {
 	p.gap()
 	p.problem(s.problem)
 	standard, _ := s.u.opts.Store.Default()
-	rows := max(1, height-len(p.lines)-1)
+	if s.notice != "" {
+		p.styled(good, s.notice)
+		p.gap()
+	}
+	const after = 4 // The position and the health address, in two lines at most.
+	rows := max(1, height-len(p.lines)-after)
 	from := max(0, min(s.at-rows+1, len(s.list)-rows))
 	for i := from; i < min(len(s.list), from+rows); i++ {
 		server := s.list[i]
@@ -104,5 +116,11 @@ func (s *servers) view(width, height int) string {
 	if len(s.list) > rows {
 		p.line(faint.Render(fmt.Sprintf("  Server %d of %d", s.at+1, len(s.list))))
 	}
+	p.gap()
+	health := core.SanitizeTextLimit(s.list[s.at].HealthURL, 100)
+	if health == "" {
+		health = "not set up, press h"
+	}
+	p.item("Background service:", health)
 	return p.String()
 }

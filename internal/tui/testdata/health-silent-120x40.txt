@@ -1,0 +1,40 @@
+ jellyttl  Background service for home
+────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────
+
+  The background service removes users when their time runs out. With its health address, jellyttl can tell whether it
+  is running. If it runs on this computer with its usual settings, the address is:
+    http://127.0.0.1:8098/healthz
+
+  Health address for home
+  Leave it empty to remove the address.
+  > http://127.0.0.1:8098/healthz
+
+  Problem: The background service that removes expired users is not healthy: HTTP status 503.
+  Save this address anyway?
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────
+ y yes, save it anyway   n no, change it   ctrl+c quit

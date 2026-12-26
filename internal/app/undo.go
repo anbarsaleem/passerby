@@ -86,9 +86,9 @@ func (s *Service) undoUnknown(ctx context.Context, p plan, password core.Secret,
 	if err == nil && id != "" {
 		return s.undo(ctx, name, id, cause)
 	}
-	// Not wrapped, for the same reason as in LeftoverError.
-	return fmt.Errorf("it is not known whether user %q was created: %s. %s. "+
+	text := fmt.Sprintf("it is not known whether user %q was created: %s. %s. "+
 		"Look for it in the Jellyfin dashboard and delete it if nobody else made it", name, cause.Error(), state)
+	return &UnsureError{Brief: text, text: text}
 }
 
 // persist tries f a few times with a context that outlives ctx.

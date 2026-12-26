@@ -1,0 +1,40 @@
+ jellyttl  New user on home: step 2 of 6, time
+────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────
+
+  How long may sam watch? The time starts when you create the user.
+
+    1 hour
+    1 day
+    3 days
+    1 week
+  > Another time, which you type
+      > 2030-01-05
+      Type a duration, such as 12h, 3d or 1w2d, or an end, such as 2030-01-31 or 2030-01-31 18:00
+
+  Ends: 2030-01-05 23:59 CET (UTC+01:00), in 3d 8h
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────
+ up/down choose   enter continue   esc go back   ctrl+c quit

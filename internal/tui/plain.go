@@ -23,6 +23,8 @@ var ErrNoMoreInput = errors.New("the input has ended")
 // Prompter asks questions in a terminal, one line at a time.
 type Prompter interface {
 	Line(ctx context.Context, label string) (string, error)
+	// Fresh is Line without what was typed before the question, if possible.
+	Fresh(ctx context.Context, label string) (string, error)
 	// Secret does not show what is typed.
 	Secret(ctx context.Context, label string) (core.Secret, error)
 }
@@ -110,7 +112,7 @@ func (p plain) choose(ctx context.Context, question string, options []string) (i
 }
 
 func (p plain) yes(ctx context.Context, question string) (bool, error) {
-	answer, err := p.ask.Line(ctx, question+" Type yes or no: ")
+	answer, err := p.ask.Fresh(ctx, question+" Type yes or no: ")
 	answer = strings.ToLower(answer)
 	return answer == "y" || answer == "yes", err
 }
@@ -129,7 +131,7 @@ func (p plain) chooseServer(ctx context.Context) (string, error) {
 }
 
 const plainMenu = "What next? Type r to refresh, d for details of a user, n for a new user, e to extend, x to revoke, " +
-	"s to switch server, a to add a server, l to sign in again, h for help, or q to quit."
+	"s to switch server, c for the health address of the background service, a to add a server, l to sign in again, h for help, or q to quit."
 
 // users shows one server until the person picks another, whose name it returns.
 func (p plain) users(ctx context.Context, name string) (string, error) {
@@ -165,8 +167,18 @@ func (p plain) users(ctx context.Context, name string) (string, error) {
 			err = p.page(helpText)
 		case "q":
 			return "", ErrNoMoreInput
-		case "n", "e", "x":
-			err = p.say("This is coming soon here. Until then, quit and use the commands \"jellyttl create\", \"jellyttl extend\" and \"jellyttl revoke\".")
+		case "n":
+			err = p.newUser(ctx, name)
+			refresh = true
+		case "e":
+			err = p.extend(ctx, name, guests)
+			refresh = true
+		case "x":
+			err = p.revoke(ctx, name, guests)
+			refresh = true
+		case "c":
+			err = p.health(ctx, name)
+			service, refresh = nil, true
 		default:
 			err = p.say("That is not one of the choices.")
 		}
@@ -207,7 +219,7 @@ func (p plain) list(ctx context.Context, service *app.Service, name string) (*ap
 	}
 	state := stateOf(service.Health(ctx))
 	return service, guests, p.page(func(out *page) {
-		(&users{u: &ui{opts: p.opts}, state: state, checked: p.opts.Clock.Now()}).viewService(out)
+		(&users{u: &ui{opts: p.opts}, state: state, checked: p.opts.Clock.Now()}).viewService(out, "Type h for help.", "Type c to set it up.")
 		if len(guests) == 0 {
 			out.text("There are no temporary users yet.")
 			return
@@ -227,18 +239,25 @@ func (p plain) list(ctx context.Context, service *app.Service, name string) (*ap
 }
 
 func (p plain) details(ctx context.Context, guests []app.Guest) error {
+	i, err := p.whichGuest(ctx, guests)
+	if err != nil {
+		return err
+	}
+	return p.page(func(out *page) { guestLines(out, p.opts.Clock, guests[i]) })
+}
+
+func (p plain) whichGuest(ctx context.Context, guests []app.Guest) (int, error) {
 	if len(guests) == 0 {
-		return p.say("There are no users to show.")
+		if err := p.say("There are no users to choose from."); err != nil {
+			return 0, err
+		}
+		return 0, errBack
 	}
 	var names []string
 	for _, g := range guests {
 		names = append(names, showName(g.Name)+", ID "+core.SanitizeText(g.ID))
 	}
-	i, err := p.choose(ctx, "Which user?", names)
-	if err != nil {
-		return err
-	}
-	return p.page(func(out *page) { guestLines(out, p.opts.Clock, guests[i]) })
+	return p.choose(ctx, "Which user?", names)
 }
 
 func (p plain) deps() app.SignInDeps {
@@ -365,6 +384,11 @@ func (p plain) signIn(ctx context.Context, flow *app.SignInFlow) error {
 			})
 		case errors.Is(err, ErrNoMoreInput):
 			return err
+		case ctx.Err() != nil && leavesCode(err):
+			if err := p.say("%s", explain(err)); err != nil {
+				return err
+			}
+			return ctx.Err()
 		case ctx.Err() != nil && !leavesToken(err):
 			return ctx.Err()
 		}

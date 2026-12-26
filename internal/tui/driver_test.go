@@ -3,6 +3,7 @@ package tui
 import (
 	"context"
 	"flag"
+	"fmt"
 	"os"
 	"path/filepath"
 	"strings"
@@ -37,14 +38,17 @@ type driver struct {
 	fake  *fakejellyfin.Server
 	store *config.Store
 	admin string
+	dir   string // Of the settings.
 	msgs  chan tea.Msg
 	ended bool
 	seen  strings.Builder // Every screen so far.
+
+	mu     sync.Mutex
+	copied string // What was sent to the clipboard last.
 }
 
-func newStore(t *testing.T) *config.Store {
+func newStore(t *testing.T, dir string) *config.Store {
 	t.Helper()
-	dir := filepath.Join(t.TempDir(), "config")
 	store, err := config.Open(func(name string) string {
 		return map[string]string{"JELLYTTL_CONFIG_DIR": dir}[name]
 	})
@@ -57,8 +61,9 @@ func newStore(t *testing.T) *config.Store {
 // newDriver has no saved server. Call open to start.
 func newDriver(t *testing.T) *driver {
 	t.Helper()
+	dir := filepath.Join(t.TempDir(), "config")
 	d := &driver{
-		t: t, clock: fakeclock.New(start), fake: fakejellyfin.New(t), store: newStore(t), msgs: make(chan tea.Msg, 100),
+		t: t, clock: fakeclock.New(start), fake: fakejellyfin.New(t), dir: dir, store: newStore(t, dir), msgs: make(chan tea.Msg, 100),
 	}
 	d.admin = d.fake.AddUser("alex", "correct horse", true)
 	return d
@@ -84,6 +89,12 @@ func (d *driver) saveWith(add app.NewServer) {
 func (d *driver) open(width, height int) {
 	d.t.Helper()
 	d.u = newUI(context.Background(), Options{Store: d.store, Clock: d.clock, Version: "v1"})
+	d.u.send = func(msg tea.Msg) {
+		select {
+		case d.msgs <- msg:
+		default: // Only for drawing again.
+		}
+	}
 	d.t.Cleanup(func() {
 		d.u.cancel()
 		d.u.jobs.wait(core.RealClock{}, 10*time.Second) // Before the fake server closes.
@@ -104,6 +115,11 @@ func (d *driver) exec(cmd tea.Cmd) {
 				d.exec(c)
 			}
 		default:
+			if fmt.Sprintf("%T", msg) == "tea.setClipboardMsg" {
+				d.mu.Lock()
+				d.copied = fmt.Sprint(msg)
+				d.mu.Unlock()
+			}
 			d.msgs <- msg
 		}
 	}()
@@ -162,13 +178,17 @@ func (d *driver) untilEnd() {
 }
 
 var special = map[string]tea.KeyPressMsg{
-	"enter":  {Code: tea.KeyEnter},
-	"esc":    {Code: tea.KeyEscape},
-	"tab":    {Code: tea.KeyTab},
-	"up":     {Code: tea.KeyUp},
-	"down":   {Code: tea.KeyDown},
-	"end":    {Code: tea.KeyEnd},
-	"ctrl+c": {Code: 'c', Mod: tea.ModCtrl},
+	"enter":     {Code: tea.KeyEnter},
+	"esc":       {Code: tea.KeyEscape},
+	"tab":       {Code: tea.KeyTab},
+	"up":        {Code: tea.KeyUp},
+	"down":      {Code: tea.KeyDown},
+	"end":       {Code: tea.KeyEnd},
+	"backspace": {Code: tea.KeyBackspace},
+	"space":     {Code: tea.KeySpace, Text: " "},
+	"left":      {Code: tea.KeyLeft},
+	"right":     {Code: tea.KeyRight},
+	"ctrl+c":    {Code: 'c', Mod: tea.ModCtrl},
 }
 
 func (d *driver) press(keys ...string) {

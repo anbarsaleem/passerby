@@ -16,7 +16,7 @@
 
   Or let that computer's scheduler run "jellyttl reap" every few minutes.
 
-  This screen can only check the service if it knows its health address. You
+  This screen can only check the service if it knows its health address. To
 
   Lines 1 to 16 of 37. Press the down arrow for more.
 

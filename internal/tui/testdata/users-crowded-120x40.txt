@@ -20,8 +20,8 @@
   ID:       00000000000000000000000000000002
   Note: the time is over, but the account has not been removed yet. Check that the background service is running.
 
-  Extending a user here is coming soon. Until then, quit and run: jellyttl extend 00000000000000000000000000000002 --
-  ttl 1d
+
+
 
 
 

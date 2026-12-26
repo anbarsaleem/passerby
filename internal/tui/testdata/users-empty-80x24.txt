@@ -2,7 +2,7 @@
 ────────────────────────────────────────────────────────────────────────────────
 
   Background service: not set up here, so jellyttl cannot tell whether users
-  are removed in time. Press ? for help.
+  are removed in time. Press s, then h to set it up.
 
   There are no temporary users yet.
 

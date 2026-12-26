@@ -1,0 +1,40 @@
+ jellyttl  First-time setup
+────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────
+
+  Do not approve the old code any more. The new one is:
+
+     █  █  ████  ████  ████    █   ████
+     █  █  █  █     █  █  █   ██      █
+     ████  ████  ████  ████    █    ███
+        █  █  █  █        █    █      █
+        █  ████  ████  ████   ███  ████
+
+     In plain text: 482913
+
+  1. Open Jellyfin in a browser or an app where you are signed in as an administrator.
+  2. Click your user picture at the top right, then Quick Connect.
+  3. Type the code there and confirm. This screen then continues by itself.
+
+  Waiting for you to approve it. The code works for another 4m 32s.
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────
+ n new code   c copy the code   esc sign in another way   ctrl+c quit

@@ -1,0 +1,24 @@
+ jellyttl  Revoke sam
+────────────────────────────────────────────────────────────────────────────────
+
+  jellyttl may not change this account: "sam" (ID
+  00000000000000000000000000000003) is an administrator: the user is not
+  managed by jellyttl. Nothing was changed.
+
+  ID: 00000000000000000000000000000003
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+────────────────────────────────────────────────────────────────────────────────
+ enter look at the user again   esc back to the list   ctrl+c quit

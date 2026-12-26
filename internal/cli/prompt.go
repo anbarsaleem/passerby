@@ -28,6 +28,25 @@ func canPrompt(deps *Deps) bool { return deps.IsTerminal(deps.In) && deps.IsTerm
 // promptLine asks for one line. Check canPrompt first.
 func promptLine(ctx context.Context, deps *Deps, label string) (string, error) {
 	_, _ = fmt.Fprint(deps.Err, label)
+	return typedLine(ctx, deps)
+}
+
+// promptFresh is promptLine for a question that matters: what was typed before
+// the question was there does not answer it.
+func promptFresh(ctx context.Context, deps *Deps, label string) (string, error) {
+	_, _ = fmt.Fprint(deps.Err, label)
+	dropTyped(deps.In)
+	return typedLine(ctx, deps)
+}
+
+// dropTyped forgets what waits in a terminal. It cannot do that for a pipe.
+func dropTyped(in io.Reader) {
+	if file, ok := in.(interface{ Fd() uintptr }); ok && term.IsTerminal(int(file.Fd())) {
+		_ = flushInput(file.Fd()) // The question is still asked.
+	}
+}
+
+func typedLine(ctx context.Context, deps *Deps) (string, error) {
 	line, err := await(ctx, func() (string, error) { return readLine(deps.In) })
 	if err != nil {
 		_, _ = fmt.Fprintln(deps.Err)
@@ -79,7 +98,7 @@ func readHidden(ctx context.Context, fd int) (core.Secret, error) {
 
 // confirm asks a yes or no question. Anything but yes is no.
 func confirm(ctx context.Context, deps *Deps, question string) (bool, error) {
-	answer, err := promptLine(ctx, deps, question+" [y/N] ")
+	answer, err := promptFresh(ctx, deps, question+" [y/N] ")
 	if errors.Is(err, errNoInput) {
 		return false, nil
 	}

@@ -56,18 +56,38 @@ func (u *ui) render() string {
 	case u.quitting:
 		return u.frame("Stopping", u.stopping(), []hint{{"ctrl+c", "stop without waiting"}})
 	case u.tooSmall():
-		text := fmt.Sprintf("This window is too small: %d by %d. jellyttl needs %d by %d. "+
-			"Make it larger, or press Ctrl+C to quit.", u.width, u.height, minWidth, minHeight)
-		return clip(ansi.Wrap(text, u.width, ""), u.width, u.height)
+		return clip(ansi.Wrap(u.smallText(), u.width, ""), u.width, u.height)
 	}
 	s := u.top()
 	hints := s.keys()
 	return u.frame(s.title(), s.view(u.width-2*len(margin), u.bodyHeight(hints)), hints)
 }
 
+func (u *ui) smallText() string {
+	text := fmt.Sprintf("This window is too small: %d by %d. jellyttl needs %d by %d. ", u.width, u.height, minWidth, minHeight)
+	if top, ok := u.top().(holder); ok && top.unseen() {
+		quit := "or press Ctrl+C twice to quit without it. "
+		if top.asked() {
+			quit = "or press Ctrl+C AGAIN to quit without it. "
+		}
+		return "The new user is ready, but you have not copied its password. Make this window larger to see it, " + quit + text
+	}
+	return text + "Make it larger, or press Ctrl+C to quit."
+}
+
+// canAsk reports whether a question before quitting could be read.
+func (u *ui) canAsk() bool {
+	if u.width < 1 || u.height < 1 {
+		return false
+	}
+	return !u.tooSmall() || strings.Count(ansi.Wrap(u.smallText(), u.width, ""), "\n") < u.height
+}
+
 func (u *ui) stopping() string {
 	p := page{width: max(1, u.width-2*len(margin))}
-	if u.jobs.signingIn() {
+	if t := u.jobs.running(); t != nil {
+		t.viewStopping(&p)
+	} else if u.jobs.signingIn() {
 		p.text("Cancelling the sign-in and signing out again, so that nothing stays behind on the server.")
 		p.gap()
 		p.text("This takes a few seconds at most.")
@@ -213,6 +233,11 @@ func (s *scroller) view(lines []string, height int) string {
 		where += "Press the down arrow for more."
 	}
 	return strings.Join(append(shown, "", faint.Render(where)), "\n")
+}
+
+// pinned scrolls the first lines and always shows the last ones.
+func (s *scroller) pinned(top, bottom []string, height int) string {
+	return s.view(top, max(3, height-len(bottom))) + "\n" + strings.Join(bottom, "\n")
 }
 
 // cell cuts or pads text to exactly this many cells.

@@ -103,3 +103,49 @@ func TestPromptSecretRestoresTheTerminal(t *testing.T) {
 		cancel()
 	}
 }
+
+func TestAnswersTypedAheadDoNotConfirm(t *testing.T) {
+	for _, question := range []string{"confirm", "accessible", "revoke"} {
+		keyboard, terminal := openPTY(t)
+		shown := &tuiWatcher{}
+		var e *usersEnv
+		if question == "revoke" {
+			e = newUsersEnv(t)
+			e.guest(t, "sam")
+		}
+		deps := &Deps{In: terminal, Err: terminal, Out: terminal, IsTerminal: func(any) bool { return true }}
+		if _, err := keyboard.WriteString("yes\nyes\n"); err != nil {
+			t.Fatal(err)
+		}
+		go shown.read(keyboard)
+		shown.wait(t, "yes\r\nyes\r\n") // The echo: the lines are waiting now.
+		answered := make(chan string, 1)
+		go func() {
+			switch question {
+			case "confirm":
+				ok, err := confirm(t.Context(), deps, "Sure?")
+				answered <- fmt.Sprint(ok, err)
+			case "accessible":
+				line, err := prompter{deps}.Fresh(t.Context(), "Sure? Type yes or no: ")
+				answered <- fmt.Sprint(line == "yes", err)
+			case "revoke":
+				d := e.deps
+				d.In, d.Err, d.Out, d.IsTerminal = terminal, terminal, terminal, deps.IsTerminal
+				answered <- fmt.Sprint(Run(t.Context(), []string{"revoke", "sam"}, &d) == ExitOK, nil)
+			}
+		}()
+		want := map[string]string{"confirm": "[y/N]", "accessible": "yes or no: ", "revoke": "continue: "}[question]
+		shown.wait(t, want)
+		select {
+		case got := <-answered:
+			t.Fatalf("%s: answered by what was typed before: %s", question, got)
+		case <-time.After(200 * time.Millisecond):
+		}
+		if _, err := keyboard.WriteString("no\n"); err != nil {
+			t.Fatal(err)
+		}
+		if got := <-answered; got != "false <nil>" {
+			t.Errorf("%s: %s", question, got)
+		}
+	}
+}

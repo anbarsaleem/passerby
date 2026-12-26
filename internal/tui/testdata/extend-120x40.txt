@@ -1,0 +1,40 @@
+ jellyttl  Change the end for sam
+────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────
+
+  User: sam
+  ID:   00000000000000000000000000000003
+
+    1 hour more
+  > 1 day more
+    3 days more
+    1 week more
+    Another time, which you type
+
+  Old end: 2030-01-02 18:24 CET (UTC+01:00), in 3h 20m
+  New end: 2030-01-03 18:24 CET (UTC+01:00), in 1d 3h
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────
+ up/down choose   enter save the new end   esc back to the list   ctrl+c quit

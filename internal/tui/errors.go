@@ -15,11 +15,20 @@ import (
 // explain turns an error into a sentence or two for someone who does not know
 // how jellyttl works.
 func explain(err error) string {
+	if unsure, ok := errors.AsType[*app.UnsureError](err); ok {
+		return sentence(core.SanitizeTextLimit(unsure.Brief, maxResultText))
+	}
+	if staysBehind(err) {
+		return sentence(core.SanitizeTextLimit(err.Error(), maxResultText)) // Who and where.
+	}
 	text := core.SanitizeTextLimit(err.Error(), maxErrorText)
-	if leavesToken(err) {
+	if leavesToken(err) || leavesCode(err) {
 		return sentence(text) // Says what to do, so nothing may be left out.
 	}
+	_, unhealthy := errors.AsType[app.HealthError](err)
 	switch {
+	case unhealthy:
+		return sentence(text)
 	case errors.Is(err, app.ErrWrongPassword):
 		return "The user name or the password is wrong. Type both again."
 	case errors.Is(err, app.ErrQuickConnectExpired):
