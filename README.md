@@ -200,8 +200,8 @@ needs a reverse proxy, and some players do not work with it: read [docs/guard.md
 - **Hidden libraries are not secret.** A guest who knows the ID of an item in a library you did not pick can read its title
   and description, but not play it.
 - **Other services can keep a guest.** Some programs next to Jellyfin make an account of their own for anyone who signs in
-  with a Jellyfin account. Seerr (earlier Jellyseerr) does so: a guest could sign in there and request films, and that
-  account stays when the Jellyfin account is gone. In Seerr, open Settings, then Users, and turn off
+  with a Jellyfin account. Seerr (earlier Jellyseerr) does so: a guest could sign in there and request films, and jellyttl
+  does not remove that account at the end. In Seerr, open Settings, then Users, and turn off
   ["Enable New Jellyfin Sign-In"](https://docs.seerr.dev/using-seerr/users/adding-users/). People who already have an
   account there can still sign in. Look for a similar setting in other services, or do not let guests reach them.
 - **Too many wrong passwords lock a guest out.** After 10 in a row, Jellyfin disables the account. jellyttl cannot unlock
