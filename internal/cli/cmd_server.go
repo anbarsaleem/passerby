@@ -72,7 +72,7 @@ func (f *signInFlags) signIn(ctx context.Context, deps *Deps, flow *app.SignInFl
 	showFound(deps, flow)
 	result, err := f.run(ctx, deps, flow)
 	// Run only prints "interrupted" after Ctrl+C, but a token left behind matters.
-	if ctx.Err() != nil && (errors.Is(err, app.ErrStillSignedIn) || errors.Is(err, core.ErrOutcomeUnknown)) {
+	if ctx.Err() != nil && (errors.Is(err, app.ErrStillSignedIn) || errors.Is(err, app.ErrCodeStillOpen) || errors.Is(err, core.ErrOutcomeUnknown)) {
 		warn(deps, "%s", core.SanitizeTextLimit(err.Error(), maxErrorText))
 	}
 	return result, err

@@ -11,8 +11,8 @@ import (
 	"github.com/anbarsaleem/jellyttl/internal/core"
 )
 
-// defaultPolicy is what a new user gets, and what a policy write falls back to
-// for each field it leaves out: full access, apart from admin rights.
+// defaultPolicy is what a policy write falls back to for each field it leaves out:
+// full access, apart from admin rights. A new user gets nearly the same.
 const defaultPolicy = `{
 	"IsAdministrator": false,
 	"IsHidden": true,
@@ -50,6 +50,8 @@ const defaultPolicy = `{
 	"LoginAttemptsBeforeLockout": -1,
 	"MaxActiveSessions": 0,
 	"EnablePublicSharing": true,
+	"BlockedMediaFolders": [],
+	"BlockedChannels": [],
 	"RemoteClientBitrateLimit": 0,
 	"AuthenticationProviderId": "Jellyfin.Server.Implementations.Users.DefaultAuthenticationProvider",
 	"PasswordResetProviderId": "Jellyfin.Server.Implementations.Users.DefaultPasswordResetProvider",
@@ -61,18 +63,22 @@ func newPolicy() core.Policy {
 	if err != nil {
 		panic(err)
 	}
+	p.SetBool(core.FieldEnableLiveTvManagement, false)
 	return p
 }
 
 func newAdminPolicy() core.Policy {
 	p := newPolicy()
-	p.SetBool(core.FieldIsAdministrator, true)
+	for _, f := range []core.BoolField{
+		core.FieldIsAdministrator, core.FieldEnableContentDeletion, core.FieldEnableRemoteControlOfOtherUsers,
+	} {
+		p.SetBool(f, true)
+	}
 	return p
 }
 
 // storedPolicy returns what the server makes of a policy someone sends it.
-// Fields the server does not have are dropped, including BlockedMediaFolders and
-// BlockedChannels, which it accepts and ignores.
+// Fields the server does not have are dropped.
 func storedPolicy(sent map[string]json.RawMessage) (core.Policy, error) {
 	var fields map[string]json.RawMessage
 	if err := json.Unmarshal([]byte(defaultPolicy), &fields); err != nil {
@@ -118,13 +124,21 @@ func storedPolicy(sent map[string]json.RawMessage) (core.Policy, error) {
 
 // storedValue checks that value has the same type as the default.
 func storedValue(name string, def, value json.RawMessage) (json.RawMessage, error) {
-	if name == "AccessSchedules" {
+	switch name {
+	case "BlockedMediaFolders", "BlockedChannels":
+		return def, nil // Accepted and ignored.
+	case "AccessSchedules":
 		var v []map[string]any
 		if err := json.Unmarshal(value, &v); err != nil {
 			return nil, err
 		}
 		if v == nil {
-			return def, nil
+			return nil, errors.New("null")
+		}
+		return value, nil
+	case "SyncPlayAccess":
+		if !slices.Contains([]string{`"CreateAndJoinGroups"`, `"JoinGroups"`, `"None"`}, string(value)) {
+			return nil, errors.New("unknown access")
 		}
 		return value, nil
 	}
@@ -133,6 +147,9 @@ func storedValue(name string, def, value json.RawMessage) (json.RawMessage, erro
 		var items []string
 		if err := json.Unmarshal(value, &items); err != nil {
 			return nil, err
+		}
+		if items == nil && name != "BlockUnratedItems" {
+			return nil, errors.New("null")
 		}
 		if name == "EnabledFolders" || name == "EnabledChannels" {
 			for i, id := range items {

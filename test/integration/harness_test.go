@@ -3,6 +3,7 @@ package integration
 import (
 	"context"
 	"encoding/json"
+	"io"
 	"net/http"
 	"net/http/httptest"
 	"strings"
@@ -39,7 +40,7 @@ func TestLoopbackURL(t *testing.T) {
 
 func TestRefusesServerInUse(t *testing.T) {
 	fake := fakejellyfin.New(t)
-	_, err := setUp(t.Context(), fake.URL(), time.Millisecond)
+	_, err := setUp(t.Context(), fake.URL(), "", time.Millisecond)
 	if err == nil || !strings.Contains(err.Error(), "already set up") {
 		t.Errorf("err = %v", err)
 	}
@@ -58,7 +59,7 @@ func TestDoesNotFollowRedirects(t *testing.T) {
 	defer redirect.Close()
 	ctx, cancel := context.WithTimeout(t.Context(), 100*time.Millisecond)
 	defer cancel()
-	if _, err := setUp(ctx, redirect.URL, 10*time.Millisecond); err == nil {
+	if _, err := setUp(ctx, redirect.URL, "", 10*time.Millisecond); err == nil {
 		t.Error("set up a server that only redirects")
 	}
 	if reached.Load() {
@@ -75,6 +76,8 @@ type newServer struct {
 	name, pw  string
 	completed bool
 	libraries []core.Library
+	paths     []string
+	scans     int
 }
 
 func (n *newServer) ServeHTTP(w http.ResponseWriter, r *http.Request) {
@@ -86,7 +89,8 @@ func (n *newServer) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	in := make(map[string]any)
-	if r.ContentLength > 0 && json.NewDecoder(r.Body).Decode(&in) != nil {
+	body, err := io.ReadAll(r.Body)
+	if err != nil || len(body) > 0 && json.Unmarshal(body, &in) != nil {
 		w.WriteHeader(http.StatusBadRequest)
 		return
 	}
@@ -125,11 +129,22 @@ func (n *newServer) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 		out = map[string]any{"AccessToken": "tok"}
 	case "POST /Library/VirtualFolders":
 		q := r.URL.Query()
+		var options struct {
+			LibraryOptions struct{ PathInfos []struct{ Path string } }
+		}
+		if json.Unmarshal(body, &options) == nil && len(options.LibraryOptions.PathInfos) == 1 {
+			n.paths = append(n.paths, options.LibraryOptions.PathInfos[0].Path)
+		}
 		n.libraries = append(n.libraries, core.Library{ID: "id-" + q.Get("name"), Name: q.Get("name"), CollectionType: q.Get("collectionType")})
+	case "POST /Library/Refresh":
+		n.scans++
 	case "GET /Library/MediaFolders":
 		out = map[string]any{"Items": n.libraries}
 	case "GET /Items":
 		ticks := 0
+		if n.scans == 0 {
+			n.scanning = 1
+		}
 		if n.scanning--; n.scanning < 0 {
 			ticks = 1
 		}
@@ -151,13 +166,16 @@ func TestSetUp(t *testing.T) {
 	n := &newServer{starting: 2, scanning: 2}
 	web := httptest.NewServer(n)
 	defer web.Close()
-	s, err := setUp(t.Context(), web.URL, time.Millisecond)
+	s, err := setUp(t.Context(), web.URL, "", time.Millisecond)
 	if err != nil {
 		t.Fatal(err)
 	}
 	want := "POST /Startup/Configuration, GET /Startup/User, POST /Startup/User, POST /Startup/RemoteAccess, POST /Startup/Complete"
 	if got := strings.Join(n.steps, ", "); got != want {
 		t.Errorf("steps = %s", got)
+	}
+	if got := strings.Join(n.paths, ", "); got != "/media/movies, /media/shows" || n.scans != 1 {
+		t.Errorf("paths = %s, %d scans", got, n.scans)
 	}
 	if s.ID != "abc" || s.Movies.ID != "id-Movies" || s.Shows.CollectionType != "tvshows" || s.Movie != "m" || s.Episode != "e" {
 		t.Errorf("server = %+v", s)
@@ -170,8 +188,20 @@ func TestSetUp(t *testing.T) {
 	}
 
 	// A second run must not touch the same server.
-	if _, err := setUp(t.Context(), web.URL, time.Millisecond); err == nil {
+	if _, err := setUp(t.Context(), web.URL, "", time.Millisecond); err == nil {
 		t.Error("the server was set up twice")
+	}
+}
+
+func TestMediaFolder(t *testing.T) {
+	n := &newServer{}
+	web := httptest.NewServer(n)
+	defer web.Close()
+	if _, err := setUp(t.Context(), web.URL, "/srv/films/", time.Millisecond); err != nil {
+		t.Fatal(err)
+	}
+	if len(n.paths) != 2 || n.paths[0] != "/srv/films/movies" {
+		t.Errorf("paths = %v", n.paths)
 	}
 }
 
@@ -180,7 +210,7 @@ func TestSetUpGivesUp(t *testing.T) {
 	defer web.Close()
 	ctx, cancel := context.WithTimeout(t.Context(), 50*time.Millisecond)
 	defer cancel()
-	if _, err := setUp(ctx, web.URL, time.Millisecond); err == nil {
+	if _, err := setUp(ctx, web.URL, "", time.Millisecond); err == nil {
 		t.Error("expected an error")
 	}
 }

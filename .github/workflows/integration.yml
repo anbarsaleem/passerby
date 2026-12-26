@@ -70,7 +70,24 @@ jobs:
       - name: Run the tests
         env:
           JELLYTTL_TEST_URL: http://127.0.0.1:8096
-        run: go test -tags integration -count 1 -timeout 8m -v ./test/integration/...
+        shell: bash # Fails if a command before a pipe fails.
+        run: go test -tags integration -count 1 -timeout 8m -v ./test/integration/... | tee "$RUNNER_TEMP/tests.log"
+
+      # The only sign of a difference if this version may fail.
+      - name: Name the failed tests
+        if: failure()
+        run: |
+          log="$RUNNER_TEMP/tests.log"
+          [ -f "$log" ] || exit 0
+          failed=$(grep -E '^ *--- FAIL' "$log" || true)
+          [ -n "$failed" ] || failed="No test failed by itself, see the log."
+          {
+            echo "### Jellyfin ${{ matrix.version }} behaves differently"
+            echo '```'
+            echo "$failed"
+            echo '```'
+          } >> "$GITHUB_STEP_SUMMARY"
+          echo "::warning title=Jellyfin ${{ matrix.version }}::$(grep -c . <<< "$failed") line(s) of failed tests, see the summary"
 
       - name: Show the server log
         if: failure()

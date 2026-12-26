@@ -60,7 +60,7 @@ type item struct{ id, name, library string }
 type quickConnect struct {
 	code   string
 	client clientInfo
-	user   *user // Nil until approved.
+	answer map[string]any // Nil until approved.
 	added  time.Time
 }
 
@@ -137,6 +137,10 @@ type call struct {
 func (s *Server) route(pattern string, need access, h func(*call)) {
 	s.mux.HandleFunc(pattern, func(w http.ResponseWriter, r *http.Request) {
 		c := &call{ResponseWriter: w, r: r}
+		if r.Method == http.MethodHead && !strings.HasPrefix(r.URL.Path, "/Videos/") {
+			c.fail(http.StatusMethodNotAllowed) // The mux would take it for a GET.
+			return
+		}
 		if need != public {
 			var ok bool
 			if c.who, ok = s.authenticate(r); !ok {

@@ -30,8 +30,7 @@ func TestSmoke(t *testing.T) {
 	if err != nil || status != http.StatusOK {
 		t.Fatalf("stream: status %d, %v", status, err)
 	}
-	// An MP4 file has its type in bytes 4 to 8.
-	if len(media) < 1000 || string(media[4:8]) != "ftyp" {
+	if !isMP4(media) {
 		t.Errorf("the stream is not the clip: %d bytes", len(media))
 	}
 }

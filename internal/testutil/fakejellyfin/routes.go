@@ -52,15 +52,14 @@ func (s *Server) routes() {
 	s.route("GET /Sessions", signedIn, func(c *call) {
 		list := []any{}
 		for _, x := range s.sessions {
-			if c.who.admin() || x.user == c.who.user() {
+			if c.who.admin() || x.user == nil || x.user == c.who.user() {
 				list = append(list, s.sessionJSON(x))
 			}
 		}
 		c.json(list)
 	})
-	s.route("POST /Sessions/{id}/Playing/Stop", signedIn, s.withSession(func(c *call, x *session) {
-		x.nowPlaying = nil
-		c.done()
+	s.route("POST /Sessions/{id}/Playing/Stop", signedIn, s.withSession(func(c *call, _ *session) {
+		c.done() // It only asks the player to stop.
 	}))
 	s.route("POST /Sessions/{id}/Message", signedIn, s.withSession(func(c *call, _ *session) {
 		var in struct {
@@ -96,6 +95,10 @@ func (s *Server) routes() {
 		c.json(map[string]any{"Items": list, "TotalRecordCount": len(list), "StartIndex": 0})
 	})
 	s.route("GET /Items/{id}", signedIn, s.withItem(func(c *call, i item) {
+		if c.who.user() == nil {
+			c.fail(http.StatusBadRequest) // An API key has to name a user.
+			return
+		}
 		c.json(map[string]any{"Id": i.id, "Name": i.name, "ServerId": s.info.ID, "ParentId": i.library, "MediaType": "Video", "Type": "Movie"})
 	}))
 	s.route("GET /Items/{id}/File", signedIn, s.withItem(serveMedia))
@@ -122,6 +125,10 @@ func (s *Server) routes() {
 
 func (s *Server) withUser(h func(*call, *user)) func(*call) {
 	return func(c *call) {
+		if id := c.id(); !isID(id) || strings.Trim(id, "0") == "" {
+			c.fail(http.StatusBadRequest)
+			return
+		}
 		if u := s.userByID(c.id()); u != nil {
 			h(c, u)
 			return
@@ -130,14 +137,15 @@ func (s *Server) withUser(h func(*call, *user)) func(*call) {
 	}
 }
 
-// withSession lets a user without admin rights reach only their own sessions.
+// withSession lets a user without admin rights reach only their own sessions and
+// those of API keys.
 func (s *Server) withSession(h func(*call, *session)) func(*call) {
 	return func(c *call) {
 		for _, x := range s.sessions {
 			if x.id != c.id() {
 				continue
 			}
-			if !c.who.admin() && x.user != c.who.user() {
+			if !c.who.admin() && x.user != nil && x.user != c.who.user() {
 				c.fail(http.StatusForbidden)
 				return
 			}
@@ -241,8 +249,14 @@ func (s *Server) setPolicy(c *call, u *user) {
 	c.done()
 }
 
+// deleteUser signs the user out even if it then refuses to delete them.
 func (s *Server) deleteUser(c *call, u *user) {
-	if len(s.users) == 1 || u.admin() && s.admins() == 1 {
+	s.endSessions(func(x *session) bool { return x.user == u })
+	switch {
+	case len(s.users) == 1:
+		c.fail(http.StatusInternalServerError)
+		return
+	case u.admin() && s.admins() == 1:
 		c.fail(http.StatusBadRequest)
 		return
 	}
@@ -252,11 +266,6 @@ func (s *Server) deleteUser(c *call, u *user) {
 
 func (s *Server) removeUser(u *user) {
 	s.endSessions(func(x *session) bool { return x.user == u })
-	for secret, q := range s.quickConnect {
-		if q.user == u {
-			delete(s.quickConnect, secret)
-		}
-	}
 	s.users = slices.DeleteFunc(s.users, func(x *user) bool { return x == u })
 }
 
@@ -270,6 +279,15 @@ func (s *Server) admins() int {
 	return n
 }
 
+// date writes up to seven decimals, and all seven if they are zeros, as the server does.
+func date(t time.Time) string {
+	t = t.UTC().Truncate(100 * time.Nanosecond)
+	if t.Nanosecond() == 0 {
+		return t.Format("2006-01-02T15:04:05.0000000Z")
+	}
+	return t.Format("2006-01-02T15:04:05.9999999Z")
+}
+
 func (s *Server) userJSON(u *user) map[string]any {
 	out := map[string]any{
 		"Name": u.name, "ServerId": s.info.ID, "Id": u.id, "EnableAutoLogin": false,
@@ -278,10 +296,10 @@ func (s *Server) userJSON(u *user) map[string]any {
 		"Policy":        u.policy,
 	}
 	if !u.lastLogin.IsZero() {
-		out["LastLoginDate"] = u.lastLogin.UTC()
+		out["LastLoginDate"] = date(u.lastLogin)
 	}
 	if !u.lastActivity.IsZero() {
-		out["LastActivityDate"] = u.lastActivity.UTC()
+		out["LastActivityDate"] = date(u.lastActivity)
 	}
 	return out
 }
@@ -290,7 +308,7 @@ func (s *Server) sessionJSON(x *session) map[string]any {
 	out := map[string]any{
 		"Id": x.id, "ServerId": s.info.ID, "Client": x.client.client, "ApplicationVersion": x.client.version,
 		"DeviceId": x.client.deviceID, "DeviceName": x.client.device, "RemoteEndPoint": "192.0.2.10",
-		"LastActivityDate": x.last.UTC(), "IsActive": true, "UserId": strings.Repeat("0", 32),
+		"LastActivityDate": date(x.last), "IsActive": true, "UserId": strings.Repeat("0", 32),
 		"PlayState": map[string]any{"CanSeek": x.nowPlaying != nil, "IsPaused": false},
 	}
 	if x.user != nil {
