@@ -4,6 +4,7 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"regexp"
 	"strings"
 	"time"
 
@@ -30,6 +31,8 @@ var (
 	ErrSetupUnfinished     = errors.New("the server's setup wizard is not finished: complete it in a browser first")
 	ErrQuickConnectOff     = errors.New("Quick Connect is turned off on this server") //nolint:staticcheck // A product name.
 	ErrQuickConnectExpired = errors.New("the Quick Connect code expired before it was approved")
+	ErrBadCode             = errors.New("the server sent a Quick Connect code that does not look like one")
+	ErrServerChanged       = errors.New("the saved server was changed by another jellyttl, try again")
 	ErrWrongPassword       = errors.New("the user name or password is wrong")
 	// ErrStillSignedIn means a new token could not be revoked again.
 	ErrStillSignedIn = errors.New(`the new sign-in was not saved, but it stays valid until you remove the device "jellyttl" in the server's dashboard`)
@@ -42,6 +45,20 @@ type Inspection struct {
 	Info core.ServerInfo
 	// Tested is false for a version jellyttl is not tested with. Only warn then.
 	Tested bool
+}
+
+var (
+	plainVersion = regexp.MustCompile(`^[A-Za-z0-9.+-]{1,32}$`)
+	plainCode    = regexp.MustCompile(`^[A-Za-z0-9-]{1,16}$`)
+)
+
+// DisplayVersion returns a server's version for showing. Free text could pose as
+// a prompt.
+func DisplayVersion(version string) string {
+	if !plainVersion.MatchString(version) {
+		return "unknown version"
+	}
+	return version
 }
 
 // Inspect checks an address and reads the server's details without a credential.
@@ -93,11 +110,14 @@ func checkServerID(ctx context.Context, client *jellyfin.Client, want string) er
 	return nil
 }
 
-// SignInDeps is what signing in needs. Version is jellyttl's own.
+// SignInDeps is what signing in and out needs. Version is jellyttl's own.
 type SignInDeps struct {
 	Store   *config.Store
 	Clock   core.Clock
 	Version string
+	// OnCancel, if set, is called when ctx has ended but a sign-out still has to
+	// finish. It may be called more than once, and from another goroutine.
+	OnCancel func()
 }
 
 // NewServer describes a server to add. HealthURL may be empty.
@@ -199,7 +219,7 @@ func (f *SignInFlow) Found() Inspection { return f.found }
 // Server returns the server as it will be saved, without the account.
 func (f *SignInFlow) Server() config.Server { return f.server }
 
-// PendingQuickConnect is a code that waits for approval. Code is untrusted text.
+// PendingQuickConnect is a code that waits for approval.
 type PendingQuickConnect struct {
 	Code    string
 	Expires time.Time
@@ -218,6 +238,9 @@ func (f *SignInFlow) StartQuickConnect(ctx context.Context) (PendingQuickConnect
 	request, err := f.client.InitiateQuickConnect(ctx)
 	if err != nil {
 		return PendingQuickConnect{}, quickConnectError(err)
+	}
+	if !plainCode.MatchString(request.Code) {
+		return PendingQuickConnect{}, ErrBadCode
 	}
 	return PendingQuickConnect{
 		Code: request.Code, Expires: f.deps.Clock.Now().Add(quickConnectLifetime), secret: request.Secret,
@@ -247,20 +270,33 @@ func (f *SignInFlow) waitForApproval(ctx context.Context, pending PendingQuickCo
 		if !f.deps.Clock.Now().Before(pending.Expires) {
 			return ErrQuickConnectExpired
 		}
-		approved, err := f.client.QuickConnectApproved(ctx, pending.secret)
+		approved, err := f.poll(ctx, pending)
 		switch {
 		case ctx.Err() != nil:
 			return ctx.Err()
 		case errors.Is(err, core.ErrUnavailable) && failures+1 < maxPollFailures:
 			failures++
 		case err != nil:
-			return quickConnectError(err)
+			return err
 		case approved:
 			return nil
 		default:
 			failures = 0
 		}
 	}
+}
+
+// poll checks the server before each use of the secret, also the one that follows
+// an approval.
+func (f *SignInFlow) poll(ctx context.Context, pending PendingQuickConnect) (bool, error) {
+	if err := checkServerID(ctx, f.client, f.server.ServerID); err != nil {
+		return false, err
+	}
+	approved, err := f.client.QuickConnectApproved(ctx, pending.secret)
+	if err != nil || !approved {
+		return false, quickConnectError(err)
+	}
+	return true, checkServerID(ctx, f.client, f.server.ServerID)
 }
 
 func quickConnectError(err error) error {
@@ -315,7 +351,9 @@ func (f *SignInFlow) exchange(ctx context.Context, signIn func(context.Context) 
 	// Giving up halfway could lose an answer that holds a live token.
 	patient, stop := outlive(ctx)
 	defer stop()
+	announced := announce(ctx, f.deps.OnCancel)
 	in, err := signIn(patient)
+	announced()
 	if err != nil {
 		if errors.Is(err, core.ErrUnavailable) || errors.Is(err, core.ErrPolicyField) {
 			err = fmt.Errorf("%w; %w: if the server's dashboard shows a new device \"jellyttl\", remove it", err, core.ErrOutcomeUnknown)
@@ -338,7 +376,7 @@ func (f *SignInFlow) exchange(ctx context.Context, signIn func(context.Context) 
 		result, err = f.verifyAndSave(ctx, client, credential)
 	}
 	if err != nil {
-		if outErr := signOut(ctx, client); outErr != nil {
+		if outErr := signOut(ctx, client, f.deps.OnCancel); outErr != nil {
 			err = fmt.Errorf("%w; %w (%w)", err, ErrStillSignedIn, outErr)
 		}
 		return SignedIn{}, err
@@ -356,8 +394,27 @@ func outlive(ctx context.Context) (context.Context, context.CancelFunc) {
 	}
 }
 
+// announce calls notice if ctx ends before the returned function is called.
+func announce(ctx context.Context, notice func()) (done func()) {
+	if notice == nil {
+		return func() {}
+	}
+	// In its own goroutine, so that a stuck terminal cannot hold up a sign-out.
+	finished := make(chan struct{})
+	stop := context.AfterFunc(ctx, func() {
+		defer close(finished)
+		notice()
+	})
+	return func() {
+		if !stop() {
+			<-finished
+		}
+	}
+}
+
 // signOut works even if ctx has ended. A token that is already invalid is fine.
-func signOut(ctx context.Context, client *jellyfin.Client) error {
+func signOut(ctx context.Context, client *jellyfin.Client, onCancel func()) error {
+	defer announce(ctx, onCancel)()
 	ctx, cancel := context.WithTimeout(context.WithoutCancel(ctx), afterCancel)
 	defer cancel()
 	if err := client.Logout(ctx); err != nil && !errors.Is(err, core.ErrUnauthorized) {
@@ -409,7 +466,7 @@ func (f *SignInFlow) current() (config.Server, core.Credential, error) {
 		return config.Server{}, core.Credential{}, err
 	}
 	if old.URL != f.server.URL || old.ServerID != f.server.ServerID || old.AllowInsecure != f.server.AllowInsecure {
-		return config.Server{}, core.Credential{}, errors.New("the saved server was changed during the sign-in, try again")
+		return config.Server{}, core.Credential{}, ErrServerChanged
 	}
 	return old, credential, nil
 }
@@ -433,7 +490,7 @@ func (f *SignInFlow) signOutOld(ctx context.Context, old config.Server, credenti
 	if err != nil {
 		return err
 	}
-	return signOut(ctx, client)
+	return signOut(ctx, client, f.deps.OnCancel)
 }
 
 // Removed says what happened to the credential of a forgotten server.
@@ -445,36 +502,44 @@ type Removed struct {
 	WasDefault bool
 }
 
-// RemoveServer signs a user token out if it can, then forgets the server.
-func RemoveServer(ctx context.Context, store *config.Store, name, version string) (Removed, error) {
-	server, credential, err := loadServer(store, name)
+// RemoveServer signs a user token out if it can, then forgets the server. If the
+// saved entry changes meanwhile, it stays: its new token has not been signed out.
+func RemoveServer(ctx context.Context, deps SignInDeps, name string) (Removed, error) {
+	server, credential, err := loadServer(deps.Store, name)
 	if err != nil {
 		return Removed{}, fmt.Errorf("server %q: %w", name, err)
 	}
 	removed := Removed{Kind: credential.Kind}
-	if current, err := store.Default(); err == nil {
+	if current, err := deps.Store.Default(); err == nil {
 		removed.WasDefault = current.Name == name
 	}
 	if credential.Kind == core.CredentialUserToken {
-		removed.SignOutErr = checkAndSignOut(ctx, server, credential, version)
+		removed.SignOutErr = checkAndSignOut(ctx, deps, server, credential)
 	}
 	// Someone who gave up before the sign-out still has the server.
 	if removed.SignOutErr != nil && ctx.Err() != nil {
 		return Removed{}, ctx.Err()
 	}
-	if err := store.Remove(name); err != nil {
+	now, nowCredential, err := loadServer(deps.Store, name)
+	if err == nil && (now != server || nowCredential.Kind != credential.Kind || !nowCredential.Token.Equal(credential.Token)) {
+		err = fmt.Errorf("%w: it is still saved", ErrServerChanged)
+	}
+	if err != nil {
+		return Removed{}, fmt.Errorf("server %q: %w", name, err)
+	}
+	if err := deps.Store.Remove(name); err != nil {
 		return Removed{}, fmt.Errorf("server %q: %w", name, err)
 	}
 	return removed, nil
 }
 
-func checkAndSignOut(ctx context.Context, server config.Server, credential core.Credential, version string) error {
-	client, err := newClient(server, credential, version)
+func checkAndSignOut(ctx context.Context, deps SignInDeps, server config.Server, credential core.Credential) error {
+	client, err := newClient(server, credential, deps.Version)
 	if err != nil {
 		return err
 	}
 	if err := checkServerID(ctx, client, server.ServerID); err != nil {
 		return err
 	}
-	return signOut(ctx, client)
+	return signOut(ctx, client, deps.OnCancel)
 }

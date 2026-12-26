@@ -222,7 +222,7 @@ func TestSecretsOnTheCommandLineAreNotEchoed(t *testing.T) {
 	e := newServerEnv(t)
 	for _, extra := range [][]string{
 		{"--password=" + testPassword}, {"--password", testPassword}, {"-p" + testPassword}, {"--api-key=" + testPassword},
-		{testPassword}, {"--password", "--api-key-file", testPassword}, {"--api-key-file", ""},
+		{testPassword}, {"--password", "--api-key-file", testPassword}, {"--api-key-file", ""}, {"--=" + testPassword},
 	} {
 		for _, command := range [][]string{{"server", "add", "home", "--url", e.fake.URL()}, {"server", "login", "home"}} {
 			e.want(e.run("", append(command, extra...)...), ExitUsage, "", "help")
@@ -244,12 +244,12 @@ func TestServerAddAddresses(t *testing.T) {
 	e.want(e.run("", append(add, "nonsense")...), ExitFailure, "", "health address")
 
 	info := e.fake.Info()
-	info.Version, info.Name = "10.11.5", "Evil\x1b[31m"
+	info.Version, info.Name = "10.11.5", "Evil\x1b[31m"+strings.Repeat("x", 100)
 	e.fake.SetInfo(info)
 	r := e.run("", append(add, "http://127.0.0.1:1/health/")...)
 	e.want(r, ExitOK, "Added", "tested with Jellyfin 12.4, not with 10.11.5")
 	e.want(r, ExitOK, "Added", "Warning: this address uses plain HTTP")
-	if strings.Contains(r.err, "\x1b") || !strings.Contains(r.err, `"Evil"`) {
+	if strings.Contains(r.err, "\x1b") || !strings.Contains(r.err, `"Evil`+strings.Repeat("x", 55)+`…"`) {
 		t.Errorf("the server's name was not cleaned: %q", r.err)
 	}
 	if server, _ := e.store().Server("home"); server.HealthURL != "http://127.0.0.1:1/health" || !server.AllowInsecure {
@@ -296,7 +296,11 @@ func TestATokenLeftBehindIsReportedAfterCtrlC(t *testing.T) {
 	e.fake.Fail("POST", "/Sessions/Logout", http.StatusInternalServerError)
 	wait := e.start(ctx, strings.NewReader("alex\n"+testPassword+"\n"), true, nil,
 		"server", "add", "home", "--url", e.fake.URL(), "--password")
-	e.want(wait(), ExitInterrupted, "", "it stays valid until you remove the device")
+	r := wait()
+	e.want(r, ExitInterrupted, "", "it stays valid until you remove the device")
+	if strings.Count(r.err, "Cancelling, waiting for the sign-out to finish...\n") != 1 {
+		t.Errorf("got %q", r.err)
+	}
 }
 
 func TestServerLogin(t *testing.T) {
@@ -413,5 +417,33 @@ func TestServerRemove(t *testing.T) {
 	e.want(e.run("", "server", "remove", "down", "--yes"), ExitOK, "Removed", "stays valid until you revoke it")
 	if len(e.store().Servers()) != 0 {
 		t.Error("a server was kept")
+	}
+}
+
+func TestNoCommandEchoesAFlagValue(t *testing.T) {
+	e := newServerEnv(t)
+	for want, args := range map[string][]string{
+		"--json takes no value":  {"whoami", "--json=" + testPassword},
+		"--server needs a value": {"whoami", "--server"},
+		"unknown short flag":     {"version", "-x" + testPassword},
+		"a flag is malformed":    {"--=" + testPassword},
+	} {
+		e.want(e.run("", args...), ExitUsage, "", want)
+	}
+}
+
+func TestAStrangeVersionIsNotShown(t *testing.T) {
+	e := newServerEnv(t)
+	path, _ := e.keyFile()
+	info := e.fake.Info()
+	info.Version = "1. Password:"
+	e.fake.SetInfo(info)
+	for _, r := range []result{
+		e.run("", "server", "add", "home", "--url", e.fake.URL(), "--api-key-file", path),
+		e.run("", "whoami"), e.run("", "whoami", "--json"),
+	} {
+		if r.code != ExitOK || strings.Contains(r.out+r.err, "Password") || !strings.Contains(r.out+r.err, "unknown version") {
+			t.Errorf("got %+v", r)
+		}
 	}
 }

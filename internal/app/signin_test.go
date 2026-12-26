@@ -6,6 +6,7 @@ import (
 	"errors"
 	"fmt"
 	"net/http"
+	"net/http/httptest"
 	"os"
 	"path/filepath"
 	"strings"
@@ -88,6 +89,13 @@ func (e *signInEnv) requests(path string) int {
 		}
 	}
 	return n
+}
+
+// becomeAnother swaps in a server with another ID behind the same address.
+func (e *signInEnv) becomeAnother() {
+	other := e.fake.Info()
+	other.ID = "other"
+	e.fake.SetInfo(other)
 }
 
 func (e *signInEnv) wantNothingSaved() {
@@ -402,6 +410,13 @@ func TestQuickConnectProblems(t *testing.T) {
 }
 
 func TestQuickConnectSurvivesAShortOutage(t *testing.T) {
+	for _, path := range []string{infoPath, "/QuickConnect/Connect"} {
+		testQuickConnectOutage(t, path)
+	}
+}
+
+func testQuickConnectOutage(t *testing.T, path string) {
+	t.Helper()
 	for _, outage := range []int{maxPollFailures - 1, maxPollFailures} {
 		e := newSignInEnv(t)
 		flow := e.add("home")
@@ -411,7 +426,7 @@ func TestQuickConnectSurvivesAShortOutage(t *testing.T) {
 		}
 		e.fake.ApproveQuickConnect(pending.Code, e.admin)
 		for range outage {
-			e.fake.Fail("GET", "/QuickConnect/Connect", http.StatusServiceUnavailable)
+			e.fake.Fail("GET", path, http.StatusServiceUnavailable)
 		}
 		wait := e.finish(t.Context(), flow, pending)
 		for range maxPollFailures {
@@ -419,7 +434,7 @@ func TestQuickConnectSurvivesAShortOutage(t *testing.T) {
 			e.clock.Advance(quickConnectPoll)
 		}
 		if _, err := wait(); errors.Is(err, core.ErrUnavailable) != (outage == maxPollFailures) {
-			t.Errorf("%d failures: %v", outage, err)
+			t.Errorf("%s, %d failures: %v", path, outage, err)
 		}
 	}
 }
@@ -645,7 +660,7 @@ func TestRemoveServer(t *testing.T) {
 			if tc.act != nil {
 				tc.act(e)
 			}
-			got, err := RemoveServer(t.Context(), e.store, "home", "v1")
+			got, err := RemoveServer(t.Context(), e.deps(), "home")
 			if err != nil || got.Kind != tc.want.kind || !errors.Is(got.SignOutErr, tc.want.err) || !got.WasDefault {
 				t.Errorf("got %+v, %v", got, err)
 			}
@@ -665,7 +680,7 @@ func TestCancelledRemoveKeepsTheServer(t *testing.T) {
 	ctx, cancel := context.WithCancel(t.Context())
 	defer cancel()
 	e.fake.Before("GET", infoPath, cancel)
-	if _, err := RemoveServer(ctx, e.store, "home", "v1"); !errors.Is(err, context.Canceled) {
+	if _, err := RemoveServer(ctx, e.deps(), "home"); !errors.Is(err, context.Canceled) {
 		t.Errorf("got %v", err)
 	}
 	if _, err := Connect(t.Context(), e.store, "home", "v1"); err != nil {
@@ -688,6 +703,111 @@ func TestNothingIsSavedOnceTheContextHasEnded(t *testing.T) {
 	}
 	ctx := endedContext{context.WithoutCancel(t.Context())}
 	if _, err := flow.verifyAndSave(ctx, client, key); !errors.Is(err, context.Canceled) || e.requests(adminPath) != 1 {
+		t.Errorf("got %v", err)
+	}
+	e.wantNothingSaved()
+}
+
+func TestQuickConnectStopsWhenTheServerIsSwapped(t *testing.T) {
+	const poll = "/QuickConnect/Connect"
+	for name, polls := range map[string]int{"while waiting": 0, "after the approval": 1} {
+		e := newSignInEnv(t)
+		flow := e.add("home")
+		pending, err := flow.StartQuickConnect(t.Context())
+		if err != nil {
+			t.Fatal(err)
+		}
+		e.fake.ApproveQuickConnect(pending.Code, e.admin)
+		if polls == 0 {
+			e.becomeAnother()
+		} else {
+			e.fake.Before("GET", poll, e.becomeAnother)
+		}
+		wait := e.finish(t.Context(), flow, pending)
+		e.clock.WaitForTimers(t, 1)
+		e.clock.Advance(quickConnectPoll)
+		if _, err := wait(); !errors.Is(err, core.ErrServerMismatch) {
+			t.Errorf("%s: %v", name, err)
+		}
+		if e.requests(poll) != polls || e.requests(quickPath) != 0 {
+			t.Errorf("%s: the other server got the secret", name)
+		}
+		e.wantNothingSaved()
+	}
+}
+
+func TestQuickConnectCodeMustLookLikeOne(t *testing.T) {
+	for code, ok := range map[string]bool{
+		"123456": true, "AB-12": true, "": false, "12345678901234567": false,
+		"1\nPassword:": false, "Password: ": false, "12\u00e9": false,
+	} {
+		server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+			var answer any = true
+			switch r.URL.Path {
+			case infoPath:
+				answer = map[string]any{"Id": "id", "Version": "12.4.0", "StartupWizardCompleted": true}
+			case "/QuickConnect/Initiate":
+				answer = map[string]any{"Code": code, "Secret": "secret"}
+			}
+			_ = json.NewEncoder(w).Encode(answer)
+		}))
+		e := newSignInEnv(t)
+		flow, err := BeginAdd(t.Context(), e.deps(), NewServer{Name: "home", URL: server.URL})
+		if err != nil {
+			t.Fatal(err)
+		}
+		pending, err := flow.StartQuickConnect(t.Context())
+		if (err == nil) != ok || ok && pending.Code != code || err != nil && strings.Contains(err.Error(), "Password") {
+			t.Errorf("%q: got %q, %v", code, pending.Code, err)
+		}
+		server.Close()
+	}
+}
+
+func TestDisplayVersion(t *testing.T) {
+	for version, want := range map[string]string{
+		"12.4.0": "12.4.0", "12.5.0-rc1+build": "12.5.0-rc1+build", "": "unknown version",
+		"1. Password:": "unknown version", "12.4\n": "unknown version", strings.Repeat("1", 33): "unknown version",
+	} {
+		if got := DisplayVersion(version); got != want {
+			t.Errorf("%q: got %q", version, got)
+		}
+	}
+}
+
+func TestRemoveKeepsAnEntryThatChangedMeanwhile(t *testing.T) {
+	e := newSignInEnv(t)
+	save(t, e.store, "home", e.fake.URL(), e.fake.Info().ID, core.CredentialUserToken, e.fake.AddSession(e.admin, "old").Token)
+	before, _ := e.store.Server("home")
+	token := e.fake.AddSession(e.admin, "new").Token
+	// Only the token differs, which is the hardest change to notice.
+	e.fake.Before("POST", logoutPath, func() {
+		_ = openStoreIn(t, e.dir).Save(before, core.Credential{Kind: core.CredentialUserToken, Token: token})
+	})
+	if _, err := RemoveServer(t.Context(), e.deps(), "home"); !errors.Is(err, ErrServerChanged) {
+		t.Errorf("got %v", err)
+	}
+	if _, err := Connect(t.Context(), e.store, "home", "v1"); err != nil {
+		t.Errorf("the new sign-in is lost: %v", err)
+	}
+}
+
+func TestCancelNoticeDoesNotDelayTheSignOut(t *testing.T) {
+	e := newSignInEnv(t)
+	flow := e.add("home")
+	signedOut := make(chan struct{})
+	flow.deps.OnCancel = func() { // Like a terminal that is stuck until then.
+		select {
+		case <-signedOut:
+		case <-time.After(5 * time.Second):
+			t.Error("the sign-out waits for the notice")
+		}
+	}
+	ctx, cancel := context.WithCancel(t.Context())
+	defer cancel()
+	e.fake.Before("GET", adminPath, cancel)
+	e.fake.Before("POST", logoutPath, func() { close(signedOut) })
+	if _, err := flow.SignInWithPassword(ctx, "alex", core.NewSecret("pw")); !errors.Is(err, context.Canceled) {
 		t.Errorf("got %v", err)
 	}
 	e.wantNothingSaved()

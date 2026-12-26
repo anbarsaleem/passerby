@@ -6,6 +6,7 @@ import (
 	"errors"
 	"fmt"
 	"io"
+	"sync"
 	"text/tabwriter"
 
 	"github.com/spf13/cobra"
@@ -23,26 +24,7 @@ func serverCommands(deps *Deps) []*cobra.Command {
 		serverUseCommand(deps),
 		serverRemoveCommand(deps),
 	)
-	server.SetFlagErrorFunc(flagError)
 	return []*cobra.Command{server, whoamiCommand(deps)}
-}
-
-// flagError keeps what was typed out of the message, since someone may try
-// --password=SECRET.
-func flagError(_ *cobra.Command, err error) error {
-	if bad, ok := errors.AsType[interface {
-		error
-		GetValue() string
-	}](err); ok && bad.GetValue() != "" {
-		return usageError{errors.New("a flag that takes no value was given one: passwords and keys are never accepted on the command line")}
-	}
-	if short, ok := errors.AsType[interface {
-		error
-		GetSpecifiedShortnames() string
-	}](err); ok && short.GetSpecifiedShortnames() != "" {
-		return usageError{errors.New("unknown short flag")}
-	}
-	return usageError{err}
 }
 
 // signInFlags choose how to sign in. Quick Connect is the default.
@@ -118,7 +100,7 @@ func (f *signInFlags) run(ctx context.Context, deps *Deps, flow *app.SignInFlow)
 	if err != nil {
 		return app.SignedIn{}, err
 	}
-	progress(deps, "Quick Connect code: %s", core.SanitizeText(pending.Code))
+	progress(deps, "Quick Connect code: %s", pending.Code)
 	progress(deps, "Enter it in a Jellyfin app where you are signed in as an administrator, under your user's Quick Connect.")
 	progress(deps, "Waiting for up to 5 minutes. Press Ctrl+C to stop.")
 	return flow.FinishQuickConnect(ctx, pending)
@@ -138,9 +120,9 @@ func signInWithPassword(ctx context.Context, deps *Deps, flow *app.SignInFlow) (
 
 func showFound(deps *Deps, flow *app.SignInFlow) {
 	found := flow.Found()
-	version := core.SanitizeText(found.Info.Version)
-	progress(deps, "Found %q, Jellyfin %s, server ID %s",
-		core.SanitizeText(found.Info.Name), version, core.SanitizeText(found.Info.ID))
+	version := app.DisplayVersion(found.Info.Version)
+	progress(deps, "Found %q, Jellyfin %s, server ID %q",
+		core.SanitizeTextLimit(found.Info.Name, maxServerName), version, core.SanitizeText(found.Info.ID))
 	if !found.Tested {
 		warn(deps, "jellyttl is tested with Jellyfin %s, not with %s", app.TestedVersion, version)
 	}
@@ -149,8 +131,14 @@ func showFound(deps *Deps, flow *app.SignInFlow) {
 	}
 }
 
+// maxServerName leaves no room for a server's name to pose as other output.
+const maxServerName = 60
+
 func signInDeps(deps *Deps, store *config.Store) app.SignInDeps {
-	return app.SignInDeps{Store: store, Clock: deps.Clock, Version: deps.Version.Version}
+	return app.SignInDeps{
+		Store: store, Clock: deps.Clock, Version: deps.Version.Version,
+		OnCancel: sync.OnceFunc(func() { progress(deps, "Cancelling, waiting for the sign-out to finish...") }),
+	}
 }
 
 func serverAddCommand(deps *Deps) *cobra.Command {
@@ -337,7 +325,7 @@ func serverRemoveCommand(deps *Deps) *cobra.Command {
 					return errors.New("nothing was removed")
 				}
 			}
-			removed, err := app.RemoveServer(ctx, store, name, deps.Version.Version)
+			removed, err := app.RemoveServer(ctx, signInDeps(deps, store), name)
 			if err != nil {
 				return err
 			}
@@ -397,7 +385,7 @@ func whoamiCommand(deps *Deps) *cobra.Command {
 			}
 			who := whoamiJSON{
 				Server: conn.Server.Name, URL: core.SanitizeTextLimit(conn.Server.URL, maxErrorText), ServerID: conn.Server.ServerID,
-				ServerName: core.SanitizeText(info.Name), Version: core.SanitizeText(info.Version),
+				ServerName: core.SanitizeTextLimit(info.Name, maxServerName), Version: app.DisplayVersion(info.Version),
 				Credential: core.CredentialUserToken, UserID: conn.Identity.UserID, UserName: core.SanitizeText(conn.Identity.UserName),
 			}
 			if conn.Identity.IsAPIKey {
@@ -410,32 +398,13 @@ func whoamiCommand(deps *Deps) *cobra.Command {
 			if conn.Identity.IsAPIKey {
 				signedIn, kind = "none", "API key"
 			}
-			return printLine(deps, "Server:     %s (%s)\nJellyfin:   %q, version %s, ID %s\nAccount:    %s\nCredential: %s",
+			return printLine(deps, "Server:     %s (%s)\nJellyfin:   %q, %s, ID %s\nAccount:    %s\nCredential: %s",
 				who.Server, who.URL, who.ServerName, who.Version, who.ServerID, signedIn, kind)
 		},
 	}
 	cmd.Flags().BoolVar(&asJSON, "json", false, "print JSON")
 	cmd.Flags().StringVar(&name, "server", "", "use this saved server instead of the default")
 	return cmd
-}
-
-// connectHint adds the command that solves a failed app.Connect, if there is one.
-// name is what was given to Connect.
-func connectHint(err error, store *config.Store, name string) error {
-	switch {
-	case errors.Is(err, config.ErrNoDefault):
-		return fmt.Errorf("%w: choose one with \"jellyttl server use\", or add one with \"jellyttl server add\"", err)
-	case errors.Is(err, config.ErrNoCredential), errors.Is(err, core.ErrUnauthorized), errors.Is(err, core.ErrNotAdmin):
-		if name == "" {
-			server, defaultErr := store.Default()
-			if defaultErr != nil {
-				return err
-			}
-			name = server.Name
-		}
-		return fmt.Errorf("%w: run \"jellyttl server login %s\"", err, name)
-	}
-	return err
 }
 
 // account describes whose credential is in use.
