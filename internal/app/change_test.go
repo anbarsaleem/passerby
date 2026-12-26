@@ -156,7 +156,7 @@ func TestRevokeDisablesFirst(t *testing.T) {
 	}
 	// Trying again finishes the job, and the lost list of sessions is only a warning.
 	e.fake.Fail("GET", "/Sessions", http.StatusInternalServerError)
-	if r, err := e.Revoke(t.Context(), id); err != nil || len(r.Warnings) != 1 {
+	if r, err := e.Revoke(t.Context(), id); err != nil || len(r.Warnings) != 1 || !r.SessionsUnknown {
 		t.Errorf("got %+v, %v", r, err)
 	}
 }
@@ -201,5 +201,31 @@ func TestInterruptedRevokeSaysWhatHappened(t *testing.T) {
 	// The command line shows only "interrupted" for a cancelled context.
 	if err == nil || errors.Is(err, context.Canceled) || !strings.Contains(err.Error(), id) {
 		t.Errorf("got %v", err)
+	}
+}
+
+func TestRevokeWithALostAnswer(t *testing.T) {
+	for name, c := range map[string]struct {
+		prepare func(*env)
+		want    string
+	}{
+		"deleted":     {func(e *env) { e.fake.DropAnswer("DELETE", "/Users/*") }, ""},
+		"still there": {func(e *env) { e.fake.Fail("DELETE", "/Users/*", http.StatusBadGateway) }, "was not deleted"},
+		"cannot check": {func(e *env) {
+			e.fake.DropAnswer("DELETE", "/Users/*")
+			e.fake.Before("DELETE", "/Users/*", func() { e.fake.Fail("GET", "/Users", http.StatusBadGateway) })
+		}, "may not have been deleted"},
+	} {
+		e := newEnv(t)
+		id := e.addGuest(t, "sam", time.Hour)
+		c.prepare(e)
+		r, err := e.Revoke(t.Context(), id)
+		if c.want == "" {
+			if err != nil || r.ID != id {
+				t.Errorf("%s: %+v, %v", name, r, err)
+			}
+		} else if err == nil || !strings.Contains(err.Error(), c.want) {
+			t.Errorf("%s: %v", name, err)
+		}
 	}
 }

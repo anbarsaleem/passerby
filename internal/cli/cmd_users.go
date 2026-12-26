@@ -121,8 +121,8 @@ func (u userCLI) create() *cobra.Command {
 				err = u.printCreated(created)
 			}
 			if err != nil && !created.DryRun {
-				return fmt.Errorf("user %s (ID %s) was created, but its password could not be shown, so revoke it: %w",
-					core.SanitizeText(created.Guest.Name), created.Guest.ID, err)
+				return fmt.Errorf("user %s (ID %s) was created, but its password could not be shown: run \"jellyttl revoke %s\" and create it again: %w",
+					core.SanitizeText(created.Guest.Name), created.Guest.ID, created.Guest.ID, err)
 			}
 			return err
 		},
@@ -309,11 +309,19 @@ func (u userCLI) revoke() *cobra.Command {
 			}
 			u.warn(r.Warnings)
 			if flags.json {
-				return u.printJSON(revokedJSON{r.ID, r.Name, true, sessionsToJSON(r.Sessions), nonNil(r.Warnings)})
+				ended := sessionsToJSON(r.Sessions)
+				if r.SessionsUnknown {
+					ended = nil
+				}
+				return u.printJSON(revokedJSON{r.ID, r.Name, true, ended, nonNil(r.Warnings)})
 			}
 			var b strings.Builder
 			fmt.Fprintf(&b, "Deleted user %s (ID %s).\n", core.SanitizeText(r.Name), r.ID)
-			writeSessions(&b, "Sessions that ended:", r.Sessions)
+			if r.SessionsUnknown {
+				b.WriteString("Sessions that ended: unknown\n")
+			} else {
+				writeSessions(&b, "Sessions that ended:", r.Sessions)
+			}
 			return u.print(b.String())
 		},
 	}

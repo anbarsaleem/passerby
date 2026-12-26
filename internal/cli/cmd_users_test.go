@@ -203,9 +203,46 @@ type brokenWriter struct{}
 func (brokenWriter) Write([]byte) (int, error) { return 0, errors.New("broken pipe") }
 
 func TestCreateSaysWhenThePasswordWasNotShown(t *testing.T) {
+	for _, extra := range []string{"", " --json"} {
+		e := newUsersEnv(t)
+		e.deps.Out = brokenWriter{}
+		code := e.run(t.Context(), "", strings.Fields("create sam --ttl 1h"+extra)...)
+		if code != ExitFailure || !strings.Contains(e.err.String(), "password could not be shown: run \"jellyttl revoke ") ||
+			!strings.Contains(e.err.String(), "create it again") {
+			t.Errorf("%q: code %d: %s", extra, code, e.err.String())
+		}
+	}
+}
+
+func TestBrokenProgressStopsNothing(t *testing.T) {
 	e := newUsersEnv(t)
-	e.deps.Out = brokenWriter{}
-	if code := e.run(t.Context(), "", "create", "sam", "--ttl", "1h"); code != ExitFailure || !strings.Contains(e.err.String(), "so revoke it") {
-		t.Errorf("code %d: %s", code, e.err.String())
+	e.deps.Err = brokenWriter{}
+	if code := e.run(t.Context(), "", "create", "sam", "--ttl", "1h", "--json"); code != ExitOK {
+		t.Fatalf("code %d", code)
+	}
+	var created createdJSON
+	if err := json.Unmarshal(e.out.Bytes(), &created); err != nil {
+		t.Fatal(err)
+	}
+	u, _ := e.fake.User(created.User.ID)
+	if on, err := u.Policy.Bool(core.FieldEnableContentDownloading); err != nil || on {
+		t.Errorf("the policy was not set: %v, %v", on, err)
+	}
+
+	e.fake.Fail("POST", "/Users/*/Policy", 502)
+	if code := e.run(t.Context(), "", "create", "kim", "--ttl", "1h"); code != ExitFailure {
+		t.Errorf("code %d", code)
+	}
+	e.fake.AddUser("kim", "pw", false) // Fails the test if the name is still taken.
+}
+
+func TestRevokeWithUnknownSessions(t *testing.T) {
+	for flag, want := range map[string]string{"--yes": "Sessions that ended: unknown", "--json": `"ended_sessions": null`} {
+		e := newUsersEnv(t)
+		e.guest(t, "sam")
+		e.fake.Fail("GET", "/Sessions", 502)
+		if code := e.run(t.Context(), "", "revoke", "sam", "--yes", flag); code != ExitOK || !strings.Contains(e.out.String(), want) {
+			t.Errorf("%s: code %d, %s", flag, code, e.out.String())
+		}
 	}
 }

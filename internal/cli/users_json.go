@@ -62,7 +62,7 @@ type revokedJSON struct {
 	ID       string        `json:"id"`
 	Name     string        `json:"name"`
 	Deleted  bool          `json:"deleted"`
-	Sessions []sessionJSON `json:"ended_sessions"`
+	Sessions []sessionJSON `json:"ended_sessions"` // Null if unknown.
 	Warnings []string      `json:"warnings"`
 }
 
