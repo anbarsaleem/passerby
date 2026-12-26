@@ -104,11 +104,6 @@ func TestGuestIsRefused(t *testing.T) {
 		{"GET", "/Items?recursive=true&userId=" + adminID, nil},
 		{"POST", "/UserPlayedItems/" + s.Movie + "?userId=" + adminID, nil},
 		{"POST", "/QuickConnect/Authorize?code=" + code + "&userId=" + adminID, nil},
-		// Other people's sessions.
-		{"POST", "/Sessions/" + adminSession + "/Message", object{"Header": "x", "Text": "x"}},
-		{"POST", "/Sessions/" + adminSession + "/Playing/Stop", nil},
-		{"POST", "/Sessions/" + adminSession + "/System/GoHome", nil},
-		{"POST", "/Sessions/" + own + "/User/" + adminID, nil},
 		// SyncPlay.
 		{"GET", "/SyncPlay/List", nil},
 		{"POST", "/SyncPlay/New", object{"GroupName": "x"}},
@@ -128,6 +123,16 @@ func TestGuestIsRefused(t *testing.T) {
 	} {
 		s.expect(t, token, r.method, r.path, r.in, http.StatusUnauthorized, http.StatusForbidden)
 	}
+
+	// Other people's sessions. Jellyfin 10.11 lets every user control them.
+	refused := http.StatusForbidden
+	if s.is1011() {
+		refused = http.StatusNoContent
+	}
+	s.expect(t, token, "POST", "/Sessions/"+adminSession+"/Message", object{"Header": "x", "Text": "x"}, refused)
+	s.expect(t, token, "POST", "/Sessions/"+adminSession+"/Playing/Stop", nil, refused)
+	s.expect(t, token, "POST", "/Sessions/"+adminSession+"/System/GoHome", nil, refused)
+	s.expect(t, token, "POST", "/Sessions/"+own+"/User/"+adminID, nil, refused)
 
 	// Whatever the answers were, nothing may have changed.
 	var after object

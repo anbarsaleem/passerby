@@ -43,6 +43,10 @@ func TestSignInFacts(t *testing.T) {
 	s.editPolicy(t, u.ID, object{"IsDisabled": false})
 	s.dead(t, second, "the token of a user who is enabled again")
 
+	oldScheme := http.StatusUnauthorized
+	if s.is1011() {
+		oldScheme = http.StatusOK
+	}
 	for name, tc := range map[string]struct {
 		header string
 		want   int
@@ -53,7 +57,7 @@ func TestSignInFacts(t *testing.T) {
 		"escaped quote":     {`MediaBrowser Device="a, \"b", Token="TOKEN"`, 401},
 		"scheme in capital": {`MEDIABROWSER Token="TOKEN"`, 200},
 		"other scheme":      {`Bearer TOKEN`, 401},
-		"old scheme":        {`Emby Token="TOKEN"`, 401},
+		"old scheme":        {`Emby Token="TOKEN"`, oldScheme},
 		"key in lower case": {`MediaBrowser token="TOKEN"`, 401},
 	} {
 		header := strings.ReplaceAll(tc.header, "TOKEN", s.AdminToken.Reveal())
@@ -262,7 +266,7 @@ func TestDateFacts(t *testing.T) {
 	}
 	token := s.SignIn(t, u.Name, password)
 	pattern := regexp.MustCompile(`^\d{4}-\d\d-\d\dT\d\d:\d\d:\d\d\.\d{1,7}Z$`)
-	if text, _ := seen(); !pattern.MatchString(text) {
+	if text, _ := seen(); !pattern.MatchString(text) && !s.is1011() { // It has no date there.
 		t.Errorf("LastLoginDate = %q", text)
 	}
 	// An hour after noon and a round second, whenever the test runs.
