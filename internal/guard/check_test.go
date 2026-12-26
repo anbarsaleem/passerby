@@ -200,6 +200,12 @@ func TestServerTrouble(t *testing.T) {
 	e.answer(nil, func(http.ResponseWriter, *http.Request) { panic(http.ErrAbortHandler) })
 	e.guard.callers, e.guard.items = newCache[caller](e.clock), newCache[item](e.clock)
 	each("dropped", 502)
+	// A question about an item may still be open, and a new request would share it.
+	e.eventually("no failure is remembered", func() bool {
+		e.guard.items.mu.Lock()
+		defer e.guard.items.mu.Unlock()
+		return len(e.guard.items.known) == 0
+	})
 
 	e.answer(nil, nil)
 	e.want(200, "GET", paths[0], e.sam) // It recovers at once.
