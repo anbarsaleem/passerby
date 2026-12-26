@@ -1,0 +1,212 @@
+package fakejellyfin
+
+import (
+	"crypto/rand"
+	"fmt"
+	"math/big"
+
+	"github.com/anbarsaleem/jellyttl/internal/core"
+)
+
+// Session is a device that AddSession signed in.
+type Session struct {
+	ID       string
+	DeviceID string
+	Token    core.Secret
+}
+
+// SetInfo changes what the server says about itself.
+func (s *Server) SetInfo(info core.ServerInfo) {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	s.info = info
+}
+
+// Info returns what the server says about itself.
+func (s *Server) Info() core.ServerInfo {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	return s.info
+}
+
+// AddUser adds a user with the server's default policy and returns the id.
+func (s *Server) AddUser(name, password string, isAdmin bool) string {
+	s.t.Helper()
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	if !validName(name) || s.userByName(name) != nil {
+		s.t.Fatalf("fakejellyfin: the name %q is invalid or taken", name)
+	}
+	u := &user{id: newID(), name: name, password: password, policy: newPolicy()}
+	if isAdmin {
+		u.policy = newAdminPolicy()
+	}
+	s.users = append(s.users, u)
+	return u.id
+}
+
+// User returns the user as the server has it now.
+func (s *Server) User(id string) (core.User, bool) {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	u := s.userByID(normalID(id))
+	if u == nil {
+		return core.User{}, false
+	}
+	return core.User{
+		ID: u.id, Name: u.name, HasPassword: u.password != "",
+		LastLogin: u.lastLogin, LastActivity: u.lastActivity, Policy: u.policy,
+	}, true
+}
+
+// EditPolicy changes a policy directly, without the server's rules or their
+// effects: disabling a user this way leaves their tokens in place.
+func (s *Server) EditPolicy(userID string, edit func(*core.Policy)) {
+	s.t.Helper()
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	edit(&s.mustUser(userID).policy)
+}
+
+// RemoveUser deletes a user, as another admin might at any moment.
+func (s *Server) RemoveUser(userID string) {
+	s.t.Helper()
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	s.removeUser(s.mustUser(userID))
+}
+
+// AddAPIKey returns a new API key.
+func (s *Server) AddAPIKey() core.Secret {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	key := newID()
+	s.apiKeys[key] = true
+	return core.NewSecret(key)
+}
+
+// AddSession signs a user in on a new device. An empty userID gives a session
+// that belongs to an API key, which has no token here.
+func (s *Server) AddSession(userID, deviceName string) Session {
+	s.t.Helper()
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	info := clientInfo{client: "Fake Client", device: deviceName, deviceID: newID(), version: "1.0"}
+	if userID == "" {
+		x := &session{id: newID(), client: info}
+		s.sessions = append(s.sessions, x)
+		return Session{ID: x.id, DeviceID: info.deviceID}
+	}
+	x := s.signIn(s.mustUser(userID), info)
+	return Session{ID: x.id, DeviceID: info.deviceID, Token: core.NewSecret(x.token)}
+}
+
+// Sessions returns the sessions the server has now.
+func (s *Server) Sessions() []core.Session {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	var list []core.Session
+	for _, x := range s.sessions {
+		out := core.Session{
+			ID: x.id, DeviceID: x.client.deviceID, DeviceName: x.client.device, Client: x.client.client, LastActivity: x.last,
+		}
+		if x.user != nil {
+			out.UserID, out.UserName = x.user.id, x.user.name
+		}
+		if x.nowPlaying != nil {
+			playing := *x.nowPlaying
+			out.NowPlaying = &playing
+		}
+		list = append(list, out)
+	}
+	return list
+}
+
+// Play makes a session play an item.
+func (s *Server) Play(sessionID, itemID string) {
+	s.t.Helper()
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	i, ok := s.items[itemID]
+	for _, x := range s.sessions {
+		if ok && x.id == sessionID {
+			x.nowPlaying = &core.NowPlaying{ItemID: i.id, Name: i.name}
+			return
+		}
+	}
+	s.t.Fatalf("fakejellyfin: no session %q or no item %q", sessionID, itemID)
+}
+
+// AddLibrary adds a library and returns its id. The type may be empty.
+func (s *Server) AddLibrary(name, collectionType string) string {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	l := core.Library{ID: newID(), Name: name, CollectionType: collectionType}
+	s.libraries = append(s.libraries, l)
+	return l.ID
+}
+
+// AddItem adds a playable item to a library and returns its id.
+func (s *Server) AddItem(libraryID, name string) string {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	i := item{id: newID(), name: name, library: libraryID}
+	s.items[i.id] = i
+	return i.id
+}
+
+// SetQuickConnect turns Quick Connect on or off. It starts on.
+func (s *Server) SetQuickConnect(on bool) {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	s.quickOff = !on
+}
+
+// ApproveQuickConnect does what a person does when they enter the code.
+func (s *Server) ApproveQuickConnect(code, userID string) {
+	s.t.Helper()
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	u := s.mustUser(userID)
+	for _, q := range s.quickConnect {
+		if q.code == code {
+			q.user = u
+			return
+		}
+	}
+	s.t.Fatalf("fakejellyfin: no Quick Connect request with code %q", code)
+}
+
+// ExpireQuickConnect forgets all pending requests.
+func (s *Server) ExpireQuickConnect() {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	clear(s.quickConnect)
+}
+
+func (s *Server) mustUser(id string) *user {
+	s.t.Helper()
+	u := s.userByID(normalID(id))
+	if u == nil {
+		s.t.Fatalf("fakejellyfin: no user %q", id)
+	}
+	return u
+}
+
+// newCode returns six digits that no pending request uses.
+func (s *Server) newCode() string {
+	for {
+		n, err := rand.Int(rand.Reader, big.NewInt(1_000_000))
+		if err != nil {
+			panic(err)
+		}
+		code := fmt.Sprintf("%06d", n)
+		taken := false
+		for _, q := range s.quickConnect {
+			taken = taken || q.code == code
+		}
+		if !taken {
+			return code
+		}
+	}
+}
