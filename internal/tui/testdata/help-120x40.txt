@@ -14,8 +14,8 @@
 
   Or let that computer's scheduler run "jellyttl reap" every few minutes.
 
-  This screen can only check the service if it knows its health address. You can enter that address when you add a
-  server.
+  This screen can only check the service if it knows its health address. To set the address, go back to the list,
+  press s, then h.
 
   What the status of a user means
   active      The user can sign in and watch until the time runs out.

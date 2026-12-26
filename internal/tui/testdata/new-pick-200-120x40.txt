@@ -1,0 +1,40 @@
+ jellyttl  New user on home: step 4 of 6, libraries
+────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────
+
+  Tick the libraries that sam may see. The others stay hidden.
+
+  Problem: No library is ticked, so the guest could not see anything. Tick at least one, or go back and choose all
+  libraries.
+
+    [ ] Library number 108
+    [ ] Library number 109
+    [ ] Library number 110
+    [ ] Library number 111
+    [ ] Library number 112
+    [ ] Library number 113
+    [ ] Library number 114
+    [ ] Library number 115
+    [ ] Library number 116
+    [ ] Library number 117
+    [ ] Library number 118
+    [ ] Library number 119
+    [ ] Library number 120
+  > [ ] Library number 121
+    [ ] Library number 122
+    [ ] Library number 123
+    [ ] Library number 124
+    [ ] Library number 125
+    [ ] Library number 126
+    [ ] Library number 127
+    [ ] Library number 128
+    [ ] Library number 129
+    [ ] Library number 130
+    [ ] Library number 131
+    [ ] Library number 132
+    [ ] Library number 133
+    [ ] Library number 134
+
+  0 of 200 ticked. Showing 108 to 134.
+
+────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────
+ up/down choose   space tick or untick   enter continue   r load again   esc go back   ctrl+c quit

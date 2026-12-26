@@ -118,14 +118,17 @@ func TestKeysOfTheList(t *testing.T) {
 	d.addGuest("kim", 2*time.Hour, core.ActionDisable)
 	d.open(80, 24)
 	d.see("> sam")
-	for key, command := range map[string]string{"n": "jellyttl create", "e": "jellyttl extend " + id, "x": "jellyttl revoke " + id} {
+	for key, text := range map[string]string{"n": "Name of the guest", "e": "Old end:", "x": "Delete the user sam now?"} {
 		d.press(key)
-		d.see("coming soon")
-		d.see(command)
+		d.see(text)
+		if key != "n" {
+			d.see(id)
+		}
+		d.press("esc")
+		d.see("> sam")
 	}
 	d.press("down")
 	d.see("> kim")
-	d.seeNot("coming soon")
 	d.press("enter")
 	d.see("the account is disabled, not deleted")
 	d.see("2030-01-02 17:04 CET (UTC+01:00)")
@@ -251,7 +254,6 @@ func TestSmallWindowsAndResizing(t *testing.T) {
 	d.press("n", "a")
 	d.send(tea.WindowSizeMsg{Width: 80, Height: 24})
 	d.see("> sam")
-	d.seeNot("coming soon")
 	for _, size := range [][2]int{{1, 1}, {5, 3}, {300, 80}, {minWidth, minHeight}} {
 		d.send(tea.WindowSizeMsg{Width: size[0], Height: size[1]})
 		d.tidy2(size)

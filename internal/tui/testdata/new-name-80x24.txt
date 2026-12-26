@@ -1,0 +1,24 @@
+ jellyttl  New user on home: step 1 of 6, name
+────────────────────────────────────────────────────────────────────────────────
+
+  Name of the guest
+  The guest types this name to sign in to Jellyfin.
+  >
+
+  Any name that nobody on the server has yet, for example: weekend-guest
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+────────────────────────────────────────────────────────────────────────────────
+ enter continue   esc back to the list   ctrl+c quit

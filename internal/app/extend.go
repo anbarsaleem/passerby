@@ -45,6 +45,9 @@ func (s *Service) Extend(ctx context.Context, user string, limit TimeLimit) (Ext
 		return Extended{}, err
 	}
 	u, m, err := s.readManaged(ctx, found.ID)
+	if errors.Is(err, core.ErrNotFound) {
+		return Extended{}, fmt.Errorf("%s: %w", label(found), err)
+	}
 	if err != nil {
 		return Extended{}, err
 	}
@@ -94,7 +97,8 @@ func (s *Service) checkExtended(ctx context.Context, u core.User, want core.Mark
 		return core.User{}, unsure(u, err)
 	}
 	if err := checkMarker(stored, want); err != nil {
-		return core.User{}, fmt.Errorf("the new time for %s did not stick, try again: %w", label(u), err)
+		// Not wrapped: ErrNotManaged would mean that nothing was changed.
+		return core.User{}, fmt.Errorf("the new time for %s did not stick, try again: %s", label(u), err.Error())
 	}
 	if now, err := stored.Policy.IsDisabled(); err != nil || now != disabled {
 		return core.User{}, fmt.Errorf("the new time for %s was set, but someone else changed whether the user is disabled: check it with \"show\"", label(u))
@@ -104,5 +108,8 @@ func (s *Service) checkExtended(ctx context.Context, u core.User, want core.Mark
 
 // unsure hides a cancelled context on purpose: the user must see the message.
 func unsure(u core.User, err error) error {
-	return fmt.Errorf("it is not certain that %s was changed, check it with \"show\": %s", label(u), err.Error())
+	return &UnsureError{
+		Brief: fmt.Sprintf("it is not certain that %s was changed: %s", label(u), err.Error()),
+		text:  fmt.Sprintf("it is not certain that %s was changed, check it with \"show\": %s", label(u), err.Error()),
+	}
 }

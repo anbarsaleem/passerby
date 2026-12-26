@@ -108,13 +108,7 @@ func guestLines(p *page, clock core.Clock, g app.Guest) {
 	if len(g.Sessions) == 0 {
 		p.line("None right now")
 	}
-	for _, x := range g.Sessions {
-		text := showName(x.DeviceName) + ", " + showName(x.Client)
-		if x.NowPlaying != nil {
-			text += ", watching " + showItem(x.NowPlaying.Name)
-		}
-		p.item("-", text)
-	}
+	sessionLines(p, g.Sessions)
 
 	p.gap()
 	p.styled(bold, "Permissions")

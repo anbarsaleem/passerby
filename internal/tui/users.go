@@ -49,7 +49,6 @@ type users struct {
 
 	selected string // User ID.
 	offset   int    // First row shown.
-	notice   string // Until the next key.
 
 	list, health call
 }
@@ -196,12 +195,7 @@ func (s *users) open(other screen) tea.Cmd {
 }
 
 func (s *users) key(key string) tea.Cmd {
-	s.notice = ""
 	guest, some := s.guest(s.selected)
-	who := "USER"
-	if some {
-		who = core.SanitizeText(guest.ID)
-	}
 	switch key {
 	case "up", "k":
 		s.move(-1)
@@ -233,13 +227,18 @@ func (s *users) key(key string) tea.Cmd {
 		return s.open(&help{u: s.u})
 	case "q":
 		return s.u.quit()
-	// The screens for these are still to be made.
 	case "n":
-		s.notice = "Creating a user here is coming soon. Until then, quit and run: jellyttl create NAME --ttl 3d"
+		if !s.loaded.IsZero() {
+			return s.open(newNewUser(s.u, s.name))
+		}
 	case "e":
-		s.notice = "Extending a user here is coming soon. Until then, quit and run: jellyttl extend " + who + " --ttl 1d"
+		if some {
+			return s.open(newGuestAction(s.u, s.name, extending, guest))
+		}
 	case "x":
-		s.notice = "Revoking a user here is coming soon. Until then, quit and run: jellyttl revoke " + who
+		if some {
+			return s.open(newGuestAction(s.u, s.name, revoking, guest))
+		}
 	}
 	return nil
 }
@@ -275,7 +274,7 @@ func (s *users) view(width, height int) string {
 		return top.String()
 	}
 
-	s.viewService(top)
+	s.viewService(top, "Press ? for help.", "Press s, then h to set it up.")
 	if s.err != nil {
 		top.styled(bad, "OUT OF DATE: this list is from "+s.loaded.In(s.u.opts.Clock.Now().Location()).Format("15:04:05")+". "+
 			core.SanitizeTextLimit(explain(s.err), maxOutage))
@@ -289,7 +288,6 @@ func (s *users) view(width, height int) string {
 		top.text("Press n to create one. You choose how long it lasts, and it can watch but not change anything.")
 		top.gap()
 		top.text("Other Jellyfin accounts are never shown here, and jellyttl never changes them.")
-		s.viewNotice(top)
 		return top.String()
 	}
 
@@ -301,20 +299,15 @@ func (s *users) view(width, height int) string {
 // viewSelected tells the selected user apart from others whose names look the
 // same in the table. If room is short, the explanation of a flag goes first.
 func (s *users) viewSelected(width, room int) *page {
-	notice := &page{width: width}
-	s.viewNotice(notice)
 	p := &page{width: width}
 	g, ok := s.guest(s.selected)
 	if !ok {
-		return notice
+		return p
 	}
 	name := &page{width: width}
 	name.item("Selected:", core.SanitizeText(g.Name))
 	const others = 2 // The gap and the ID.
-	if s.notice != "" && room < others+1+len(notice.lines) {
-		return notice // Only until the next key.
-	}
-	if most := max(1, room-others-len(notice.lines)); len(name.lines) > most {
+	if most := max(1, room-others); len(name.lines) > most {
 		name.lines = name.lines[:most]
 		name.lines[most-1] = ansi.Truncate(name.lines[most-1], width-1, "") + "…"
 	}
@@ -324,19 +317,11 @@ func (s *users) viewSelected(width, room int) *page {
 	if text := flagHelp(g); text != "" {
 		help := &page{width: width}
 		help.styled(warned, "Note: "+text)
-		if len(p.lines)+len(help.lines)+len(notice.lines) <= room {
+		if len(p.lines)+len(help.lines) <= room {
 			p.lines = append(p.lines, help.lines...)
 		}
 	}
-	p.lines = append(p.lines, notice.lines...)
 	return p
-}
-
-func (s *users) viewNotice(p *page) {
-	if s.notice != "" {
-		p.gap()
-		p.text(s.notice)
-	}
 }
 
 func wayForward(err error) string {
@@ -349,7 +334,8 @@ func wayForward(err error) string {
 	return "Press r to try again now"
 }
 
-func (s *users) viewService(p *page) {
+// viewService also takes where to find help and where to set the health address.
+func (s *users) viewService(p *page, help, setUp string) {
 	const label = "Background service: "
 	state := s.state
 	if age := s.u.opts.Clock.Now().Sub(s.checked); age > healthLasts || age < 0 {
@@ -363,9 +349,9 @@ func (s *users) viewService(p *page) {
 	case state == serviceHealthy:
 		p.line(label + good.Render("healthy") + ", users are removed when their time runs out")
 	case state == serviceDown:
-		p.styled(bad, label+"NOT REACHABLE. Users may not be removed when their time runs out. Press ? for help.")
+		p.styled(bad, label+"NOT REACHABLE. Users may not be removed when their time runs out. "+help)
 	case state == serviceNotSetUp:
-		p.styled(warned, label+"not set up here, so jellyttl cannot tell whether users are removed in time. Press ? for help.")
+		p.styled(warned, label+"not set up here, so jellyttl cannot tell whether users are removed in time. "+setUp)
 	}
 }
 

@@ -1,0 +1,24 @@
+ jellyttl  Revoke sam
+────────────────────────────────────────────────────────────────────────────────
+
+  User: sam
+  Ends: 2030-01-02 18:24 CET (UTC+01:00), in 3h 20m
+
+  Signed-in devices, which lose access at once:
+  - Living room, Jellyfin Web, watching The Long Documentary About Rivers
+  - Pixel, Jellyfin Android
+
+  ID: 00000000000000000000000000000003
+  Delete the user sam now? This cannot be undone.
+
+
+
+
+
+
+
+
+
+────────────────────────────────────────────────────────────────────────────────
+ y yes, delete the user   enter no, keep the user   r refresh   up/down scroll
+ ctrl+c quit

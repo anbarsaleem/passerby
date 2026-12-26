@@ -44,7 +44,7 @@ func helpText(p *page) {
 	serviceHelp(p)
 	p.gap()
 	p.text("This screen can only check the service if it knows its health address. " +
-		"You can enter that address when you add a server.")
+		"To set the address, go back to the list, press s, then h.")
 	p.gap()
 	p.styled(bold, "What the status of a user means")
 	for _, x := range [][2]string{

@@ -14,6 +14,7 @@ import (
 	"github.com/anbarsaleem/jellyttl/internal/app"
 	"github.com/anbarsaleem/jellyttl/internal/config"
 	"github.com/anbarsaleem/jellyttl/internal/core"
+	"github.com/anbarsaleem/jellyttl/internal/service"
 )
 
 func serverCommands(deps *Deps) []*cobra.Command {
@@ -22,6 +23,7 @@ func serverCommands(deps *Deps) []*cobra.Command {
 		serverLoginCommand(deps),
 		serverListCommand(deps),
 		serverUseCommand(deps),
+		serverSetHealthCommand(deps),
 		serverRemoveCommand(deps),
 	)
 	return []*cobra.Command{server, whoamiCommand(deps)}
@@ -294,6 +296,49 @@ func serverUseCommand(deps *Deps) *cobra.Command {
 			return printLine(deps, "The default server is now %q", args[0])
 		},
 	}
+}
+
+func serverSetHealthCommand(deps *Deps) *cobra.Command {
+	var remove bool
+	cmd := &cobra.Command{
+		Use:   "set-health NAME (URL | --clear)",
+		Short: "Change the health address of the background service",
+		Long: "Save where jellyttl can ask whether its background service is running, such as\n" +
+			"http://" + service.DefaultHealthListen + "/healthz. An empty URL removes the address, as --clear does.",
+		Args: usageArgs(cobra.RangeArgs(1, 2)),
+		RunE: func(cmd *cobra.Command, args []string) error {
+			name, address := args[0], ""
+			if len(args) == 2 {
+				address = args[1]
+			}
+			switch {
+			case len(args) == 1 && !remove:
+				return usageError{errors.New("give the health address, or --clear to remove it")}
+			case address != "" && remove:
+				return usageError{errors.New("use either a health address or --clear, not both")}
+			}
+			store, err := config.Open(deps.Getenv)
+			if err != nil {
+				return err
+			}
+			if err := app.SetHealthURL(store, name, address); err != nil {
+				return userInput(err)
+			}
+			if address == "" {
+				return printLine(deps, "Server %q has no health address now", name)
+			}
+			if err := app.CheckHealthURL(cmd.Context(), address); err != nil {
+				if ctxErr := cmd.Context().Err(); ctxErr != nil {
+					progress(deps, "The health address was saved but not checked.")
+					return ctxErr
+				}
+				warn(deps, "the address was saved, but %s", core.SanitizeTextLimit(err.Error(), maxErrorText))
+			}
+			return printLine(deps, "Saved the health address of server %q", name)
+		},
+	}
+	cmd.Flags().BoolVar(&remove, "clear", false, "remove the health address")
+	return cmd
 }
 
 func serverRemoveCommand(deps *Deps) *cobra.Command {

@@ -1,0 +1,24 @@
+ jellyttl  Change the end for sam
+────────────────────────────────────────────────────────────────────────────────
+
+  User: Pat of the long name Pat of the long name Pat of the long name Pat of
+        the long name Pat of the long name Pat of the long name Pat of the
+        …
+  ID:   00000000000000000000000000000003
+
+    1 hour more
+    1 day more
+    3 days more
+    1 week more
+  > Another time, which you type
+      > 2031-01-02 16:00
+      Type a duration, such as 12h, 3d or 1w2d, or an end, such as 2030-01-31
+      or 2030-01-31 18:00
+
+  Old end: 2030-01-02 14:04 CET (UTC+01:00), which has passed
+  Not possible: The time is too long: the maximum is 90d.
+  This user is disabled because the time ran out. With a new end it becomes
+  active again and can sign in.
+
+────────────────────────────────────────────────────────────────────────────────
+ up/down choose   enter save the new end   esc back to the list   ctrl+c quit

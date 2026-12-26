@@ -123,6 +123,24 @@ func (s *Store) SetDefault(name string) error {
 	})
 }
 
+// SetHealthURL changes only the health address of a saved server. Empty removes it.
+func (s *Store) SetHealthURL(name, address string) error {
+	return s.change(func(root *os.Root, cfg *settings) error {
+		i := cfg.index(name)
+		if i < 0 {
+			return ErrUnknownServer
+		}
+		server := cfg.Servers[i]
+		server.HealthURL = address
+		server, err := server.clean()
+		if err != nil {
+			return err
+		}
+		cfg.Servers[i] = server
+		return saveSettings(root, *cfg)
+	})
+}
+
 // Save adds a server or replaces the one with the same name. The first server
 // becomes the default. An empty DeviceID keeps the saved one or makes a new one.
 func (s *Store) Save(server Server, credential core.Credential) error {

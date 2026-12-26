@@ -1,0 +1,40 @@
+ jellyttl  Background service for home
+────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────
+
+  The background service removes users when their time runs out. With its health address, jellyttl can tell whether it
+  is running. If it runs on this computer with its usual settings, the address is:
+    http://127.0.0.1:8098/healthz
+
+  Health address for home
+  Leave it empty to remove the address.
+  >
+
+  No address is saved now.
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────
+ enter check and save   tab fill in the usual address   esc go back   ctrl+c quit

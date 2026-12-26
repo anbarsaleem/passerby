@@ -1,0 +1,24 @@
+ jellyttl  New user on home: step 5 of 6, permissions
+────────────────────────────────────────────────────────────────────────────────
+
+  What may sam do? The usual choice for a guest is already set.
+
+  > [ ] Download files                            MORE THAN WATCHING
+    [ ] Watch live TV
+    [ ] Watch in sync with others                 MORE THAN WATCHING
+    [x] Convert media when needed
+    [x] Connect from outside your home network
+    [ ] Change their own name and password        MORE THAN WATCHING
+        Devices that can be signed in at once: 2
+
+  The guest can save the original files and keep them after the time is over.
+
+
+
+
+
+
+
+────────────────────────────────────────────────────────────────────────────────
+ up/down choose   space turn on or off   enter continue   esc go back
+ ctrl+c quit

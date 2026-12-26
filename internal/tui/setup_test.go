@@ -417,3 +417,66 @@ func TestSignInAgainWhileTheServerIsDown(t *testing.T) {
 	d.press("esc")
 	d.see("There are no temporary users yet.")
 }
+
+// TestAnOpenCodeIsNamed: the server lets the code be approved after a cancel.
+func TestAnOpenCodeIsNamed(t *testing.T) {
+	const advice = "o not approve the Quick Connect code any more: if you already did, remove the new device"
+	d := newDriver(t)
+	d.open(80, 24)
+	d.toMethods()
+	first := d.toCode()
+	d.seeNot("old code")
+	d.press("n")
+	d.until("a new code", func() bool { return d.code() != "" && d.code() != first })
+	d.see("In plain text: " + d.code())
+	d.see("Do not approve the old code any more.")
+
+	d.press("esc")
+	d.see("How do you want to sign in?")
+	d.see("D" + advice)
+	d.seeNot("Problem")
+	d.toPassword()
+	d.press("esc")
+	d.see("How do you want to sign in?")
+	d.seeNot("not approve")
+	d.press("up")
+	d.toCode()
+	d.seeNot("old code")
+
+	d.fake.Fail("POST", "/QuickConnect/Initiate", 500)
+	d.press("n")
+	d.see("Problem: ")
+	d.see("D" + advice) // Also if there is no new code.
+
+	d = newDriver(t)
+	d.open(80, 24)
+	d.toMethods()
+	d.toCode()
+	d.press("ctrl+c")
+	d.untilEnd()
+	if notes := d.u.jobs.leftovers(); len(notes) != 1 || !strings.Contains(notes[0], "d"+advice) {
+		t.Errorf("notes: %q", notes)
+	}
+}
+
+// TestQuittingAsTheCodeAppears: the request that waits for the approval may not
+// have started yet, and then never does.
+func TestQuittingAsTheCodeAppears(t *testing.T) {
+	d := newDriver(t)
+	d.open(80, 24)
+	d.toMethods()
+	s, _ := d.u.top().(*setup)
+	pending, err := s.flow.StartQuickConnect(t.Context())
+	if err != nil {
+		t.Fatal(err)
+	}
+	s.step = stepCode
+	wait := s.answered(codeReady{pending, nil})
+	d.see("In plain text: " + pending.Code)
+	d.press("ctrl+c")
+	d.exec(wait)
+	d.untilEnd()
+	if notes := d.u.jobs.leftovers(); len(notes) != 1 || !strings.Contains(notes[0], "do not approve the Quick Connect code") {
+		t.Errorf("notes: %q", notes)
+	}
+}

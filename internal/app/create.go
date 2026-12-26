@@ -79,6 +79,9 @@ func (s *Service) Create(ctx context.Context, req CreateRequest) (Created, error
 	user, err := s.client.CreateUser(ctx, req.Name, password)
 	if user.ID != "" && !p.existing[plainID(user.ID)] {
 		// First of all, so that the admin can find it if the process is killed now.
+		if s.OnUser != nil {
+			s.OnUser(user.ID)
+		}
 		s.progress(fmt.Sprintf("Created user %q (ID %s), not restricted yet", req.Name, user.ID))
 	}
 	switch {
@@ -105,8 +108,8 @@ func (s *Service) plan(ctx context.Context, req CreateRequest) (plan, error) {
 	p := plan{req: req, options: policy.Options{
 		Preset: req.Preset, Allow: req.Allow, Deny: req.Deny, MaxSessions: req.MaxSessions,
 	}}
-	if err := checkName(req.Name); err != nil {
-		return plan{}, InputError{err}
+	if err := CheckName(req.Name); err != nil {
+		return plan{}, err
 	}
 	action := req.OnExpiry
 	if action == "" {
@@ -144,18 +147,33 @@ func (s *Service) plan(ctx context.Context, req CreateRequest) (plan, error) {
 	if warning != "" {
 		p.warnings = append(p.warnings, warning)
 	}
+	p.existing, err = s.checkFree(ctx, req.Name)
+	return p, err
+}
+
+// CheckNewName reports whether Create would accept the name now.
+func (s *Service) CheckNewName(ctx context.Context, name string) error {
+	if err := CheckName(name); err != nil {
+		return err
+	}
+	_, err := s.checkFree(ctx, name)
+	return err
+}
+
+// checkFree returns the plain IDs of all users if none has the name.
+func (s *Service) checkFree(ctx context.Context, name string) (map[string]bool, error) {
 	users, err := s.client.ListUsers(ctx)
 	if err != nil {
-		return plan{}, err
+		return nil, err
 	}
-	p.existing = make(map[string]bool, len(users))
+	existing := make(map[string]bool, len(users))
 	for _, u := range users {
-		if strings.EqualFold(u.Name, req.Name) {
-			return plan{}, fmt.Errorf("the name is taken by user %s", label(u))
+		if strings.EqualFold(u.Name, name) {
+			return nil, fmt.Errorf("the name is taken by user %s", label(u))
 		}
-		p.existing[plainID(u.ID)] = true
+		existing[plainID(u.ID)] = true
 	}
-	return p, nil
+	return existing, nil
 }
 
 func (p plan) apply(base core.Policy) (core.Policy, error) {
@@ -205,6 +223,14 @@ func (s *Service) restrict(ctx context.Context, user core.User, p plan) (core.Us
 	return stored, ctx.Err()
 }
 
+// CheckName checks the form of a new user's name, without the server.
+func CheckName(name string) error {
+	if err := checkName(name); err != nil {
+		return InputError{err}
+	}
+	return nil
+}
+
 func checkName(name string) error {
 	const rule = "a user name may have letters, digits, spaces and - ' . _ @ +, and no space at either end"
 	allowed := func(r rune) bool {
@@ -219,6 +245,8 @@ func checkName(name string) error {
 		// Some letters are invisible, which SanitizeText knows.
 		core.SanitizeTextLimit(name, maxNameLength) != name:
 		return errors.New(rule)
+	case userID.MatchString(plainID(name)):
+		return errors.New("a user name must not look like a user ID, which is 32 digits and letters from a to f")
 	}
 	return nil
 }

@@ -1,0 +1,40 @@
+ jellyttl  New user on home
+────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────
+
+  Please check your server: a user may have been left behind.
+
+  User "Pat of the long name Pat of the long name Pat of the long name Pat of the long name Pat of the long name Pat
+  of the long name Pat of the long name Pat of the long name Pat of the long name Pat of the long name Pat of the long
+  name Pat of the long name " (ID 00000000000000000000000000000003) could not be deleted again and it may be able to
+  sign in: delete it in the Jellyfin dashboard. The first problem was:.
+
+  jellyttl shows this message again when you quit.
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────
+ enter back to the list   ctrl+c quit

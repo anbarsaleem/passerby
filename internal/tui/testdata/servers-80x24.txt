@@ -6,7 +6,7 @@
     cabin                     https://cabin.example.com
   > home (default)            https://home.example.com
 
-
+  Background service: not set up, press h
 
 
 
@@ -20,5 +20,5 @@
 
 
 ────────────────────────────────────────────────────────────────────────────────
- up/down choose   enter open   d make it the default   a add server
- esc go back   q quit
+ up/down choose   enter open   d make it the default   h health address
+ a add server   esc go back   q quit
