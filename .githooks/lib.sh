@@ -13,7 +13,8 @@ export LC_ALL
 
 found=0
 have_list=0
-tab=$(printf '\t')
+cr=$(printf '\r')
+bom=$(printf '\357\273\277')
 
 say() { printf 'leak check: %s\n' "$*" >&2; }
 
@@ -41,12 +42,38 @@ setup() {
 	if [ ! -f "$list" ] || ! cat -- "$list" >/dev/null 2>&1; then
 		die "the private string list exists but cannot be read"
 	fi
+	# UTF-16 would match nothing, which would look like a clean result.
+	if ! tr -d '\000' <"$list" | cmp -s - "$list"; then
+		die "the private string list has NUL bytes, save it as UTF-8 text"
+	fi
 	have_list=1
 }
 
-# The list with surrounding whitespace trimmed. Line numbers are preserved.
+# The list as clean lines: no byte order mark, any style of line ending, no
+# surrounding whitespace. CRLF counts as one line end, which keeps the line
+# numbers the same as in an editor.
 list_lines() {
-	tr -d '\r' <"$list" | sed -e 's/^[[:space:]]*//' -e 's/[[:space:]]*$//'
+	sed -e "1s/^$bom//" -e "s/$cr\$//" "$list" | tr '\r' '\n' |
+		sed -e 's/^[[:space:]]*//' -e 's/[[:space:]]*$//'
+}
+
+# check_identity PREFIX ROLE IDENT: IDENT is "name <email> seconds offset". The
+# rules keep personal addresses and the developer's timezone out of history.
+check_identity() {
+	email=${3##*<}
+	email=${email%%>*}
+	case $2:$(printf '%s' "$email" | tr '[:upper:]' '[:lower:]') in
+	*:?*@users.noreply.github.com) ;;
+	committer:noreply@github.com) ;; # Commits made on the GitHub website.
+	*)
+		say "$1the $2 email is not a users.noreply.github.com address"
+		found=1
+		;;
+	esac
+	if [ "${3##* }" != "+0000" ]; then
+		say "$1the $2 timezone is not UTC: use TZ=UTC"
+		found=1
+	fi
 }
 
 # has_match FILE: true if any private string is in FILE.
@@ -94,21 +121,26 @@ prepare() {
 }
 
 # check_changes RAW PREFIX: check names and added content for a listing made by
-# "git diff-index" or "git diff-tree" in raw format with full object names.
+# "git diff-index" or "git diff-tree" with --raw -z and full object names.
+# Without -z git would escape some file names, which would hide a match.
 # Working from object names avoids passing odd file names back to git.
 check_changes() {
 	entry=0
 	prefix=$2
-	while IFS= read -r line; do
+	# Each entry is a line of fields and then a line with the path. A line break
+	# inside a path becomes a control character.
+	tr '\000\n' '\n\001' <"$1" >"$tmp/entries" || die "cannot prepare the file list"
+	while IFS= read -r fields; do
+		IFS= read -r path || die "cannot parse the file list"
 		entry=$((entry + 1))
-		path=${line#*"$tab"}
 		# shellcheck disable=SC2086 # The fields are meant to split.
-		set -- ${line%%"$tab"*}
+		set -- $fields
 		new_mode=$2 old=$3 new=$4 status=$5
 		# Removing a private string or a badly named file must stay possible.
 		[ "$status" = D ] && continue
 
-		label="$prefix$path"
+		# A file name must not be able to control the terminal.
+		label=$prefix$(printf '%s' "$path" | tr '\001-\037\177' '?')
 		printf '%s\n' "$path" >"$tmp/name"
 		if has_match "$tmp/name"; then
 			# The name is itself private, so point at it without printing it.
@@ -136,5 +168,5 @@ check_changes() {
 			prepare "$tmp/blob" "$tmp/content"
 		fi
 		check_file "$tmp/content" "$label"
-	done <"$1"
+	done <"$tmp/entries"
 }

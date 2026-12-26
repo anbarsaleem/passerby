@@ -5,33 +5,21 @@ set -u
 . "$(dirname -- "$0")/lib.sh"
 setup
 
-# check_identity ROLE GIT_VARIABLE
-check_identity() {
+# check_git_var ROLE GIT_VARIABLE
+check_git_var() {
 	ident=$(git var "$2") || die "cannot read the $1 identity"
-	email=${ident#*<}
-	email=${email%%>*}
-	case $(printf '%s' "$email" | tr '[:upper:]' '[:lower:]') in
-	?*@users.noreply.github.com) ;;
-	*)
-		say "the $1 email is not a users.noreply.github.com address"
-		found=1
-		;;
-	esac
-	if [ "${ident##* }" != "+0000" ]; then
-		say "the $1 timezone is not UTC: commit with TZ=UTC set"
-		found=1
-	fi
+	check_identity "" "$1" "$ident"
 	printf '%s\n' "$ident" >"$tmp/ident"
 	check_file "$tmp/ident" "the $1 name or email"
 }
 
 if [ "$have_list" = 1 ]; then
-	check_identity author GIT_AUTHOR_IDENT
-	check_identity committer GIT_COMMITTER_IDENT
+	check_git_var author GIT_AUTHOR_IDENT
+	check_git_var committer GIT_COMMITTER_IDENT
 
 	base=$(git rev-parse --verify --quiet 'HEAD^{tree}') ||
 		base=$(git hash-object -t tree /dev/null)
-	git -c core.quotePath=false diff-index --cached --raw --no-abbrev --no-renames \
+	git diff-index --cached --raw -z --no-abbrev --no-renames \
 		--no-relative --ignore-submodules=none "$base" -- >"$tmp/raw" ||
 		die "cannot list the staged files"
 	check_changes "$tmp/raw" ""

@@ -31,6 +31,7 @@ licenses:
 
 check: lint test vuln licenses
 
-# Needs a private string list, see CONTRIBUTING.md.
+# Needs a private string list, see CONTRIBUTING.md. RANGE limits which commits are
+# checked, for example: make history RANGE=origin/main..HEAD
 history:
-	scripts/check-history.sh
+	scripts/check-history.sh $(if $(RANGE),'$(RANGE)')

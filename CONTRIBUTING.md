@@ -30,14 +30,18 @@ This project deals with home servers, so it is easy to paste a real address into
   `203.0.113.0/24` and `2001:db8::/32`, and made-up names.
 - You can give the hooks a list of strings that must never be committed: your domain, addresses, host names, real name.
   Put one per line in `~/.config/jellyttl-dev/private-strings`, or point `JELLYTTL_PRIVATE_STRINGS` at a file.
-  Blank lines and lines starting with `#` are ignored. Keep the file outside the repository.
+  Save it as UTF-8. Blank lines and lines starting with `#` are ignored. Keep the file outside the repository.
 
 With a list in place, a commit is blocked if a listed string is in added content, a file name, the commit message or your
 name, if an email is not a `users.noreply.github.com` address, or if the timezone is not UTC (commit with `TZ=UTC`). The
 hooks report the file and the line number in the list, never the string. Without a list these checks are skipped.
 
-`make history` checks every commit, branch and tag against the list. Run it before pushing, because git skips the hooks in
-some cases, such as a rebase.
+`make history` checks every commit, branch and tag against the list, and also that every author, committer and tagger has a
+noreply email and UTC time. Run it before pushing, because git skips the hooks in some cases, such as a rebase.
+
+A merge made on the GitHub website may carry the timezone of the person who merged. That is reported, and it matters before
+a release, but it need not block every later push: `make history RANGE=origin/main..HEAD` checks only the commits you are
+about to push. Branch and tag names, and tags themselves, are always all checked.
 
 The checks match text regardless of ASCII case. They cannot see inside compressed files such as images or archives.
 

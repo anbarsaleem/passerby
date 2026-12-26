@@ -12,11 +12,12 @@ import (
 
 const (
 	goodEmail = "1234+alex@users.noreply.github.com"
-	wordList  = "# made-up words, one per line\n\n  Zanzibar-Teapot  \nq+x.example.net\r\nlast word without newline"
+	wordList  = "# made-up words, one per line\n\n  Zanzibar-Teapot  \nq+x.example.net\r\nback\\slash\"word\nlast word without newline"
 	// The line numbers of the words above.
 	teapotLine = "line(s) 3"
 	dotLine    = "line(s) 4"
-	lastLine   = "line(s) 5"
+	slashLine  = "line(s) 5"
+	lastLine   = "line(s) 6"
 )
 
 type repo struct {
@@ -122,7 +123,7 @@ func (r *repo) blocked(out string, err error, want ...string) {
 
 func (r *repo) noLeak(out string) {
 	r.t.Helper()
-	for _, secret := range []string{"teapot", "q+x.example", "last word", "surrounding"} {
+	for _, secret := range []string{"teapot", "q+x.example", "last word", "back\\", "surrounding"} {
 		if strings.Contains(strings.ToLower(out), secret) {
 			r.t.Errorf("output leaks %q:\n%s", secret, out)
 		}
@@ -392,4 +393,124 @@ func TestGitleaksFailureBlocks(t *testing.T) {
 	r.env["FAKE_GITLEAKS_EXIT"] = "1"
 	out, err := r.commit("--allow-empty")
 	r.blocked(out, err, "gitleaks")
+}
+
+func TestFileNameThatGitWouldEscape(t *testing.T) {
+	r := newRepo(t)
+	r.write("Back\\Slash\"Word\n.txt", "harmless")
+	r.git("add", ".")
+	out, err := r.commit()
+	r.blocked(out, err, "name withheld", slashLine)
+
+	r.bypass("commit", "-m", "x")
+	out, err = r.history()
+	r.blocked(out, err, "name withheld", slashLine)
+}
+
+func TestFileNameCannotControlTheTerminal(t *testing.T) {
+	r := newRepo(t)
+	r.write("a\x1b[31m\nb", "zanzibar-teapot")
+	r.git("add", ".")
+	out, err := r.commit()
+	r.blocked(out, err, "a?[31m?b", teapotLine)
+	if strings.Contains(out, "\x1b") {
+		t.Errorf("escape character printed: %q", out)
+	}
+}
+
+func TestListEncodings(t *testing.T) {
+	tests := map[string]struct{ list, want string }{
+		"byte order mark": {"\ufeffzanzibar-teapot\n", "line(s) 1"},
+		"cr only":         {"# comment\rother\rzanzibar-teapot\r", "line(s) 3"},
+		"crlf":            {"# comment\r\n\r\nzanzibar-teapot\r\n", "line(s) 3"},
+		"utf-16":          {"\xff\xfe" + utf16le("zanzibar-teapot\n"), "NUL"},
+	}
+	for name, tc := range tests {
+		t.Run(name, func(t *testing.T) {
+			r := newRepo(t)
+			r.write(r.list, tc.list)
+			r.write("notes.txt", "zanzibar-teapot")
+			r.git("add", ".")
+			out, err := r.commit()
+			r.blocked(out, err, tc.want)
+		})
+	}
+}
+
+func TestHistoryChecksIdentity(t *testing.T) {
+	const personal = "sam@example.com"
+	tests := map[string]struct {
+		env  map[string]string
+		args []string
+		want []string // Nothing means the history is clean.
+	}{
+		"author email":    {map[string]string{"GIT_AUTHOR_EMAIL": personal}, nil, []string{"author email"}},
+		"committer email": {map[string]string{"GIT_COMMITTER_EMAIL": personal}, nil, []string{"committer email"}},
+		"author timezone": {map[string]string{"GIT_AUTHOR_DATE": "1700000000 +0300"}, nil, []string{"author timezone"}},
+		"committer timezone": {map[string]string{"GIT_COMMITTER_DATE": "1700000000 -0500"}, nil,
+			[]string{"committer timezone"}},
+		"tagger": {map[string]string{"GIT_COMMITTER_EMAIL": personal, "GIT_COMMITTER_DATE": "1700000000 +0300"},
+			[]string{"tag", "-a", "v1", "-m", "x"}, []string{"tagger email", "tagger timezone"}},
+		"github committer": {map[string]string{"GIT_COMMITTER_EMAIL": "noreply@github.com"}, nil, nil},
+		"github as author": {map[string]string{"GIT_AUTHOR_EMAIL": "noreply@github.com"}, nil, []string{"author email"}},
+		"github committer, other timezone": {map[string]string{
+			"GIT_COMMITTER_EMAIL": "noreply@github.com", "GIT_COMMITTER_DATE": "1700000000 +0300",
+		}, nil, []string{"committer timezone"}},
+		"identity in the message only": {nil,
+			[]string{"commit", "--allow-empty", "-m", "x", "-m", "author sam <sam@example.com> 1 +0300"}, nil},
+	}
+	for name, tc := range tests {
+		t.Run(name, func(t *testing.T) {
+			r := newRepo(t)
+			for k, v := range tc.env {
+				r.env[k] = v
+			}
+			if tc.args == nil {
+				tc.args = []string{"commit", "--allow-empty", "-m", "x"}
+			}
+			r.bypass(tc.args...)
+			out, err := r.history()
+			if tc.want == nil {
+				if err != nil {
+					t.Fatalf("clean history reported: %v\n%s", err, out)
+				}
+				return
+			}
+			r.blocked(out, err, tc.want...)
+			if strings.Contains(out, personal) {
+				t.Errorf("output has the address:\n%s", out)
+			}
+		})
+	}
+}
+
+func TestHistoryRange(t *testing.T) {
+	r := newRepo(t)
+	r.env["GIT_COMMITTER_DATE"] = "1700000000 +0300"
+	r.bypass("commit", "--allow-empty", "-m", "x")
+	delete(r.env, "GIT_COMMITTER_DATE")
+	r.git("commit", "--allow-empty", "-m", "x")
+
+	check := func(args ...string) (string, error) {
+		return r.run("sh", append([]string{"scripts/check-history.sh"}, args...)...)
+	}
+	out, err := check()
+	r.blocked(out, err, "committer timezone")
+	if out, err = check("HEAD~1..HEAD"); err != nil || !strings.Contains(out, "checked 1 commits") {
+		t.Errorf("range that excludes the bad commit: %v\n%s", err, out)
+	}
+	out, err = check("HEAD~2..HEAD")
+	r.blocked(out, err, "committer timezone")
+
+	// A range that means nothing must not look like a clean result.
+	for _, args := range [][]string{{""}, {"nope..HEAD"}, {"--max-count=0"}, {"HEAD", "HEAD"}} {
+		if out, err := check(args...); err == nil {
+			t.Errorf("%q was accepted:\n%s", args, out)
+		}
+	}
+
+	// Refs are checked whatever the range.
+	r.git("branch", "zanzibar-teapot")
+	out, err = check("HEAD~1..HEAD")
+	r.blocked(out, err, teapotLine)
 }
