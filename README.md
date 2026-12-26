@@ -1,7 +1,241 @@
 # jellyttl
 
-Temporary, view-only users for Jellyfin servers that expire on their own.
+jellyttl lets you give someone a Jellyfin account for a few hours, days or weeks. The account can watch but not change
+anything, and when its time is over it is signed out and removed.
 
-Early development. Not ready to use yet.
+```text
+ jellyttl  New user on home: step 6 of 6, review
+────────────────────────────────────────────────────────────────────────────────
 
-jellyttl is an unofficial tool and is not affiliated with the Jellyfin project.
+  Name       sam
+  Until      2030-01-05 15:04 CET (UTC+01:00), in 3d, then deleted
+  Can        watch and listen, have media converted for their device, connect
+             from outside your home network, be signed in on 2 devices at once
+  Libraries  only 2 of 4: Movies, Shows
+  Cannot     manage the server, download files, change or delete media,
+             control other users' devices, watch live TV, watch in sync with
+             others, change their own settings, name and password
+```
+
+jellyttl is an unofficial tool. It is not made, approved or supported by the Jellyfin project.
+
+- [What a guest can and cannot do](#what-a-guest-can-and-cannot-do)
+- [Install](#install)
+- [First steps](#first-steps), or [the same with commands](#the-same-with-commands)
+- [Remove users on time: the background service](#remove-users-on-time-the-background-service)
+- [Close the gap for media addresses: the guard](#close-the-gap-for-media-addresses-the-guard)
+- [Known limits](#known-limits)
+- [Uninstall](#uninstall)
+
+## What a guest can and cannot do
+
+| | |
+| --- | --- |
+| **Can** | Browse and play films, shows and music, in all libraries or only those you pick. Be signed in on 2 devices at once. |
+| **Can, if you allow it** | Download files, watch live TV, watch in sync with others (SyncPlay), change their own name, password and settings. |
+| **Cannot** | Manage the server, change or delete media, make accounts, control other people's devices, give themselves more time. |
+
+You can also take away the conversion of media (transcoding) and access from outside your home network. An administrator can be
+neither made nor removed with jellyttl, and it never touches accounts that it did not make.
+
+Jellyfin itself leaves a few things open to every user, guests included. Please read [Known limits](#known-limits).
+
+## Install
+
+You need a Jellyfin server and an administrator account on it. jellyttl is one program without an installer. It does not have to
+run on the same computer as Jellyfin.
+
+### Download
+
+Pick the file for your computer from the [latest release](https://github.com/anbarsaleem/jellyttl/releases/latest):
+
+| System | Most computers | ARM |
+| --- | --- | --- |
+| Linux | `jellyttl_linux_amd64.tar.gz` | `jellyttl_linux_arm64.tar.gz`, such as a Raspberry Pi with a 64-bit system |
+| macOS | `jellyttl_darwin_amd64.tar.gz`, Macs with an Intel processor | `jellyttl_darwin_arm64.tar.gz`, Macs with an M1 or newer |
+| Windows | `jellyttl_windows_amd64.zip` | `jellyttl_windows_arm64.zip` |
+
+**Linux and macOS:** in a terminal, with the name of your file:
+
+```sh
+curl -fLO https://github.com/anbarsaleem/jellyttl/releases/latest/download/jellyttl_linux_amd64.tar.gz
+tar -xzf jellyttl_linux_amd64.tar.gz jellyttl
+sudo install -d /usr/local/bin
+sudo install -m 0755 jellyttl /usr/local/bin/
+jellyttl version
+```
+
+**Windows:** unpack the zip file, open the folder, right-click an empty spot in it, choose "Open in Terminal" and type
+`.\jellyttl.exe`. Wherever this page says `jellyttl`, type `.\jellyttl.exe`.
+
+The programs are not signed with an Apple or Microsoft certificate, so your system may warn you or refuse to start one that you
+downloaded with a browser. You can check that a file is the one that GitHub built from this source code, with the
+[GitHub CLI](https://cli.github.com):
+
+```sh
+gh attestation verify jellyttl_linux_amd64.tar.gz --repo anbarsaleem/jellyttl
+```
+
+### Container
+
+`ghcr.io/anbarsaleem/jellyttl` is meant for the [background service](#remove-users-on-time-the-background-service). To create
+guests, install the program as well.
+
+### With Go
+
+```sh
+go install github.com/anbarsaleem/jellyttl/cmd/jellyttl@latest
+```
+
+Or from the source code, which needs Go and git:
+
+```sh
+git clone https://github.com/anbarsaleem/jellyttl
+cd jellyttl
+make build    # writes the program ./jellyttl
+```
+
+## First steps
+
+Start it in a terminal:
+
+```sh
+jellyttl
+```
+
+1. **Address.** Type the address that your guests will use, because jellyttl puts it on the card for them. With an address such as
+   `http://192.168.1.10:8096`, only people in your own network can watch, and jellyttl asks whether plain HTTP is fine.
+2. **Sign in** as an administrator. With Quick Connect you get a code: open Jellyfin in a browser, click your user picture, then
+   Quick Connect, and type it there. If Quick Connect is off on your server, choose the user name and password instead.
+3. **Create a guest.** Press `n` and answer six questions: name, time, what happens at the end, libraries, permissions, and a last
+   look. The usual choices are already set. Nothing is created before you press `y` at the end.
+4. **Send the card** to your guest. The password is shown only this once.
+
+   ```text
+     Done. Send this to your guest:
+
+       Address:   https://jellyfin.example.com
+       User name: sam
+       Password:  abcdefghjknprstuwxyzab
+       Expires:   2030-01-05 15:04 CET (UTC+01:00)
+   ```
+
+5. **Set up the [background service](#remove-users-on-time-the-background-service).** Without it, nobody is removed.
+
+In the list, `e` gives a guest more time, `x` ends their access now, and `?` shows help. `jellyttl tui --accessible` asks plain
+questions instead of drawing a screen, for screen readers.
+
+## The same with commands
+
+```sh
+jellyttl server add home --url https://jellyfin.example.com   # shows a code for Quick Connect
+jellyttl libraries                                            # the names for --library
+jellyttl create sam --ttl 3d --library Movies --library Shows
+jellyttl list
+jellyttl extend sam --ttl 1d
+jellyttl revoke sam
+```
+
+- A server on your own network without HTTPS needs `--allow-http`. `--password` asks for a user name and password instead of
+  using Quick Connect.
+- `create --until "2030-01-31 18:00"` sets an end time. `--on-expiry disable` keeps the account but locks it, so that `extend` can
+  bring it back. `--dry-run` only shows what would be created.
+- `--allow downloads` and `--deny transcoding` change what a guest may do. `jellyttl presets` lists the words for this.
+- Most commands print JSON with `--json`, for scripts.
+
+[docs/commands.md](docs/commands.md) has every command with its options.
+
+## Remove users on time: the background service
+
+Jellyfin has no expiry date for accounts. jellyttl writes the end time into the account, and something must look at the clock and
+act on it. That is `jellyttl serve`. **While it does not run, guests keep their access.** When it runs again, it first removes
+everyone whose time is over.
+
+To try it, use the server that you have just added, and leave the window open:
+
+```sh
+jellyttl serve
+```
+
+For lasting use, it should start by itself on a computer that is always on, such as the one with Jellyfin. The shortest way on
+Linux or macOS is cron. Run `crontab -e` as the user who added the server, and add this line, which looks once a minute:
+
+```cron
+* * * * * /usr/local/bin/jellyttl reap >/dev/null
+```
+
+[examples/](examples/README.md) has step-by-step instructions for a container, a systemd service and a systemd timer. They use an
+API key instead of your sign-in. With a released image there is nothing to build: leave out `docker build` and write
+`image: ghcr.io/anbarsaleem/jellyttl:1.0.0` into `compose.yaml`.
+
+If `jellyttl serve` runs on the computer where you create guests, let jellyttl check that it is up. It then refuses to create a
+guest whom nobody would remove:
+
+```sh
+jellyttl server set-health home http://127.0.0.1:8098/healthz
+```
+
+## Close the gap for media addresses: the guard
+
+Jellyfin sends a film to anyone who knows its exact address, even without a sign-in, so an address that a guest has saved goes on
+working after their account is gone. The guard is an optional part of `jellyttl serve` that stands between your reverse proxy and
+Jellyfin and asks for a valid sign-in. It also closes most of what Jellyfin leaves open to every user. It needs a reverse
+proxy, and some players do not work with it: read [docs/guard.md](docs/guard.md) before you turn it on.
+
+## Known limits
+
+- **Nobody is removed while neither `jellyttl serve` nor `jellyttl reap` runs.**
+- **Saved media addresses go on working** without the guard, as above.
+- **What can be watched can be recorded.** jellyttl cannot prevent that.
+- **Jellyfin lets every user do some things** that jellyttl cannot turn off: fetch the original file of anything they may watch, see
+  the names and permissions of the other accounts, read some of the server's settings and folder names, start a library scan, and make public playlists,
+  which stay after the account is gone. On your own network, anyone can restart Jellyfin, even without an account. The guard closes most of these,
+  see [docs/security.md](docs/security.md#what-jellyfin-leaves-open).
+- **Hidden libraries are not secret.** A guest who knows the ID of an item in a library you did not pick can read its title and
+  description, but not play it.
+- **Other services can keep a guest.** Some programs next to Jellyfin make an account of their own for anyone who signs in with a
+  Jellyfin account. Seerr (earlier Jellyseerr) does so: a guest could sign in there and request films, and that account stays when the
+  Jellyfin account is gone. In Seerr, open Settings, then Users, and turn off
+  ["Enable New Jellyfin Sign-In"](https://docs.seerr.dev/using-seerr/users/adding-users/). People who already have an account there can
+  still sign in. Look for a similar setting in other services, or do not let guests reach them.
+- **A guest lasts at most 90 days** unless you raise that with `--max-ttl`, and never more than 5 years from now.
+
+### Supported versions
+
+jellyttl is tested with Jellyfin 12.4. Jellyfin 10.11 mostly works, but there every user, so also a guest, can control other
+people's sessions: stop their film or show a message on their screen. With any version but 12.4, jellyttl warns when you add the
+server.
+
+## Uninstall
+
+1. Remove the guests **first**, as nobody does it for you later: `jellyttl list`, then `jellyttl revoke NAME` for each.
+2. Stop the background service, or remove the line from your crontab. If you used the guard, follow
+   [Going back](docs/guard.md#going-back).
+3. Sign out and forget the server: `jellyttl server remove home`. If you made an API key, delete it in Jellyfin under Dashboard,
+   API Keys.
+4. Delete the program (`sudo rm /usr/local/bin/jellyttl`) and its settings folder:
+   `~/.config/jellyttl` on Linux, `~/Library/Application Support/jellyttl` on macOS, `%AppData%\jellyttl` on Windows.
+
+What can stay on the server: guests that you did not remove, public playlists that guests made, and entries in Jellyfin's activity
+log. jellyttl installs nothing in Jellyfin.
+
+## Similar tools
+
+- [jfa-go](https://github.com/hrfee/jfa-go) is a web application for managing Jellyfin users: people sign up themselves through
+  invite links, accounts can expire, and it has many more functions, such as password resets and messages to users.
+- [Wizarr](https://github.com/wizarrrr/wizarr) is a web application for invite links to Jellyfin, Plex, Emby and other servers,
+  which can limit how long access lasts and guides new users through installing the apps.
+
+jellyttl has no web page and no sign-up: you create each guest yourself in a terminal.
+
+## More
+
+- [How it protects you, and what it does not do](docs/security.md)
+- [Report a security problem](SECURITY.md)
+- [Contributing](CONTRIBUTING.md) and [how the code is organised](docs/architecture.md)
+- [What has changed](CHANGELOG.md)
+
+## Licence
+
+[MIT](LICENSE). Jellyfin is a project of its own; its name is used here only to say what jellyttl works with. The archives contain the licences of all software that is
+part of the program, in `THIRD_PARTY_LICENSES.txt`.

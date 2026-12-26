@@ -1,0 +1,355 @@
+# Commands
+
+This page is what each command prints with `--help`. It is made by `make commands-doc`, so do not edit it.
+`jellyttl completion --help` explains how to get completion with the Tab key in your shell.
+
+Commands end with status 0 if they worked, 1 if they failed, 2 if they were typed wrongly, and 130 after Ctrl+C.
+
+## jellyttl
+
+```text
+jellyttl creates Jellyfin users that can watch but not change anything, and
+removes them when their time runs out.
+
+Run it without arguments in a terminal for the interactive interface.
+
+Usage:
+  jellyttl [flags]
+  jellyttl [command]
+
+Available Commands:
+  completion  Generate the autocompletion script for the specified shell
+  create      Create a temporary user
+  extend      Change when a temporary user expires
+  help        Help about any command
+  libraries   List the server's libraries
+  list        List temporary users
+  presets     List the permission presets and permissions
+  reap        Remove expired users once, then exit
+  revoke      End a temporary user's access now
+  serve       Keep removing users as they expire
+  server      Manage the servers jellyttl knows
+  show        Show one temporary user
+  tui         Open the interactive interface
+  version     Print the version
+  whoami      Show the server and the account in use
+
+Flags:
+  -h, --help   help for jellyttl
+
+Use "jellyttl [command] --help" for more information about a command.
+```
+
+## jellyttl create
+
+```text
+Create a temporary user
+
+Usage:
+  jellyttl create NAME (--ttl DURATION | --until TIME) [flags]
+
+Flags:
+      --allow strings         permission to add to the preset, repeatable
+      --deny strings          permission to take away, repeatable
+      --dry-run               check everything but change nothing
+  -h, --help                  help for create
+      --json                  print JSON
+      --library stringArray   library name or ID the user may see, repeatable (default all)
+      --max-sessions int      devices that may be signed in at once (default from the preset)
+      --max-ttl string        longest time from now to accept (default 90d)
+      --on-expiry string      what happens when the time runs out: delete or disable (default "delete")
+      --preset string         permission preset, see "jellyttl presets" (default "watch")
+      --server string         saved server to use instead of the default one
+      --skip-health-check     do not check that the background service is running
+      --ttl string            how long the user lasts, such as 12h, 3d or 1w2d
+      --until string          end time, such as "2030-01-31 18:00", or a date for the end of that day
+```
+
+## jellyttl extend
+
+```text
+Change when a temporary user, given by name or ID, expires.
+
+--ttl adds to the current expiry, or to now if that has passed. --until sets the
+time and may also shorten it. An expired, disabled user is enabled again.
+
+Usage:
+  jellyttl extend USER (--ttl DURATION | --until TIME) [flags]
+
+Flags:
+  -h, --help             help for extend
+      --json             print JSON
+      --max-ttl string   longest time from now to accept (default 90d)
+      --server string    saved server to use instead of the default one
+      --ttl string       how much time to add, such as 12h, 3d or 1w2d
+      --until string     end time, such as "2030-01-31 18:00", or a date for the end of that day
+```
+
+## jellyttl libraries
+
+```text
+List the server's libraries
+
+Usage:
+  jellyttl libraries [flags]
+
+Flags:
+  -h, --help            help for libraries
+      --json            print JSON
+      --server string   saved server to use instead of the default one
+```
+
+## jellyttl list
+
+```text
+List temporary users
+
+Usage:
+  jellyttl list [flags]
+
+Flags:
+  -h, --help            help for list
+      --json            print JSON
+      --server string   saved server to use instead of the default one
+```
+
+## jellyttl presets
+
+```text
+List the permission presets and permissions
+
+Usage:
+  jellyttl presets [flags]
+
+Flags:
+  -h, --help   help for presets
+      --json   print JSON
+```
+
+## jellyttl reap
+
+```text
+Ends the access of every user whose time has run out, then exits. Run it from
+cron if you do not use the background service. It fails if any user could not
+be dealt with, or has an expiry that cannot be read; the next run tries again.
+
+Instead of a saved server, the server can come from the environment. These
+variables win over the default server and cannot be combined with --server:
+  JELLYTTL_URL           address of the server
+  JELLYTTL_API_KEY_FILE  file with an API key
+  JELLYTTL_SERVER_ID     ID the server must have (recommended)
+  JELLYTTL_ALLOW_HTTP    "true" permits plain HTTP on a private network
+
+Usage:
+  jellyttl reap [flags]
+
+Flags:
+      --dry-run         show what would happen, without changing anything
+  -h, --help            help for reap
+      --server string   saved server to use instead of the default one
+```
+
+## jellyttl revoke
+
+```text
+Sign out a temporary user, given by name or ID, and delete the account.
+
+Usage:
+  jellyttl revoke USER [flags]
+
+Flags:
+  -h, --help            help for revoke
+      --json            print JSON
+      --server string   saved server to use instead of the default one
+      --yes             do not ask for confirmation
+```
+
+## jellyttl serve
+
+```text
+Runs until it is stopped and ends the access of each user when their time runs
+out. Run it as a service or in a container.
+
+Instead of a saved server, the server can come from the environment. These
+variables win over the default server and cannot be combined with --server:
+  JELLYTTL_URL           address of the server
+  JELLYTTL_API_KEY_FILE  file with an API key
+  JELLYTTL_SERVER_ID     ID the server must have (recommended)
+  JELLYTTL_ALLOW_HTTP    "true" permits plain HTTP on a private network
+
+Usage:
+  jellyttl serve [flags]
+
+Flags:
+      --guard-listen string            address for the guard, a proxy in front of the server that asks for a sign-in for media, such as 127.0.0.1:8097 (or set JELLYTTL_GUARD_LISTEN)
+      --guard-trusted-proxies string   addresses or networks, separated by commas, of proxies that tell the guard the client's address (or set JELLYTTL_GUARD_TRUSTED_PROXIES)
+      --health-listen string           address for health checks, or "off" (default 127.0.0.1:8098, or JELLYTTL_HEALTH_LISTEN)
+  -h, --help                           help for serve
+      --log-format string              text or json (default "text")
+      --server string                  saved server to use instead of the default one
+      --webhook-url-file string        file with a Discord or Slack webhook address that is told about trouble (or set JELLYTTL_WEBHOOK_URL_FILE)
+```
+
+## jellyttl server
+
+```text
+Manage the servers jellyttl knows
+
+Usage:
+  jellyttl server [flags]
+  jellyttl server [command]
+
+Available Commands:
+  add         Add a server and sign in as an administrator
+  list        List the servers
+  login       Sign in to a saved server again
+  remove      Sign out of a server and forget it
+  set-health  Change the health address of the background service
+  use         Choose the default server
+
+Flags:
+  -h, --help   help for server
+
+Use "jellyttl server [command] --help" for more information about a command.
+```
+
+## jellyttl server add
+
+```text
+Add a server and sign in as an administrator
+
+Usage:
+  jellyttl server add NAME --url URL [flags]
+
+Flags:
+      --allow-http          allow plain HTTP to a private address
+      --api-key-file file   read an API key from this file, or from standard input if it is -
+      --health-url string   the health address of jellyttl's background service, saved but not contacted
+  -h, --help                help for add
+      --password            ask for a user name and password instead of using Quick Connect
+      --url string          the server's address, such as https://jellyfin.example.com
+```
+
+## jellyttl server list
+
+```text
+List the servers
+
+Usage:
+  jellyttl server list [flags]
+
+Flags:
+  -h, --help   help for list
+      --json   print JSON
+```
+
+## jellyttl server login
+
+```text
+Sign in to a saved server again
+
+Usage:
+  jellyttl server login NAME [flags]
+
+Flags:
+      --api-key-file file   read an API key from this file, or from standard input if it is -
+  -h, --help                help for login
+      --password            ask for a user name and password instead of using Quick Connect
+```
+
+## jellyttl server remove
+
+```text
+Sign out of a server and forget it
+
+Usage:
+  jellyttl server remove NAME [flags]
+
+Flags:
+  -h, --help   help for remove
+      --yes    do not ask for confirmation
+```
+
+## jellyttl server set-health
+
+```text
+Save where jellyttl can ask whether its background service is running, such as
+http://127.0.0.1:8098/healthz. An empty URL removes the address, as --clear does.
+
+Usage:
+  jellyttl server set-health NAME (URL | --clear) [flags]
+
+Flags:
+      --clear   remove the health address
+  -h, --help    help for set-health
+```
+
+## jellyttl server use
+
+```text
+Choose the default server
+
+Usage:
+  jellyttl server use NAME [flags]
+
+Flags:
+  -h, --help   help for use
+```
+
+## jellyttl show
+
+```text
+Show one temporary user, given by name or ID.
+
+Usage:
+  jellyttl show USER [flags]
+
+Flags:
+  -h, --help            help for show
+      --json            print JSON
+      --server string   saved server to use instead of the default one
+```
+
+## jellyttl tui
+
+```text
+Open the interactive interface, as "jellyttl" without arguments does.
+
+With --accessible, or if ACCESSIBLE=1 is set, it uses plain questions and answers
+that work with a screen reader. A yes or no must then be typed after its question.
+All other answers are read in order, also if they were typed or sent ahead.
+
+Usage:
+  jellyttl tui [flags]
+
+Flags:
+      --accessible      use plain questions and answers, for screen readers
+  -h, --help            help for tui
+      --server string   saved server to use instead of the default one
+```
+
+## jellyttl version
+
+```text
+Print the version
+
+Usage:
+  jellyttl version [flags]
+
+Flags:
+  -h, --help   help for version
+```
+
+## jellyttl whoami
+
+```text
+Show the server and the account in use
+
+Usage:
+  jellyttl whoami [flags]
+
+Flags:
+  -h, --help            help for whoami
+      --json            print JSON
+      --server string   saved server to use instead of the default one
+```

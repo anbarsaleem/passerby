@@ -43,6 +43,8 @@ jobs:
           go-version-file: go.mod
       - run: go test -race ./...
       - run: make build
+      - name: docs/commands.md is up to date
+        run: make check-commands-doc
 
   govulncheck:
     runs-on: ubuntu-latest
@@ -81,6 +83,27 @@ jobs:
           go-version-file: go.mod
       - run: go install github.com/google/go-licenses/v2@v2.0.1
       - run: make licenses
+
+  # Builds the files of a release and looks into them. Nothing is published.
+  release-files:
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          fetch-depth: 0 # For the version.
+          persist-credentials: false
+      - uses: actions/setup-go@d8cbb8045d7f43706b9177cceb36c1f91a6644d5 # v7.1.0
+        with:
+          go-version-file: go.mod
+      - run: make release-tools
+      - run: make snapshot
+      - run: scripts/check-dist.sh --paths-only dist
+      - name: The program for this system knows its version
+        run: |
+          tar -xzf dist/jellyttl_linux_amd64.tar.gz -C "$RUNNER_TEMP" jellyttl
+          "$RUNNER_TEMP/jellyttl" version | tee version.txt
+          grep -qx "commit $(git rev-parse HEAD)" version.txt
 
   # Builds the image and tries it. Nothing is published.
   container:

@@ -1,0 +1,142 @@
+# Publishes a release when a version tag is pushed, but only in the public
+# repository: not in a private copy, and not in a fork. See docs/releasing.md.
+name: Release
+
+on:
+  push:
+    tags: ["v[0-9]+.[0-9]+.[0-9]+*"]
+
+permissions: {}
+
+concurrency:
+  group: release-${{ github.ref }}
+  cancel-in-progress: false
+
+env:
+  TAG: ${{ github.ref_name }}
+
+# The build runs a lot of code of others, so it has no right to change anything.
+# The jobs that may publish run as little as possible.
+jobs:
+  build:
+    if: github.repository == 'anbarsaleem/jellyttl' && !github.event.repository.private
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    permissions:
+      contents: read
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+      - uses: actions/setup-go@d8cbb8045d7f43706b9177cceb36c1f91a6644d5 # v7.1.0
+        with:
+          go-version-file: go.mod
+          cache: false # Other workflows write to it.
+      - name: The tag is on the main branch and in the change log
+        run: |
+          git merge-base --is-ancestor HEAD origin/main
+          scripts/release-notes.sh "$TAG" >"$RUNNER_TEMP/notes.md"
+          cat "$RUNNER_TEMP/notes.md"
+      - run: go test ./...
+      - run: make release-tools
+      - run: goreleaser release --clean --skip=publish
+      - run: scripts/check-dist.sh --paths-only dist
+      - name: Collect what will be published
+        run: |
+          mkdir "$RUNNER_TEMP/files"
+          cd dist
+          sha256sum --check checksums.txt
+          sed 's/^[0-9a-f]* [ *]//' checksums.txt | xargs -d '\n' cp -t "$RUNNER_TEMP/files" checksums.txt
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: files
+          path: ${{ runner.temp }}/files
+          if-no-files-found: error
+          retention-days: 5
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: for-the-other-jobs
+          path: |
+            ${{ runner.temp }}/notes.md
+            build/THIRD_PARTY_LICENSES.txt
+          if-no-files-found: error
+          retention-days: 5
+
+  image:
+    needs: build
+    runs-on: ubuntu-latest
+    timeout-minutes: 40
+    permissions:
+      contents: read
+      packages: write # To push the image.
+      id-token: write # To sign the attestation.
+      attestations: write
+    env:
+      IMAGE: ghcr.io/anbarsaleem/jellyttl
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: for-the-other-jobs
+          path: ${{ runner.temp }}/build
+      - uses: docker/setup-buildx-action@f87e5991a6d7451dcb8d9637bfbc97413f497069 # v4.4.1
+      # The Dockerfile copies only LICENSE, and the image needs the others too.
+      - name: Put all licences into the one file that the image has
+        run: find "$RUNNER_TEMP/build" -name THIRD_PARTY_LICENSES.txt -exec cat {} + >>LICENSE
+      - name: Build and push
+        id: push
+        env:
+          GITHUB_TOKEN: ${{ github.token }}
+        run: |
+          tags=(--tag "$IMAGE:${TAG#v}")
+          case $TAG in *-*) ;; *) tags+=(--tag "$IMAGE:latest") ;; esac # Not for a test version.
+          printf '%s' "$GITHUB_TOKEN" | docker login ghcr.io --username "$GITHUB_ACTOR" --password-stdin
+          docker buildx build --platform linux/amd64,linux/arm64 --provenance=false --push \
+            --build-arg "VERSION=$TAG" --build-arg "COMMIT=$(git rev-parse HEAD)" \
+            --build-arg "DATE=$(TZ=UTC git log -1 --date=format-local:%Y-%m-%dT%H:%M:%SZ --format=%cd)" \
+            "${tags[@]}" --metadata-file "$RUNNER_TEMP/image.json" .
+          docker logout ghcr.io
+          echo "digest=$(jq -er '."containerimage.digest"' "$RUNNER_TEMP/image.json")" >>"$GITHUB_OUTPUT"
+      - name: Try it
+        env:
+          DIGEST: ${{ steps.push.outputs.digest }}
+        run: docker run --rm --read-only --cap-drop ALL "$IMAGE@$DIGEST" version | grep -x "jellyttl $TAG"
+      - uses: actions/attest@1e69f48acb82d1966a394da916b4c1698aa569d6 # v4.2.2
+        with:
+          subject-name: ${{ env.IMAGE }}
+          subject-digest: ${{ steps.push.outputs.digest }}
+
+  # Last, because people are told about it.
+  release:
+    needs: [build, image]
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    permissions:
+      contents: write # To make the release.
+      id-token: write # To sign the attestation.
+      attestations: write
+    steps:
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: files
+          path: files
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: for-the-other-jobs
+          path: other
+      - run: cd files && sha256sum --check --strict checksums.txt
+      - uses: actions/attest@1e69f48acb82d1966a394da916b4c1698aa569d6 # v4.2.2
+        with:
+          subject-path: files/*
+      - name: Publish
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
+        run: |
+          notes=$(find other -name notes.md)
+          options=(--verify-tag --title "jellyttl ${TAG#v}" --notes-file "$notes")
+          case $TAG in *-*) options+=(--prerelease) ;; esac
+          gh release create "$TAG" "${options[@]}" files/*
