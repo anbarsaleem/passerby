@@ -27,6 +27,17 @@ func TestUnlockAfterWrongPasswords(t *testing.T) {
 	wrong := core.NewSecret("wrong")
 	before := s.user(t, g.ID).Policy
 
+	if s.is1011() { // It counts, but never locks.
+		for i := range 12 {
+			if status := s.tryPassword(t, g.Name, wrong); status != http.StatusUnauthorized {
+				t.Fatalf("wrong password %d: status %d", i+1, status)
+			}
+		}
+		if got := s.loginCount(t, g.ID); got != (loginCount{false, "12"}) || !s.alive(t, token) {
+			t.Errorf("after 12 wrong passwords: %+v", got)
+		}
+		return
+	}
 	for i := 1; !s.loginCount(t, g.ID).disabled; i++ {
 		if status := s.tryPassword(t, g.Name, wrong); status != http.StatusUnauthorized || i > 10 {
 			t.Fatalf("wrong password %d: status %d", i, status)

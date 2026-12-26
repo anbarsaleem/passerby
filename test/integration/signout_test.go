@@ -24,9 +24,14 @@ func TestSignOutAllDevices(t *testing.T) {
 	if !s.alive(t, sofa) || !s.alive(t, phone) || !s.alive(t, neighbour) {
 		t.Fatal("not everyone is signed in")
 	}
-	for _, device := range []string{"phone", "tablet"} {
-		if status, _ := s.onDevice(t, device, g.Name, g.password); status != http.StatusForbidden {
-			t.Errorf("a sign-in on the %s at the limit: status %d", device, status)
+	signedIn := 2
+	if s.is1011() {
+		signedIn = 1 // There a device counts only for the last user who signed in on it.
+	} else {
+		for _, device := range []string{"phone", "tablet"} {
+			if status, _ := s.onDevice(t, device, g.Name, g.password); status != http.StatusForbidden {
+				t.Errorf("a sign-in on the %s at the limit: status %d", device, status)
+			}
 		}
 	}
 	before := s.user(t, g.ID).Policy
@@ -37,7 +42,7 @@ func TestSignOutAllDevices(t *testing.T) {
 		Ended []object `json:"ended_sessions"`
 	}
 	x.json(&out, "sign-out", g.Name, "--yes")
-	if len(out.Ended) != 2 || out.User.Disabled || !out.User.ExpiresAt.Equal(*g.ExpiresAt) {
+	if len(out.Ended) != signedIn || out.User.Disabled || !out.User.ExpiresAt.Equal(*g.ExpiresAt) {
 		t.Errorf("sign-out = %+v", out)
 	}
 	for _, token := range []core.Secret{sofa, phone} {

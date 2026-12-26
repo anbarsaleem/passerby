@@ -97,6 +97,9 @@ in. So `unlock` asks first. It never enables a guest that does not look locked w
 script, and never one whose time is over. Extending such a guest lets them in again, also if an administrator had disabled
 them.
 
+**Jellyfin 10.11 counts, but never locks.** Passwords can be tried there without end, so keep the long random one. A guest
+who is shown as `locked` there was disabled by an administrator.
+
 ### Signing out all devices
 
 `passerby sign-out` ends all sign-ins of a guest and keeps the account, the password, the permissions and the end time. It

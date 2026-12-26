@@ -241,7 +241,7 @@ read [docs/guard.md](docs/guard.md) before you turn it on.
 ### Supported versions
 
 passerby is tested with Jellyfin 12.4. Jellyfin 10.11 mostly works, but there guests can control other people's sessions, as
-said above. With any version but 12.4, passerby warns when you add the server.
+said above, and wrong passwords never lock an account. With any version but 12.4, passerby warns when you add the server.
 
 ## Uninstall
 
