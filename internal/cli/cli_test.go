@@ -41,8 +41,7 @@ func TestExitCodesAndStreams(t *testing.T) {
 		{args: "create --ttl 3d sam", code: ExitFailure, err: "jellyttl create: not implemented yet"},
 	}
 	for _, name := range []string{
-		"server add", "server list", "server remove", "server use", "whoami", "create", "list",
-		"show", "extend", "revoke", "libraries", "presets", "serve", "tui",
+		"create", "list", "show", "extend", "revoke", "libraries", "presets", "serve", "tui",
 	} {
 		tests = append(tests, struct {
 			args     string
