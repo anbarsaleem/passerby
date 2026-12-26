@@ -208,7 +208,8 @@ have several servers, each needs a service of its own, and you must give each th
 Jellyfin sends a film to anyone who knows its exact address, even without a sign-in, so an address that a guest has saved
 goes on working after their account is gone. The guard is an optional part of `jellyttl serve` that stands between your
 reverse proxy and Jellyfin and asks for a valid sign-in. It also closes most of what Jellyfin leaves open to every user. It
-needs a reverse proxy, and some players do not work with it: read [docs/guard.md](docs/guard.md) before you turn it on.
+cuts what is still playing when a guest's time is over. It needs a reverse proxy, and it has not been tried with every player:
+read [docs/guard.md](docs/guard.md) before you turn it on.
 
 ## Known limits
 

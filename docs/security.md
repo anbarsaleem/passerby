@@ -139,10 +139,12 @@ Some things work in Jellyfin 12.4 for every user, whatever their permissions, or
 
 | What is possible | For whom | With the guard |
 | --- | --- | --- |
-| Play a film, sound or subtitle whose address is known | everyone, without a sign-in | closed |
+| Play a film, sound or subtitle whose address is known | everyone, without a sign-in | closed, but for people behind the same internet address as someone who is watching that title ([more](guard.md#players-that-send-no-token)) |
+| Watch a film to its end that was already being sent as one file when the time was over | guests | closed |
+| Reach the converted film of someone else with the random ID of their playback | everyone, without a sign-in | closed, but for playback that did not start through the guard ([more](guard.md#play-sessions)) |
 | Restart Jellyfin | everyone on the local network, or everyone if Jellyfin takes a proxy's visitors for local ones | closed |
 | See posters and other images whose address is known | everyone, without a sign-in | open |
-| Fetch the original file of what they may watch, without the permission to download | users | closed for guests |
+| Fetch the original file of what they may watch, without the permission to download | users | closed for guests without that permission |
 | Read the names and permissions of all accounts | users | closed for guests |
 | Read the server's settings | users | closed for guests, but for the settings of the conversion of media |
 | Report changed files, which starts a library scan | users | closed for guests |

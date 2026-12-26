@@ -17,7 +17,8 @@ The first release.
 - Sign-in as an administrator with Quick Connect, a password or an API key, for more than one server.
 - `jellyttl serve`, which signs out and removes users when their time is over, with a health check and notices to Discord or
   Slack, and `jellyttl reap` for a scheduler.
-- The guard, an optional proxy in front of Jellyfin that asks for a sign-in for media.
+- The guard, an optional proxy in front of Jellyfin that asks for a sign-in for media, and ends what is still playing when a
+  user's time is over.
 - Programs for Linux, macOS and Windows on amd64 and arm64, and a container image.
 
 [1.0.0]: https://github.com/anbarsaleem/jellyttl/releases/tag/v1.0.0

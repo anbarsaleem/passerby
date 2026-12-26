@@ -181,6 +181,8 @@ Usage:
   jellyttl serve [flags]
 
 Flags:
+      --guard-grants string            who may play without a token what a sign-in at the same address has started: public (default, for public addresses that
+                                       a trusted proxy names), all (also private addresses and clients without a proxy) or off (or set JELLYTTL_GUARD_GRANTS)
       --guard-listen string            address for the guard, a proxy in front of the server that asks for a sign-in for media, such as 127.0.0.1:8097 (or set JELLYTTL_GUARD_LISTEN)
       --guard-trusted-proxies string   addresses or networks, separated by commas, of proxies that tell the guard the client's address (or set JELLYTTL_GUARD_TRUSTED_PROXIES)
       --health-listen string           address for health checks, or "off" (default 127.0.0.1:8098, or JELLYTTL_HEALTH_LISTEN)
