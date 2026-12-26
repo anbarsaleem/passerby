@@ -278,7 +278,7 @@ func stillDisabled(g app.Guest) string {
 	if g.Locked {
 		return "the user is still locked after too many wrong passwords, see \"jellyttl unlock\""
 	}
-	return "the user is still disabled, because someone disabled it before its time ran out"
+	return "the user is still disabled: an administrator probably did that before its time ran out, or signing out its devices was interrupted, see \"jellyttl unlock\""
 }
 
 func (u userCLI) unlock() *cobra.Command {

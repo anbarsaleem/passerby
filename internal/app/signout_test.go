@@ -3,12 +3,14 @@ package app
 import (
 	"context"
 	"errors"
+	"slices"
 	"strings"
 	"testing"
 	"time"
 
 	"github.com/anbarsaleem/jellyttl/internal/core"
 	"github.com/anbarsaleem/jellyttl/internal/marker"
+	"github.com/anbarsaleem/jellyttl/internal/policy"
 	"github.com/anbarsaleem/jellyttl/internal/testutil/fakejellyfin"
 )
 
@@ -84,7 +86,8 @@ func TestKilledWhileClosed(t *testing.T) {
 	before := e.user(t, id)
 	closed := func(p *core.Policy) { p.SetRaw(schedulesField, closedSchedule) }
 	e.fake.EditPolicy(id, closed)
-	if g, err := e.Show(t.Context(), id); err != nil || !g.Disabled {
+	g, err := e.Show(t.Context(), id)
+	if err != nil || !g.Disabled || !slices.Contains(g.Permissions, policy.Line{Label: "Account disabled", Value: "yes"}) {
 		t.Errorf("shown as %+v, %v", g, err)
 	}
 	if _, err := e.SignOut(t.Context(), id); err == nil || !strings.Contains(err.Error(), "unlock it first") {

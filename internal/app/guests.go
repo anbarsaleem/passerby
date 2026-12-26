@@ -59,7 +59,12 @@ func (s *Service) guest(u core.User, sessions []core.Session) Guest {
 			g.Expires, g.OnExpiry, g.CreatedBy = m.Expires, m.Action, m.CreatedBy
 			g.Left = m.Expires.Sub(now)
 			g.Overdue = m.Expired(now) && (m.Action != core.ActionDisable || !g.Disabled)
-			g.Disabled = g.Disabled || isClosed(u.Policy)
+			if isClosed(u.Policy) {
+				g.Disabled = true
+				shown := u.Policy
+				shown.SetBool(core.FieldIsDisabled, true)
+				g.Permissions = policy.Describe(shown)
+			}
 			g.Locked = g.Disabled && !m.Expired(now) && lockedOut(u.Policy)
 		}
 	}

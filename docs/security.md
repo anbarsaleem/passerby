@@ -117,8 +117,9 @@ enable them again. Look at the guest afterwards if two people may be at work.
 
 Once it has begun, the first Ctrl+C does not stop it, but a second one does. If it is stopped, killed or loses the connection
 then, **the guest usually stays without access**. The list shows them as `disabled`. Run `jellyttl unlock`, and then
-`jellyttl sign-out` again, because devices may still be signed in. If it was killed in the instant with the closed access
-schedule, `unlock` removes that schedule. One that you had set yourself is then gone, so set it again in the dashboard.
+`jellyttl sign-out` again, because devices may still be signed in. If that happened in the instant with the closed access
+schedule, `unlock` (or `extend`, once the time is over) removes that schedule. One that you had set yourself is then gone, so
+set it again in the dashboard.
 
 **After the end of the time** with the action "disable", the same can happen to a sign-in at just that moment: it has no access
 while the account is disabled, and works again if you extend the guest. It belongs to someone who knew the password, which

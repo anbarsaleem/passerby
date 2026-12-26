@@ -549,7 +549,7 @@ func extendedLines(p *page, clock core.Clock, e app.Extended) {
 		p.styled(warned, "The user is still locked, because of too many wrong passwords. You can unlock it in the list.")
 	case e.StillDisabled:
 		p.gap()
-		p.styled(warned, "The user is still disabled, because someone disabled it before its time ran out. You can enable it in Jellyfin's dashboard.")
+		p.styled(warned, "The user is still disabled. An administrator probably did that before its time ran out, or signing out its devices was interrupted. You can unlock it in the list.")
 	}
 	for _, warning := range e.Warnings {
 		p.gap()
