@@ -1,0 +1,40 @@
+ jellyttl  New user on home: step 6 of 6, review
+────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────
+
+  Name       sam
+  Until      2030-01-05 15:04 CET (UTC+01:00), in 3d, then deleted
+  Can        watch and listen, have media converted for their device, connect from outside your home network, be
+             signed in on 2 devices at once
+  Libraries  only 40 of 40: Movies, Shows, Library number 3, Library number 4, Library number 5 and 35 more
+  Cannot     manage the server, download files, change or delete media, control other users' devices, watch live TV,
+             watch in sync with others, change their own settings, name and password
+
+  Warning: no health address is saved for this server, so jellyttl cannot tell whether expired users are removed:
+  nobody is removed unless "jellyttl serve" or "jellyttl reap" runs.
+
+  Nothing has been created yet. Create this user?
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────
+ y yes, create the user   l show everything   esc go back   ctrl+c quit

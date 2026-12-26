@@ -111,7 +111,11 @@ type hint struct{ key, does string }
 
 // holder is a screen that may want to ask something before Ctrl+C quits.
 type holder interface {
-	// hold reports whether to stay for now.
+	// unseen is true while leaving would lose something.
+	unseen() bool
+	// asked is true while the question of hold waits.
+	asked() bool
+	// hold asks and reports whether to stay for now.
 	hold() bool
 }
 
@@ -261,7 +265,7 @@ func (u *ui) update(msg tea.Msg) tea.Cmd {
 		return u.quit()
 	case tea.KeyPressMsg:
 		if msg.String() == "ctrl+c" {
-			if top, ok := u.top().(holder); ok && !u.quitting && top.hold() {
+			if top, ok := u.top().(holder); ok && !u.quitting && u.canAsk() && top.hold() {
 				return nil
 			}
 			return u.quit()

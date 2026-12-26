@@ -111,8 +111,25 @@ func userScreens() []savedScreen {
 				s.ticked[l.ID] = true
 			}
 		}),
+		create("review-full", newReview, func(s *newUser) { planned(s); s.full = true }),
+		create("review-40", newReview, func(s *newUser) {
+			planned(s)
+			s.libraries = exampleLibraries(40)
+			for _, l := range s.libraries {
+				s.ticked[l.ID] = true
+			}
+		}),
+		create("review-more", newReview, func(s *newUser) {
+			planned(s)
+			for i, line := range s.checked.Guest.Permissions {
+				if switchedOn := phrases[line.Label]; switchedOn.more && line.Label != "Administrator" || line.Label == "Live TV" {
+					s.checked.Guest.Permissions[i].Value = "yes"
+				}
+			}
+		}),
 		create("review-refused", newReview, func(s *newUser) { s.problem = "The name is taken by user \"sam\" (ID " + id + ")." }),
 		create("card", newCard, card),
+		create("card-local", newCard, func(s *newUser) { card(s); s.created.Address = "http://jellyfin.local:8096" }),
 		create("card-copied", newCard, func(s *newUser) { card(s); s.copied = "The whole card" }),
 		create("card-leaving", newCard, func(s *newUser) { card(s); s.leaving = true }),
 		create("card-long", newCard, func(s *newUser) { card(s); s.created.Guest.Name = long }),
@@ -129,6 +146,7 @@ func userScreens() []savedScreen {
 			s.time.menu.at = len(spans)
 			s.time.custom.fields[0].input.SetValue("2031-01-02 16:00")
 		}),
+		guest("extend-again", extending, asking, func(s *guestAction) { s.notice = askedAgain }),
 		guest("extend-done", extending, done, func(s *guestAction) {
 			g := s.guest
 			g.Expires = start.Add(27 * time.Hour)

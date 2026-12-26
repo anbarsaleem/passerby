@@ -45,6 +45,9 @@ func (p plain) problem(ctx context.Context, err error, explain func(error) strin
 	return ctx.Err()
 }
 
+// errLibraries goes back to the question about libraries.
+var errLibraries = errors.New("the libraries have changed")
+
 // newUser asks for the same choices as the screens. Going back returns to the
 // question before.
 func (p plain) newUser(ctx context.Context, server string) error {
@@ -58,6 +61,8 @@ func (p plain) newUser(ctx context.Context, server string) error {
 		switch {
 		case err == nil:
 			at++
+		case errors.Is(err, errLibraries):
+			at = 3
 		case errors.Is(err, errBack) && at > 0:
 			at--
 		default:
@@ -255,18 +260,29 @@ func (p plain) review(ctx context.Context, server string, c *choices) error {
 		service, err := p.connect(ctx, server)
 		if err == nil {
 			var value any
-			value, err = dryRun(ctx, service, req)
+			value, err = dryRun(ctx, service, *c, req)
 			planned, _ = value.(checked)
 		}
 		if err != nil {
 			if err := p.problem(ctx, err, explain); err != nil {
 				return err
 			}
+			if _, changed := errors.AsType[*librariesChanged](err); changed {
+				return errLibraries
+			}
 			return errBack
+		}
+		if c.some {
+			c.use(planned.libraries)
 		}
 		if err := p.page(func(out *page) {
 			out.text("Please check. Nothing has been created yet.")
+			if c.some {
+				out.text("The libraries that the guest can see:")
+				c.allLibraries(out) // Before the rest, which must not scroll away.
+			}
 			reviewLines(out, p.opts.Clock, c, planned)
+			cannotLines(out, planned)
 			for _, warning := range planned.Warnings {
 				out.text("Warning: " + warning + ".")
 			}
@@ -321,6 +337,12 @@ func (p plain) card(created app.Created) error {
 			out.line(line[0] + " " + line[1]) // Not wrapped, for copying.
 		}
 		out.gap()
+		if app.LocalAddress(created.Address) {
+			out.text(localAddress + " type a in the menu.")
+		}
+		for _, warning := range created.Warnings {
+			out.text("Warning: " + warning + ".")
+		}
 		out.text("User ID, only for you: " + core.SanitizeText(created.Guest.ID))
 		out.text("The password stays visible in this window until you clear or close it.")
 	})
@@ -372,26 +394,42 @@ func (p plain) extend(ctx context.Context, server string, guests []app.Guest) er
 	}); err != nil {
 		return err
 	}
-	limit, end, err := p.askLimit(ctx, "When should the access end?", " more", g.Expires)
-	if err != nil {
-		return err
+	for {
+		limit, end, err := p.askLimit(ctx, "When should the access end?", " more", g.Expires)
+		if err != nil {
+			return err
+		}
+		question := "New end: " + endText(p.opts.Clock, end) + ". Save it?"
+		if end.Before(g.Expires) {
+			question = "New end: " + endText(p.opts.Clock, end) + ". This is EARLIER than the old end. Save it?"
+		}
+		ok, err := p.yes(ctx, question)
+		if err != nil {
+			return err
+		}
+		if !ok {
+			return p.say("Nothing was changed.")
+		}
+		now, err := service.Show(ctx, g.ID)
+		if err == nil && !sameAnswer(limit, g, now, p.opts.Clock.Now()) {
+			if g = now; g.Expires.IsZero() {
+				return p.say("%s Nothing was changed.", sentence(flagHelp(g)))
+			}
+			if err := p.say("%s Old end now: %s. %s", askedAgain, endText(p.opts.Clock, g.Expires),
+				activeAgain(g, !g.Expires.After(p.opts.Clock.Now()))); err != nil {
+				return err
+			}
+			continue
+		}
+		var extended app.Extended
+		if err == nil {
+			extended, err = service.Extend(ctx, g.ID, limit)
+		}
+		if err != nil {
+			return p.problem(ctx, err, explainChange)
+		}
+		return p.page(func(out *page) { extendedLines(out, p.opts.Clock, extended) })
 	}
-	question := "New end: " + endText(p.opts.Clock, end) + ". Save it?"
-	if end.Before(g.Expires) {
-		question = "New end: " + endText(p.opts.Clock, end) + ". This is EARLIER than the old end. Save it?"
-	}
-	ok, err := p.yes(ctx, question)
-	if err != nil {
-		return err
-	}
-	if !ok {
-		return p.say("Nothing was changed.")
-	}
-	extended, err := service.Extend(ctx, g.ID, limit)
-	if err != nil {
-		return p.problem(ctx, err, explainChange)
-	}
-	return p.page(func(out *page) { extendedLines(out, p.opts.Clock, extended) })
 }
 
 func (p plain) revoke(ctx context.Context, server string, guests []app.Guest) error {

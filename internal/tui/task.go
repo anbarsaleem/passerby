@@ -65,6 +65,7 @@ func (t *task) end(value any, err error) {
 	t.lasting = t.kind == creating && staysBehind(err)
 	switch value := value.(type) {
 	case app.Created:
+		t.id = value.Guest.ID
 		t.note = fmt.Sprintf("%s was created, but its password was not shown. Remove it with: jellyttl revoke %s", t.user(), t.id)
 	case app.Extended:
 		t.note = fmt.Sprintf("%s was changed before jellyttl stopped. It now expires %s", t.user(), localTime(t.clock, value.Guest.Expires))
@@ -80,6 +81,13 @@ func (t *task) end(value any, err error) {
 	default:
 		t.note = core.SanitizeTextLimit(t.user()+": "+err.Error(), maxResultText)
 	}
+}
+
+// shown notes that the card with the password was on the screen.
+func (t *task) shown() {
+	t.mu.Lock()
+	defer t.mu.Unlock()
+	t.note = fmt.Sprintf("%s was created, but its password was not copied. If you do not have it, remove the user with: jellyttl revoke %s", t.user(), t.id)
 }
 
 // staysBehind is true if a new user exists, or may exist, that should not.
@@ -157,9 +165,10 @@ func (j *jobs) add(t *task) {
 	j.tasks = append(j.tasks, t)
 }
 
-// hear notes that the person sees the result.
+// hear notes that the person sees the result. Screens call it when the result
+// comes, and again for a key, as the window may have been too small before.
 func (u *ui) hear(t *task) {
-	if u.quitting {
+	if t == nil || u.quitting || u.tooSmall() {
 		return
 	}
 	t.mu.Lock()

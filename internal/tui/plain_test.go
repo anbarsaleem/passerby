@@ -29,12 +29,16 @@ type script struct {
 	mu      sync.Mutex
 	answers []string
 	asked   []string
+	before  func(label string) // Called for each question.
 }
 
 func (s *script) Line(ctx context.Context, label string) (string, error) {
 	s.mu.Lock()
 	defer s.mu.Unlock()
 	s.asked = append(s.asked, label)
+	if s.before != nil {
+		s.before(label)
+	}
 	if len(s.answers) == 0 {
 		return "", ErrNoMoreInput
 	}
@@ -172,8 +176,10 @@ func TestPlainUsers(t *testing.T) {
 		t.Fatal(err)
 	}
 	contains(t, text, "This gives more than watching", "The name is taken by", `Invalid duration "3 days"`,
-		"Ends: 2030-01-05 18:00 CET (UTC+01:00)", "Type at least one number from 1 to 2", "only 1 of 2: Shows", "Then the account is disabled",
-		"be signed in on 3 devices", "Warning: no health address", "No user was created.", "Done. The password is shown only now.")
+		"Ends: 2030-01-05 18:00 CET (UTC+01:00)", "Type at least one number from 1 to 2", "only 1 of 2: Shows", "in 3d 2h, then disabled",
+		"be signed in on 3 devices", "Warning: no health address", "No user was created.", "Done. The password is shown only now.",
+		"The libraries that the guest can see: - Shows Name", "Guests outside this network cannot use this address.")
+	contains(t, text[strings.Index(text, "Done."):], "Warning: no health address")
 	u, ok := d.user("sam")
 	if !ok {
 		t.Fatal("no user")

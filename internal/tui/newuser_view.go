@@ -66,14 +66,16 @@ func (s *newUser) keys() []hint {
 		switch {
 		case s.busy():
 			return []hint{back, stop}
+		case s.full:
+			return []hint{{"up/down", "scroll"}, {"esc", "back to the question"}, stop}
 		case s.anyway:
-			return []hint{{"y", "yes, create the user anyway"}, {"n", "no"}, stop}
+			return []hint{{"y", "yes, create the user anyway"}, {"n", "no"}, {"l", "show everything"}, stop}
 		case s.checked == nil:
 			return []hint{{"r", "check again"}, back, stop}
 		case s.checked.unhealthy != "":
-			return []hint{{"r", "check again"}, {"a", "go on anyway"}, back, {"up/down", "scroll"}, stop}
+			return []hint{{"r", "check again"}, {"a", "go on anyway"}, {"l", "show everything"}, back, stop}
 		}
-		return []hint{{"y", "yes, create the user"}, back, {"up/down", "scroll"}, stop}
+		return []hint{{"y", "yes, create the user"}, {"l", "show everything"}, back, stop}
 	case newBusy:
 		if s.cancelled {
 			return []hint{stop}
@@ -241,35 +243,42 @@ func (s *newUser) viewPermissions(p *page) {
 }
 
 // phrases puts what policy.Describe reports in words that follow "can".
-var phrases = map[string]string{
-	"Administrator":                          "manage the server",
-	"Play media":                             "watch and listen",
-	"Download files":                         "download files",
-	"Edit or delete media":                   "change or delete media",
-	"Control other users' devices":           "control other users' devices",
-	"Live TV":                                "watch live TV",
-	"SyncPlay groups":                        "watch in sync with others",
-	"Transcoding":                            "have media converted for their device",
-	"Connect from outside the local network": "connect from outside your home network",
-	"Change own settings, name and password": "change their own settings, name and password",
+var phrases = map[string]struct {
+	text string
+	more bool // It is more than watching.
+}{
+	"Administrator":                          {"manage the server", true},
+	"Play media":                             {"watch and listen", false},
+	"Download files":                         {"download files", true},
+	"Edit or delete media":                   {"change or delete media", true},
+	"Control other users' devices":           {"control other users' devices", true},
+	"Live TV":                                {"watch live TV", false},
+	"SyncPlay groups":                        {"watch in sync with others", true},
+	"Transcoding":                            {"have media converted for their device", false},
+	"Connect from outside the local network": {"connect from outside your home network", false},
+	"Change own settings, name and password": {"change their own settings, name and password", true},
 }
 
-// abilities sorts what the policy says into what the guest can and cannot do.
-func abilities(lines []policy.Line) (can, cannot []string) {
+// abilities sorts what the policy says. more is what goes beyond watching.
+func abilities(lines []policy.Line) (can, more, cannot []string) {
 	for _, line := range lines {
-		text, ok := phrases[line.Label]
+		phrase, ok := phrases[line.Label]
+		text := phrase.text
+		if line.Value == "unknown" {
+			text = "perhaps " + text
+		}
 		switch {
 		case ok && line.Value == "no":
 			cannot = append(cannot, text)
-		case ok && line.Value == "unknown":
-			can = append(can, "perhaps "+text)
+		case ok && phrase.more:
+			more = append(more, text)
 		case ok:
 			can = append(can, text)
 		case line.Label == "Sessions at once":
 			can = append(can, "be signed in on "+deviceCount(line.Value)+" at once")
 		}
 	}
-	return can, cannot
+	return can, more, cannot
 }
 
 func deviceCount(n string) string {
@@ -279,68 +288,126 @@ func deviceCount(n string) string {
 	return n + " devices"
 }
 
-// reviewLines says in plain language what will be created.
+func reviewRow(p *page, label, text string) { p.item(cell(label, 10), text) }
+
+// reviewLines says what matters most, in few lines.
 func reviewLines(p *page, clock core.Clock, c *choices, planned checked) {
-	row := func(label, text string) { p.item(cell(label, 10), text) }
-	row("Name", core.SanitizeText(planned.Guest.Name))
+	room := p.width - 11
+	reviewRow(p, "Name", ansi.Truncate(core.SanitizeText(planned.Guest.Name), room, "…"))
 	end, err := c.limit.End(time.Time{}, clock.Now()) // Moves on while the person reads.
-	if err != nil {
-		row("Until", "not possible any more: "+core.SanitizeTextLimit(err.Error(), maxErrorText))
-	} else {
-		then := ". Then the account is deleted."
-		if planned.Guest.OnExpiry == core.ActionDisable {
-			then = ". Then the account is disabled, not deleted."
-		}
-		row("Until", endText(clock, end)+then)
+	then := ", then deleted"
+	if planned.Guest.OnExpiry == core.ActionDisable {
+		then = ", then disabled"
 	}
-	row("Libraries", c.libraryText())
-	can, cannot := abilities(planned.Guest.Permissions)
-	row("Can", strings.Join(can, ", "))
-	row("Cannot", strings.Join(cannot, ", "))
+	if err != nil {
+		p.styled(bad, "Not possible any more: "+core.SanitizeTextLimit(err.Error(), 2*maxName))
+	} else {
+		reviewRow(p, "Until", endText(clock, end)+then)
+	}
+	can, more, _ := abilities(planned.Guest.Permissions)
+	reviewRow(p, "Can", strings.Join(can, ", "))
+	if len(more) > 0 {
+		p.styled(warned, moreMark+": "+strings.Join(more, ", "))
+	}
+	reviewRow(p, "Libraries", c.libraryText(room))
 }
 
-func (c *choices) libraryText() string {
+func cannotLines(p *page, planned checked) {
+	_, _, cannot := abilities(planned.Guest.Permissions)
+	reviewRow(p, "Cannot", strings.Join(cannot, ", "))
+}
+
+// libraryText is one line of at most room cells.
+func (c *choices) libraryText(room int) string {
 	if !c.some {
 		return "all, also ones that are added later"
 	}
-	var names []string
-	for _, l := range c.picked() {
-		names = append(names, libraryLabel(c.libraries, l))
+	picked := c.picked()
+	start := fmt.Sprintf("only %d of %d: ", len(picked), len(c.libraries))
+	text := start
+	for i, l := range picked {
+		text += ansi.Truncate(showName(l.Name), 24, "…")
+		if i == len(picked)-1 {
+			break
+		}
+		next := ansi.StringWidth(ansi.Truncate(showName(picked[i+1].Name), 24, "…"))
+		if ansi.StringWidth(text)+2+next+len(" and 9999 more") > room {
+			return text + fmt.Sprintf(" and %d more", len(picked)-1-i)
+		}
+		text += ", "
 	}
-	return fmt.Sprintf("only %d of %d: %s", len(names), len(c.libraries), strings.Join(names, ", "))
+	return text
 }
 
+func (c *choices) allLibraries(p *page) {
+	for _, l := range c.picked() {
+		p.item("-", libraryLabel(c.libraries, l))
+	}
+}
+
+// viewReview always shows what the guest can do and the question. If something
+// else has no room, it says so next to the question.
 func (s *newUser) viewReview(width, height int) string {
-	top, bottom := &page{width: width}, &page{width: width}
+	top, said, question := &page{width: width}, &page{width: width}, &page{width: width}
+	s.viewOutcome(said)
 	if s.checked == nil {
 		if s.busy() {
 			top.text("Checking your choices with the server. Nothing is created yet...")
-		} else {
-			s.viewOutcome(top)
-			top.text("No user was created. Go back to change something, or press r to check again.")
+			return top.String()
 		}
-		return top.String()
+		said.text("No user was created. Go back to change something, or press r to check again.")
+		return said.String()
+	}
+	if s.checked.unhealthy != "" && !s.anyway {
+		said.styled(bad, "Problem: "+s.checked.unhealthy)
+	} else {
+		for _, warning := range s.checked.Warnings {
+			said.styled(warned, "Warning: "+warning+".")
+		}
 	}
 	reviewLines(top, s.u.opts.Clock, &s.choices, *s.checked)
-	bottom.gap()
-	s.viewOutcome(bottom)
+	cannot := &page{width: width}
+	cannotLines(cannot, *s.checked)
+
+	if s.full {
+		full := &page{width: width}
+		reviewRow(full, "Name", core.SanitizeText(s.checked.Guest.Name))
+		full.lines = append(full.lines, top.lines[1:]...)
+		full.lines = append(full.lines, cannot.lines...)
+		full.gap()
+		full.lines = append(full.lines, said.lines...)
+		if s.some {
+			full.gap()
+			full.styled(bold, "The libraries that the guest can see")
+			s.allLibraries(full)
+		}
+		return s.scroll.view(full.lines, height)
+	}
+
 	switch {
 	case s.anyway:
-		for _, warning := range s.checked.Warnings {
-			bottom.styled(warned, "Warning: "+warning+".")
-		}
-		bottom.styled(bold, "The guest may keep access after the time is over. Create the user anyway?")
+		question.styled(bold, "The guest may keep access after the time is over. Create the user anyway?")
 	case s.checked.unhealthy != "":
-		bottom.styled(bad, "Problem: "+s.checked.unhealthy)
-		bottom.styled(bold, "Start \"jellyttl serve\" and press r to check again, or press a to go on anyway.")
+		question.styled(bold, "Start \"jellyttl serve\" and press r to check again, or press a to go on anyway.")
 	default:
-		for _, warning := range s.checked.Warnings {
-			bottom.styled(warned, "Warning: "+warning+".")
-			bottom.gap()
-		}
-		bottom.styled(bold, "Nothing has been created yet. Create this user?")
+		question.styled(bold, "Nothing has been created yet. Create this user?")
 	}
-	return s.scroll.pinned(top.lines, bottom.lines, height)
+	room := height - len(top.lines) - len(question.lines) - 1
+	if len(said.lines) > 0 {
+		room-- // A gap.
+	}
+	if len(cannot.lines)+len(said.lines) <= room {
+		top.lines = append(top.lines, cannot.lines...)
+	} else {
+		question.lines = append([]string{warned.Render("Not everything fits here. Press l to read the rest first.")}, question.lines...)
+		said.lines = said.lines[:max(0, min(len(said.lines), room-1))]
+	}
+	if len(said.lines) > 0 {
+		top.gap()
+		top.lines = append(top.lines, said.lines...)
+	}
+	top.gap()
+	return strings.Join(append(top.lines, question.lines...), "\n")
 }
 
 func (s *newUser) viewOutcome(p *page) {
@@ -352,21 +419,29 @@ func (s *newUser) viewOutcome(p *page) {
 	}
 }
 
+const localAddress = "Guests outside this network cannot use this address. To save the server's public one,"
+
 func (s *newUser) viewCard(width, height int) string {
+	if s.task != nil && s.copied == "" {
+		s.task.shown()
+	}
 	top, bottom := &page{width: width}, &page{width: width}
 	if s.cancelled {
 		top.styled(warned, "It was too late to cancel: the user exists. To remove it, press x in the list.")
 	}
 	top.styled(good.Bold(true), "Done. Send this to your guest:")
 	top.gap()
-	for _, line := range cardLines(s.u.opts.Clock, s.created) {
+	for i, line := range cardLines(s.u.opts.Clock, s.created) {
 		top.item("  "+line[0], line[1])
+		if i == 0 && app.LocalAddress(s.created.Address) {
+			top.styled(warned, localAddress+" press a in the list.")
+		}
 	}
 	top.gap()
-	top.styled(faint, "User ID, only for you: "+core.SanitizeText(s.created.Guest.ID))
 	for _, warning := range s.created.Warnings {
 		top.styled(warned, "Warning: "+warning+".")
 	}
+	top.styled(faint, "User ID, only for you: "+core.SanitizeText(s.created.Guest.ID))
 	bottom.gap()
 	switch {
 	case s.leaving:

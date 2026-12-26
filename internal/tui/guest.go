@@ -4,6 +4,7 @@ import (
 	"context"
 	"errors"
 	"strings"
+	"time"
 
 	tea "charm.land/bubbletea/v2"
 
@@ -18,7 +19,8 @@ const (
 	opening phase = iota // Reading the user, or saying why that failed.
 	refused
 	asking
-	sure // Extending only: the new end is earlier.
+	sure      // Extending only: the new end is earlier.
+	rereading // Extending only: has the user changed since the question?
 	working
 	done
 	failed
@@ -37,6 +39,7 @@ type guestAction struct {
 	guest   app.Guest
 	time    timeChoice // For extending.
 	problem string
+	notice  string
 
 	call      call
 	task      *task
@@ -73,7 +76,7 @@ func (s *guestAction) open() tea.Cmd {
 func (s *guestAction) update(msg tea.Msg) tea.Cmd {
 	if value, ok := s.call.take(msg); ok {
 		if r, ok := value.(result); ok {
-			s.answered(r)
+			return s.answered(r)
 		}
 		return nil
 	}
@@ -82,6 +85,9 @@ func (s *guestAction) update(msg tea.Msg) tea.Cmd {
 		key = press.String()
 	} else if _, ok := msg.(tea.PasteMsg); !ok {
 		return nil
+	}
+	if s.phase == done || s.phase == failed {
+		s.u.hear(s.task)
 	}
 	switch s.phase {
 	case opening:
@@ -120,12 +126,18 @@ func (s *guestAction) update(msg tea.Msg) tea.Cmd {
 				s.phase = sure
 				return nil
 			}
-			return s.change()
+			return s.reread()
+		}
+		s.notice = ""
+	case rereading:
+		if key == "esc" {
+			s.call.stop()
+			s.phase = asking
 		}
 	case sure:
 		switch key {
 		case "y":
-			return s.change()
+			return s.reread()
 		case "n", "esc", "enter":
 			s.phase = asking
 		}
@@ -151,6 +163,29 @@ func (s *guestAction) answerRevoke(key string) tea.Cmd {
 	return nil
 }
 
+// reread makes sure that the person has answered the question as it is now.
+func (s *guestAction) reread() tea.Cmd {
+	s.phase, s.notice = rereading, ""
+	id := s.id
+	return s.u.ask(&s.call, s.server, func(ctx context.Context, service *app.Service) (any, error) {
+		return service.Show(ctx, id)
+	})
+}
+
+const askedAgain = "This user was changed by someone else a moment ago. Nothing was saved. Please check the ends again."
+
+// sameAnswer reports whether a new end means the same for the user as before.
+func sameAnswer(limit app.TimeLimit, before, after app.Guest, now time.Time) bool {
+	if activeAgain(before, !before.Expires.After(now)) != activeAgain(after, !after.Expires.After(now)) {
+		return false
+	}
+	if before.Expires.Equal(after.Expires) {
+		return true
+	}
+	end, err := limit.End(after.Expires, now)
+	return err == nil && limit.TTL == "" && !end.Before(before.Expires) && !end.Before(after.Expires)
+}
+
 func (s *guestAction) change() tea.Cmd {
 	s.phase, s.problem, s.cancelled, s.scroll = working, "", false, scroller{}
 	id, limit, kind := s.id, s.time.limit(), s.kind
@@ -163,9 +198,11 @@ func (s *guestAction) change() tea.Cmd {
 	})
 }
 
-func (s *guestAction) answered(r result) {
+func (s *guestAction) answered(r result) tea.Cmd {
 	s.gone = errors.Is(r.err, app.ErrNoUser)
-	if s.phase == opening {
+	if s.phase == opening || s.phase == rereading {
+		again := s.phase == rereading
+		s.phase = opening
 		switch g, ok := r.value.(app.Guest); {
 		case r.err != nil && errors.Is(r.err, core.ErrNotManaged):
 			s.phase, s.problem = refused, explainChange(r.err)
@@ -174,9 +211,16 @@ func (s *guestAction) answered(r result) {
 		case ok && (g.Administrator || g.Damaged || g.Unreadable):
 			s.phase, s.problem = refused, sentence(flagHelp(g))+" Nothing was changed."
 		case ok:
+			before := s.guest
 			s.phase, s.guest, s.name = asking, g, g.Name
+			if again && sameAnswer(s.time.limit(), before, g, s.u.opts.Clock.Now()) {
+				return s.change()
+			}
+			if again {
+				s.notice = askedAgain
+			}
 		}
-		return
+		return nil
 	}
 	s.u.hear(s.task)
 	_, mistake := errors.AsType[app.InputError](r.err)
@@ -190,6 +234,7 @@ func (s *guestAction) answered(r result) {
 	default:
 		s.phase, s.problem = failed, explainChange(r.err)
 	}
+	return nil
 }
 
 // explainChange is explain for a request that would change a user. It only says
@@ -231,6 +276,8 @@ func (s *guestAction) keys() []hint {
 		return []hint{{"up/down", "choose"}, {"enter", "save the new end"}, list, stop}
 	case sure:
 		return []hint{{"y", "yes, end it earlier"}, {"n", "no"}, stop}
+	case rereading:
+		return []hint{{"esc", "cancel"}, stop}
 	case working:
 		if s.cancelled {
 			return []hint{stop}
@@ -251,6 +298,8 @@ func (s *guestAction) view(width, height int) string {
 			p.problem(s.problem)
 			p.item("ID:", core.SanitizeText(s.id))
 		}
+	case rereading:
+		p.text("Checking that nobody has changed this user meanwhile...")
 	case refused, failed:
 		p.styled(bad, s.problem)
 		p.gap()
@@ -287,6 +336,9 @@ func (s *guestAction) viewExtend(width, height int) string {
 	top, bottom := &page{width: width}, &page{width: width}
 	clock, now := s.u.opts.Clock, s.u.opts.Clock.Now()
 	expired := !s.guest.Expires.After(now)
+	if s.notice != "" {
+		bottom.styled(warned, s.notice)
+	}
 	if s.phase == asking {
 		s.time.view(bottom)
 	}

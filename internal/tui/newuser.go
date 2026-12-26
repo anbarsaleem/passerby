@@ -4,6 +4,7 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"maps"
 	"slices"
 	"strings"
 	"time"
@@ -104,20 +105,74 @@ func (c *choices) request() (app.CreateRequest, error) {
 // checked is what a dry run found out.
 type checked struct {
 	app.Created
-	unhealthy string // Why the health check would refuse the user.
+	libraries []core.Library // As they are now, if some were chosen.
+	unhealthy string         // Why the health check would refuse the user.
 }
 
-// dryRun does every check. If only the health check refuses, it does the others too.
-func dryRun(ctx context.Context, service *app.Service, req app.CreateRequest) (any, error) {
+// librariesChanged means that the choice was made from an old list.
+type librariesChanged struct {
+	now  []core.Library
+	what []string
+}
+
+func (e *librariesChanged) Error() string {
+	what, more := e.what, ""
+	if len(what) > 3 {
+		what, more = what[:3], fmt.Sprintf(", and %d more changes", len(what)-3)
+	}
+	return "the libraries on the server have changed: " + strings.Join(what, ", ") + more + ". Please check your choice"
+}
+
+// compare reports what became of the ticked libraries.
+func (c *choices) compare(now []core.Library) error {
+	var what []string
+	for _, old := range c.picked() {
+		i := slices.IndexFunc(now, func(l core.Library) bool { return l.ID == old.ID })
+		switch {
+		case i < 0:
+			what = append(what, fmt.Sprintf("%q is gone", showName(old.Name)))
+		case now[i].Name != old.Name:
+			what = append(what, fmt.Sprintf("%q is now called %q", showName(old.Name), showName(now[i].Name)))
+		}
+	}
+	if what == nil {
+		return nil
+	}
+	return &librariesChanged{now, what}
+}
+
+// use takes a new list. What is gone does not stay ticked, in case it returns.
+func (c *choices) use(now []core.Library) {
+	c.libraries = append([]core.Library{}, now...) // Not nil: they are loaded.
+	ticked := make(map[string]bool)
+	for _, l := range c.libraries {
+		ticked[l.ID] = c.ticked[l.ID]
+	}
+	c.ticked = ticked
+}
+
+// dryRun does every check. If only the health check refuses, it does the others
+// too. It works on a copy of the choices.
+func dryRun(ctx context.Context, service *app.Service, c choices, req app.CreateRequest) (any, error) {
+	if c.some {
+		now, err := service.Libraries(ctx)
+		if err != nil {
+			return nil, err
+		}
+		if err := c.compare(now); err != nil {
+			return nil, err
+		}
+		c.libraries = now
+	}
 	req.DryRun = true
 	created, err := service.Create(ctx, req)
 	health, refused := errors.AsType[app.HealthError](err)
 	if !refused {
-		return checked{Created: created}, err
+		return checked{Created: created, libraries: c.libraries}, err
 	}
 	req.SkipHealthCheck = true
 	created, err = service.Create(ctx, req)
-	return checked{created, sentence(core.SanitizeTextLimit(health.Error(), maxErrorText))}, err
+	return checked{created, c.libraries, sentence(core.SanitizeTextLimit(health.Error(), maxErrorText))}, err
 }
 
 // newUser creates a temporary user, step by step.
@@ -136,6 +191,7 @@ type newUser struct {
 
 	req     app.CreateRequest // What was checked, and what will be created.
 	checked *checked
+	full    bool // Showing the review without leaving anything out.
 	anyway  bool // Asking whether to create it without a healthy service.
 	problem string
 	notice  string
@@ -181,19 +237,23 @@ func (s *newUser) close() {
 
 // hold keeps Ctrl+C from throwing away a password that nobody has.
 func (s *newUser) hold() bool {
-	if s.step != newCard || s.copied != "" || s.leaving {
+	if !s.unseen() || s.leaving {
 		return false
 	}
 	s.leaving = true
 	return true
 }
 
+func (s *newUser) asked() bool { return s.leaving }
+
+func (s *newUser) unseen() bool { return s.step == newCard && s.copied == "" }
+
 func (s *newUser) busy() bool { return s.call.active() }
 
 // goTo opens a step and drops a request that belonged to the one before.
 func (s *newUser) goTo(step newStep) tea.Cmd {
 	s.call.stop()
-	s.step, s.problem, s.notice, s.anyway, s.scroll = step, "", "", false, scroller{}
+	s.step, s.problem, s.notice, s.anyway, s.full, s.scroll = step, "", "", false, false, scroller{}
 	return nil
 }
 
@@ -261,6 +321,7 @@ func (s *newUser) update(msg tea.Msg) tea.Cmd {
 	case newCard:
 		return s.updateCard(key)
 	case newFailed:
+		s.u.hear(s.task)
 		if key == "enter" || key == "esc" {
 			return s.u.back("")
 		}
@@ -326,6 +387,7 @@ func (s *newUser) updatePick(key string) tea.Cmd {
 	case "space":
 		if last >= 0 {
 			id := s.libraries[s.atLib].ID
+			s.ticked = maps.Clone(s.ticked)
 			s.ticked[id] = !s.ticked[id]
 			s.problem = ""
 		}
@@ -386,12 +448,26 @@ func (s *newUser) check() tea.Cmd {
 		return nil
 	}
 	s.req = req
+	c := s.choices // Its map is replaced and not changed, while this runs.
 	return s.u.ask(&s.call, s.server, func(ctx context.Context, service *app.Service) (any, error) {
-		return dryRun(ctx, service, req)
+		return dryRun(ctx, service, c, req)
 	})
 }
 
 func (s *newUser) updateReview(key string) tea.Cmd {
+	s.u.hear(s.task) // Of a creation that failed.
+	if s.full {
+		if key == "esc" || key == "l" || key == "enter" {
+			s.full = false
+			return nil
+		}
+		s.scroll.key(key, max(1, s.height-3))
+		return nil
+	}
+	if key == "l" && s.checked != nil && !s.busy() {
+		s.full, s.scroll = true, scroller{}
+		return nil
+	}
 	if s.anyway {
 		switch key {
 		case "y":
@@ -412,8 +488,6 @@ func (s *newUser) updateReview(key string) tea.Cmd {
 		return s.create(false)
 	case key == "a" && s.checked.unhealthy != "":
 		s.anyway = true
-	default:
-		s.scroll.key(key, max(1, s.height/2))
 	}
 	return nil
 }
@@ -443,15 +517,24 @@ func (s *newUser) answered(r result) tea.Cmd {
 			return nil
 		}
 		libraries, _ := r.value.([]core.Library)
-		s.libraries = append([]core.Library{}, libraries...) // Not nil: they are loaded.
+		s.use(libraries)
 		s.atLib = 0
 	case newReview:
+		if changed, ok := errors.AsType[*librariesChanged](r.err); ok {
+			_ = s.goTo(newPick)
+			s.use(changed.now)
+			s.atLib, s.problem = 0, sentence(changed.Error())
+			return nil
+		}
 		if r.err != nil {
 			s.problem = explain(r.err)
 			return nil
 		}
 		if value, ok := r.value.(checked); ok {
 			s.checked = &value
+			if s.some {
+				s.use(value.libraries)
+			}
 		}
 	case newBusy:
 		s.finished(r)
@@ -460,13 +543,13 @@ func (s *newUser) answered(r result) tea.Cmd {
 }
 
 func (s *newUser) finished(r result) {
-	s.u.hear(s.task)
-	if r.err == nil {
+	if r.err == nil { // Not heard before the card is copied or left.
 		_ = s.goTo(newCard)
 		s.created, _ = r.value.(app.Created)
 		s.copied, s.leaving = "", false
 		return
 	}
+	s.u.hear(s.task)
 	if staysBehind(r.err) {
 		_ = s.goTo(newFailed)
 		s.problem = explain(r.err)
@@ -489,6 +572,7 @@ func (s *newUser) updateCard(key string) tea.Cmd {
 	if s.leaving {
 		switch key {
 		case "y":
+			s.u.hear(s.task)
 			id := s.created.Guest.ID
 			s.created = app.Created{}
 			return s.u.back(id)
@@ -499,9 +583,11 @@ func (s *newUser) updateCard(key string) tea.Cmd {
 	}
 	switch key {
 	case "c":
+		s.u.hear(s.task)
 		s.copied = "The whole card"
 		return tea.SetClipboard(cardText(s.u.opts.Clock, s.created))
 	case "p":
+		s.u.hear(s.task)
 		s.copied = "The password"
 		return tea.SetClipboard(s.created.Password.Reveal())
 	case "enter", "esc":

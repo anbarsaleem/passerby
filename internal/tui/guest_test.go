@@ -7,8 +7,11 @@ import (
 	"testing"
 	"time"
 
+	tea "charm.land/bubbletea/v2"
+
 	"github.com/anbarsaleem/jellyttl/internal/core"
 	"github.com/anbarsaleem/jellyttl/internal/jellyfin"
+	"github.com/anbarsaleem/jellyttl/internal/marker"
 )
 
 func signIn(d *driver, name, password string) (core.SignIn, error) {
@@ -303,4 +306,82 @@ func (d *driver) newHealth() *healthAddress {
 		d.t.Fatalf("not the health screen:\n%s", d.screen())
 	}
 	return s
+}
+
+func TestExtendingAUserThatChangedMeanwhile(t *testing.T) {
+	expires := func(left time.Duration) func(*core.Policy) {
+		return func(p *core.Policy) {
+			_ = marker.Set(p, core.Marker{Expires: start.Add(left), Action: core.ActionDelete})
+		}
+	}
+	for name, c := range map[string]struct {
+		typed string
+		edit  func(*core.Policy)
+		again bool
+	}{
+		"now shorter":  {"2030-01-02 18:00", expires(100 * time.Hour), true},
+		"still longer": {"2030-01-05 18:00", expires(2 * time.Hour), false},
+		"added time":   {"1d", expires(2 * time.Hour), true},
+		"disabled":     {"2030-01-05 18:00", func(p *core.Policy) { p.SetBool(core.FieldIsDisabled, true) }, true},
+	} {
+		t.Run(name, func(t *testing.T) {
+			d := newDriver(t)
+			id := d.openGuest(time.Hour)
+			d.press("e")
+			d.see("New end:")
+			d.press("down", "down", "down")
+			d.write(c.typed)
+			d.fake.EditPolicy(id, c.edit)
+			d.press("enter")
+			if c.again {
+				d.see("This user was changed by someone else a moment ago. Nothing was saved.")
+				if d.changes() != 0 {
+					t.Fatal("it was saved")
+				}
+				d.press("enter")
+				if name == "now shorter" {
+					d.see("End the access earlier?")
+					d.press("y")
+				}
+			}
+			d.see("Done. The new end is saved.")
+
+			// The same with plain questions.
+			d.fake.EditPolicy(id, func(p *core.Policy) { p.SetBool(core.FieldIsDisabled, false); expires(time.Hour)(p) })
+			ask := &script{answers: []string{"e", "1", "5", c.typed, "yes", "5", c.typed, "yes", "q"}}
+			if !c.again {
+				ask.answers = []string{"e", "1", "5", c.typed, "yes", "q"}
+			}
+			once := false
+			ask.before = func(label string) {
+				if !once && strings.Contains(label, "Save it?") {
+					once = true
+					d.fake.EditPolicy(id, c.edit)
+				}
+			}
+			out := &output{}
+			if err := RunPlain(t.Context(), Options{Store: d.store, Clock: d.clock, Out: out}, ask); err != nil || len(ask.answers) != 0 {
+				t.Errorf("%v, %q", err, ask.answers)
+			}
+			if got := strings.Contains(out.b.String(), "Nothing was saved"); got != c.again || !strings.Contains(out.b.String(), "Done.") {
+				t.Errorf("asked again: %v\n%s", got, out.b.String())
+			}
+		})
+	}
+}
+
+func TestAResultBehindASmallWindow(t *testing.T) {
+	d := newDriver(t)
+	id := d.openGuest(time.Hour)
+	d.press("x")
+	d.see("Delete the user sam now?")
+	d.press("y")
+	d.send(tea.WindowSizeMsg{Width: 70, Height: 20})
+	s, _ := d.u.top().(*guestAction)
+	d.until("the end", func() bool { return s.phase == done })
+	d.press("ctrl+c")
+	d.untilEnd()
+	if notes := d.u.jobs.leftovers(); len(notes) != 1 || !strings.Contains(notes[0], id) {
+		t.Errorf("notes: %q", notes)
+	}
 }

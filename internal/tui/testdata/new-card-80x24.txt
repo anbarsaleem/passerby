@@ -8,10 +8,10 @@
     Password:  abcdefghjknprstuwxyzab
     Expires:   2030-01-05 15:04 CET (UTC+01:00)
 
-  User ID, only for you: 00000000000000000000000000000003
   Warning: no health address is saved for this server, so jellyttl cannot tell
   whether expired users are removed: nobody is removed unless "jellyttl serve"
   or "jellyttl reap" runs.
+  User ID, only for you: 00000000000000000000000000000003
 
   The password is only shown now. Nobody can show it again later, so copy it
   before you leave.

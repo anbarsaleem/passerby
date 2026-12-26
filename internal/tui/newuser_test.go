@@ -64,7 +64,7 @@ func TestFromTheFirstLaunchToAGuest(t *testing.T) {
 	d.finish(`the account "alex"`)
 
 	d.toReview("sam")
-	d.see("Until 2030-01-03 15:04 CET (UTC+01:00), in 1d. Then the account is deleted.")
+	d.see("Until 2030-01-03 15:04 CET (UTC+01:00), in 1d, then deleted")
 	d.see("Libraries all, also ones that are added later")
 	d.see("Can watch and listen, have media converted for their device, connect from outside your home network, be signed in on 2 devices at once")
 	d.see("Cannot manage the server, download files, change or delete media")
@@ -84,6 +84,7 @@ func TestFromTheFirstLaunchToAGuest(t *testing.T) {
 	}
 	d.see("Password: " + password)
 	d.see(u.ID)
+	d.see("Guests outside this network cannot use this address.")
 	if _, err := signIn(d, "sam", password); err != nil {
 		t.Errorf("the password on the card is wrong: %v", err)
 	}
@@ -180,7 +181,7 @@ func TestGoingBackKeepsWhatWasTyped(t *testing.T) {
 	d.press("right")
 	d.see("< 3 >")
 	d.press("enter")
-	review := []string{"Then the account is disabled, not deleted.", "only 1 of 2: Shows", "download files", "3 devices"}
+	review := []string{"in 3d 2h, then disabled", "only 1 of 2: Shows", "MORE THAN WATCHING: download files", "3 devices"}
 	for _, text := range review {
 		d.see(text)
 	}
@@ -629,7 +630,14 @@ func TestSameRequestsAsTheCommands(t *testing.T) {
 	screens := steps(d.fake.Requests()[before:], kim)
 	d.fake.RemoveUser(kim)
 	kim = d.addGuest("kim", time.Hour, core.ActionDelete)
-	d.sameRequests("extend", screens, steps(d.command("extend", kim, "--ttl", "1d"), kim))
+	command := steps(d.command("extend", kim, "--ttl", "1d"), kim)
+	first := max(0, len(screens)-len(command)) // The interface reads the user once more before.
+	for _, request := range screens[:first] {
+		if !strings.HasPrefix(request, "GET ") {
+			t.Errorf("sent before extending: %s", request)
+		}
+	}
+	d.sameRequests("extend", screens[first:], command)
 
 	d.press("enter")
 	d.idle()
@@ -654,4 +662,165 @@ func TestTheCardSurvivesASmallWindow(t *testing.T) {
 	d.press("enter", "y")
 	d.send(tea.WindowSizeMsg{Width: 80, Height: 24})
 	d.see("Password:")
+}
+
+// TestAnUncopiedCardIsRemembered: a user must not exist without the person knowing.
+func TestAnUncopiedCardIsRemembered(t *testing.T) {
+	small := tea.WindowSizeMsg{Width: 70, Height: 20}
+	for name, c := range map[string]struct {
+		leave func(d *driver)
+		note  string
+	}{
+		"small, twice Ctrl+C": {func(d *driver) {
+			d.see("The new user is ready, but you have not copied its password.")
+			d.press("ctrl+c")
+			if d.u.quitting {
+				t.Error("quit without asking")
+			}
+			d.see("press Ctrl+C AGAIN to quit without it")
+			d.press("ctrl+c")
+		}, "password was not shown"},
+		"tiny": {func(d *driver) {
+			d.send(tea.WindowSizeMsg{Width: 10, Height: 2})
+			d.press("ctrl+c") // A question would not fit.
+		}, "password was not shown"},
+		"small, signal": {func(d *driver) { d.send(stopMsg{}) }, "password was not shown"},
+		"seen, twice Ctrl+C": {func(d *driver) {
+			d.send(tea.WindowSizeMsg{Width: 80, Height: 24})
+			d.see("Password:")
+			d.press("ctrl+c")
+			d.see("Leave anyway?")
+			d.press("ctrl+c")
+		}, "password was not copied"},
+		"seen, signal": {func(d *driver) {
+			d.send(tea.WindowSizeMsg{Width: 80, Height: 24})
+			d.see("Password:")
+			d.send(stopMsg{})
+		}, "password was not copied"},
+		"copied": {func(d *driver) {
+			d.send(tea.WindowSizeMsg{Width: 80, Height: 24})
+			d.see("Password:")
+			d.press("c", "ctrl+c")
+		}, ""},
+		"left": {func(d *driver) {
+			d.send(tea.WindowSizeMsg{Width: 80, Height: 24})
+			d.see("Password:")
+			d.press("enter", "y")
+			d.press("ctrl+c")
+		}, ""},
+	} {
+		t.Run(name, func(t *testing.T) {
+			d := newDriver(t)
+			d.openList()
+			d.toReview("sam")
+			d.press("y")
+			d.send(small)
+			d.until("the user", func() bool { return d.newUser().step == newCard })
+			c.leave(d)
+			d.untilEnd()
+			u, _ := d.user("sam")
+			notes := strings.Join(d.u.jobs.leftovers(), " ")
+			if c.note == "" && notes != "" || !strings.Contains(notes, c.note) || c.note != "" && !strings.Contains(notes, u.ID) {
+				t.Errorf("notes: %q", notes)
+			}
+			if d.newUser() != nil && strings.Contains(notes, d.newUser().created.Password.Reveal()) && c.note != "" {
+				t.Error("the note holds the password")
+			}
+		})
+	}
+}
+
+func TestReviewAlwaysShowsWhatMatters(t *testing.T) {
+	for _, size := range [][2]int{{80, 24}, {minWidth, minHeight}, {120, 40}} {
+		for name, change := range map[string]func(*newUser){
+			"plain":     func(*newUser) {},
+			"long name": func(s *newUser) { s.checked.Guest.Name = strings.Repeat("世界", 120) },
+			"unhealthy": func(s *newUser) { s.checked.unhealthy = strings.Repeat("Not healthy. ", 30) },
+			"anyway":    func(s *newUser) { s.checked.unhealthy, s.anyway = "x", true },
+			"problem":   func(s *newUser) { s.problem = strings.Repeat("A long problem. ", 25) },
+			"many warnings": func(s *newUser) {
+				s.checked.Warnings = append(s.checked.Warnings, strings.Repeat("first ", 60), "the last warning")
+			},
+		} {
+			d := newDriver(t)
+			d.u = newUI(t.Context(), Options{Store: d.store, Clock: d.clock})
+			d.u.width, d.u.height = size[0], size[1]
+			s := newNewUser(d.u, "home")
+			s.step, s.name, s.some, s.libraries = newReview, "sam", true, exampleLibraries(40)
+			s.limit = app.TimeLimit{TTL: "3d", Location: zone}
+			for i := range s.libraries {
+				s.libraries[i].Name = fmt.Sprintf("Library %02d with 世界 in it", i)
+				s.ticked[s.libraries[i].ID] = true
+			}
+			lines := watchLines()
+			for i := range lines {
+				if phrases[lines[i].Label].text != "" {
+					lines[i].Value = "yes" // As much as possible.
+				}
+			}
+			s.checked = &checked{Created: app.Created{Warnings: []string{exampleWarning}, Guest: app.Guest{Name: "sam", Permissions: lines}}}
+			change(s)
+			d.u.stack = []screen{s}
+			d.tidy(name)
+			for _, want := range []string{"Name ", "Until 2030-01-05 15:04", "watch and listen", "MORE THAN WATCHING:", "download files",
+				"only 40 of 40: Library 00", "more", "?"} {
+				if !strings.Contains(d.flat(), want) && (want != "?" || s.checked.unhealthy == "") {
+					t.Errorf("%s at %v: no %q:\n%s", name, size, want, d.screen())
+				}
+			}
+			whole := true
+			for _, warning := range s.checked.Warnings {
+				whole = whole && strings.Contains(d.flat(), strings.TrimSpace(warning))
+			}
+			whole = whole && strings.Contains(d.flat(), strings.TrimSpace(s.problem))
+			if s.checked.unhealthy == "" && !whole && !strings.Contains(d.flat(), "Not everything fits here. Press l") {
+				t.Errorf("%s at %v: something is missing without a word:\n%s", name, size, d.screen())
+			}
+			d.press("l")
+			var all strings.Builder
+			for range 100 {
+				all.WriteString(d.flat())
+				d.press("y", "down") // y is no answer here.
+			}
+			if s.step != newReview || !strings.Contains(all.String(), "Library 39") {
+				t.Errorf("%s: not all libraries can be seen", name)
+			}
+			d.press("esc")
+			d.see("Until 2030-01-05")
+		}
+	}
+}
+
+func TestLibrariesAreReadAgainForTheReview(t *testing.T) {
+	for _, change := range []string{"gone", "renamed"} {
+		d := newDriver(t)
+		id := d.fake.AddLibrary("Movies", "movies")
+		d.fake.AddLibrary("Shows", "tvshows")
+		d.openList()
+		d.press("n")
+		d.write("sam")
+		d.press("enter")
+		d.see("How long")
+		d.press("enter", "enter", "down", "enter")
+		d.see("0 of 2 ticked")
+		d.press("space", "enter")
+		want := `"Movies" is gone`
+		if change == "gone" {
+			d.fake.RemoveLibrary(id)
+		} else {
+			d.fake.RenameLibrary(id, "Private")
+			want = `"Movies" is now called "Private"`
+		}
+		d.press("enter")
+		d.see(want)
+		d.see("step 4 of 6")
+		if change == "gone" {
+			d.see("0 of 1 ticked")
+			d.press("space")
+		} else {
+			d.see("[x] Private")
+		}
+		d.press("enter", "enter")
+		d.see("Create this user?")
+	}
 }

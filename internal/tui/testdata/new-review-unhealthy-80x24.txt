@@ -2,11 +2,10 @@
 ────────────────────────────────────────────────────────────────────────────────
 
   Name       sam
-  Until      2030-01-05 15:04 CET (UTC+01:00), in 3d. Then the account is
-             deleted.
-  Libraries  only 2 of 4: Movies, Shows
+  Until      2030-01-05 15:04 CET (UTC+01:00), in 3d, then deleted
   Can        watch and listen, have media converted for their device, connect
              from outside your home network, be signed in on 2 devices at once
+  Libraries  only 2 of 4: Movies, Shows
   Cannot     manage the server, download files, change or delete media,
              control other users' devices, watch live TV, watch in sync with
              others, change their own settings, name and password
@@ -14,6 +13,7 @@
   Problem: The background service that removes expired users is not healthy:
   Get "http://127.0.0.1:8098/healthz": dial tcp 127.0.0.1:8098: connect:
   connection refused.
+
   Start "jellyttl serve" and press r to check again, or press a to go on
   anyway.
 
@@ -21,4 +21,4 @@
 
 
 ────────────────────────────────────────────────────────────────────────────────
- r check again   a go on anyway   esc go back   up/down scroll   ctrl+c quit
+ r check again   a go on anyway   l show everything   esc go back   ctrl+c quit
