@@ -1,0 +1,40 @@
+ jellyttl  First-time setup
+────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────
+
+  Welcome! jellyttl creates Jellyfin users that can only watch, and removes them when their time runs out. First, tell
+  it where your Jellyfin server is.
+
+  Address of your Jellyfin server
+  The one you open in a browser, such as https://jellyfin.example.com
+  >
+
+  Name
+  Any short name, to tell your servers apart. You can keep this one.
+  > home
+
+  Health address of jellyttl's background service (optional)
+  Leave this empty if you do not know what it is.
+  >
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────
+ tab next field   enter continue   ctrl+c quit

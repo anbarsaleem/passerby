@@ -1,0 +1,24 @@
+ jellyttl  Temporary users on home
+────────────────────────────────────────────────────────────────────────────────
+
+  Background service: NOT REACHABLE. Users may not be removed when their time
+  runs out. Press ? for help.
+  OUT OF DATE: this list is from 15:04:05. The server is unavailable: long
+  long long long long long long long long long long long long long long long
+  long long long long long long long long long long long long long long long
+  long long long long long long long lo…
+  Press r to try again now.
+
+    NAME                  TIME LEFT  STATUS             WATCHING NOW
+  > Pat of the long nam…  expired    OVERDUE            -
+    Users 2 to 2 of 5. Use the arrow keys to see the others.
+
+  Selected: Pat of the long name Pat of the long name Pat of the long name Pa…
+  ID:       00000000000000000000000000000002
+
+  Extending a user here is coming soon. Until then, quit and run: jellyttl
+  extend 00000000000000000000000000000002 --ttl 1d
+
+────────────────────────────────────────────────────────────────────────────────
+ n new user   e extend   x revoke   enter details   r refresh   s switch server
+ a add server   ? help   q quit

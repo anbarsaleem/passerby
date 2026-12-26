@@ -1,0 +1,40 @@
+ jellyttl  First-time setup
+────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────
+
+  Warning: this address uses plain HTTP, without encryption
+
+  http://jellyfin.lan:8096
+
+  Anyone on the network between here and the server could read your sign-in and take over the server. Only say yes if
+  both are on your own network. If the server has an https:// address, use that instead.
+
+  Use plain HTTP anyway?
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────
+ y yes, use plain HTTP   n no, change the address   ctrl+c quit

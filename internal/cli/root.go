@@ -22,8 +22,6 @@ const (
 // maxErrorText leaves room for a wrapped error with some detail.
 const maxErrorText = 2000
 
-var errNotImplemented = errors.New("not implemented yet")
-
 // usageError marks a mistake in how the command was typed.
 type usageError struct{ err error }
 
@@ -133,17 +131,4 @@ func group(use, short string, children ...*cobra.Command) *cobra.Command {
 	}
 	cmd.AddCommand(children...)
 	return cmd
-}
-
-// stub stands in for a planned command. It is left out of the help.
-func stub(use, short string) *cobra.Command {
-	return &cobra.Command{
-		Use:                use,
-		Short:              short,
-		Hidden:             true,
-		DisableFlagParsing: true, // Its flags do not exist yet.
-		RunE: func(cmd *cobra.Command, _ []string) error {
-			return fmt.Errorf("%s: %w", cmd.CommandPath(), errNotImplemented)
-		},
-	}
 }

@@ -1,0 +1,24 @@
+ jellyttl  First-time setup
+────────────────────────────────────────────────────────────────────────────────
+
+  In Jellyfin, open the Dashboard, then API Keys, make a new key and paste it
+  here. A key can do everything an administrator can, so keep it to yourself.
+
+  API key
+  Shown as stars
+  >
+
+
+
+
+
+
+
+
+
+
+
+
+
+────────────────────────────────────────────────────────────────────────────────
+ enter continue   esc go back   ctrl+c quit

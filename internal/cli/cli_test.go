@@ -31,23 +31,14 @@ func TestExitCodesAndStreams(t *testing.T) {
 		out, err string
 	}{
 		{args: "", code: ExitOK, out: "Usage:"},
-		{args: "", terminal: true, code: ExitFailure, err: "interactive interface is not implemented"},
+		{args: "", terminal: true, code: ExitFailure, err: "cannot find the settings folder"},
+		{args: "tui", code: ExitFailure, err: "needs a terminal"},
 		{args: "version", code: ExitOK, out: "jellyttl v1.2.3\ncommit abc\ndate 2030-01-02\n"},
 		{args: "version extra", code: ExitUsage, err: "extra"},
 		{args: "bogus", code: ExitUsage, err: `unknown command "bogus"`},
 		{args: "--bogus", code: ExitUsage, err: "--bogus"},
 		{args: "server bogus", code: ExitUsage, err: `unknown command "bogus"`},
 		{args: "server", code: ExitOK, out: "server"},
-	}
-	for _, name := range []string{
-		"tui",
-	} {
-		tests = append(tests, struct {
-			args     string
-			terminal bool
-			code     int
-			out, err string
-		}{args: name, code: ExitFailure, err: name + ": not implemented yet"})
 	}
 	for _, tc := range tests {
 		code, out, errOut := run(t.Context(), tc.terminal, strings.Fields(tc.args)...)
