@@ -130,7 +130,7 @@ func (p plain) chooseServer(ctx context.Context) (string, error) {
 	return list[i].Name, nil
 }
 
-const plainMenu = "What next? Type r to refresh, d for details of a user, n for a new user, e to extend, u to unlock, x to revoke, " +
+const plainMenu = "What next? Type r to refresh, d for details of a user, n for a new user, e to extend, u to unlock, o to sign out all devices of a user, x to revoke, " +
 	"s to switch server, c for the health address of the background service, a to add a server, l to sign in again, h for help, or q to quit."
 
 // users shows one server until the person picks another, whose name it returns.
@@ -175,6 +175,9 @@ func (p plain) users(ctx context.Context, name string) (string, error) {
 			refresh = true
 		case "u":
 			err = p.unlock(ctx, name, guests)
+			refresh = true
+		case "o":
+			err = p.signOut(ctx, name, guests)
 			refresh = true
 		case "x":
 			err = p.revoke(ctx, name, guests)

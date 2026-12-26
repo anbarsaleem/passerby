@@ -113,8 +113,23 @@ func (s *Server) signInWithPassword(c *call) {
 		c.fail(http.StatusUnauthorized)
 	default:
 		u.policy.SetInt(core.FieldInvalidLoginAttemptCount, 0)
+		if s.atLimit(u) { // Also on a device that is signed in.
+			c.fail(http.StatusForbidden)
+			return
+		}
 		c.json(s.signInJSON(u, info))
 	}
+}
+
+func (s *Server) atLimit(u *user) bool {
+	limit, err := u.policy.Int(core.FieldMaxActiveSessions)
+	n := 0
+	for _, x := range s.sessions {
+		if x.user == u {
+			n++
+		}
+	}
+	return err == nil && limit > 0 && n >= limit
 }
 
 // countWrongPassword locks the user at the limit. As on the real server, this

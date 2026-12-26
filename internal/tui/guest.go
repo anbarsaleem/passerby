@@ -48,6 +48,7 @@ type guestAction struct {
 	extended  app.Extended
 	revoked   app.Revoked
 	unlocked  app.Unlocked
+	signedOut app.SignedOut
 	scroll    scroller
 	height    int
 }
@@ -62,6 +63,8 @@ func (s *guestAction) title() string {
 		return "Change the end for " + showName(s.name)
 	case unlocking:
 		return "Unlock " + showName(s.name)
+	case signingOut:
+		return "Sign out " + showName(s.name)
 	}
 	return "Revoke " + showName(s.name)
 }
@@ -200,6 +203,8 @@ func (s *guestAction) change() tea.Cmd {
 			return service.Extend(ctx, id, limit)
 		case unlocking:
 			return service.Unlock(ctx, id, byHand)
+		case signingOut:
+			return service.SignOut(ctx, id)
 		}
 		return service.Revoke(ctx, id)
 	})
@@ -239,6 +244,7 @@ func (s *guestAction) answered(r result) tea.Cmd {
 		s.extended, _ = r.value.(app.Extended)
 		s.revoked, _ = r.value.(app.Revoked)
 		s.unlocked, _ = r.value.(app.Unlocked)
+		s.signedOut, _ = r.value.(app.SignedOut)
 	case mistake: // Such as an end that has passed by now.
 		s.phase = asking
 	default:
@@ -249,8 +255,11 @@ func (s *guestAction) answered(r result) tea.Cmd {
 
 // check says why the change does not fit the user as it is now.
 func (s *guestAction) check(g app.Guest) error {
-	if s.kind == unlocking {
+	switch s.kind {
+	case unlocking:
 		return app.CheckUnlock(g)
+	case signingOut:
+		return app.CheckSignOut(g)
 	}
 	return nil
 }
@@ -294,6 +303,8 @@ func (s *guestAction) keys() []hint {
 		switch s.kind {
 		case unlocking:
 			return []hint{{"y", "yes, unlock the user"}, {"enter", "no, change nothing"}, {"r", "refresh"}, {"up/down", "scroll"}, stop}
+		case signingOut:
+			return []hint{{"y", "yes, sign out all"}, {"enter", "no, change nothing"}, {"r", "refresh"}, {"up/down", "scroll"}, stop}
 		case revoking:
 			return []hint{{"y", "yes, delete the user"}, {"enter", "no, keep the user"}, {"r", "refresh"}, {"up/down", "scroll"}, stop}
 		}
@@ -331,12 +342,16 @@ func (s *guestAction) view(width, height int) string {
 		return s.scroll.view(p.lines, height)
 	case working:
 		switch {
+		case s.cancelled && s.kind == signingOut:
+			p.text("Stopping halfway would leave the user disabled, so jellyttl finishes it if it has begun.")
 		case s.cancelled:
 			p.text("Cancelling. Waiting for the server, to know whether the user was changed.")
 		case s.kind == extending:
 			p.text("Saving the new end...")
 		case s.kind == unlocking:
 			p.text("Unlocking the user...")
+		case s.kind == signingOut:
+			p.text("Signing out all devices of the user...")
 		default:
 			p.text("Signing the user out and deleting the account...")
 		}
@@ -348,6 +363,8 @@ func (s *guestAction) view(width, height int) string {
 			extendedLines(p, s.u.opts.Clock, s.extended)
 		case unlocking:
 			unlockedLines(p, s.u.opts.Clock, s.unlocked)
+		case signingOut:
+			signedOutLines(p, s.u.opts.Clock, s.signedOut)
 		default:
 			revokedLines(p, s.revoked)
 		}
@@ -356,6 +373,8 @@ func (s *guestAction) view(width, height int) string {
 		switch s.kind {
 		case unlocking:
 			return s.viewUnlock(width, height)
+		case signingOut:
+			return s.viewSignOut(width, height)
 		case revoking:
 			return s.viewRevoke(width, height)
 		}
@@ -442,6 +461,48 @@ func unlockedLines(p *page, clock core.Clock, r app.Unlocked) {
 	if r.WasLocked {
 		p.gap()
 		p.text("Devices that were signed in before the lockout work again too.")
+	}
+}
+
+func (s *guestAction) viewSignOut(width, height int) string {
+	top, bottom := &page{width: width}, &page{width: width}
+	top.item("User:", core.SanitizeText(s.guest.Name))
+	top.item("Ends:", endText(s.u.opts.Clock, s.guest.Expires))
+	top.gap()
+	signOutDevices(top, s.guest)
+	bottom.gap()
+	bottom.styled(warned, app.SignOutNeedsPassword)
+	bottom.gap()
+	bottom.item("ID:", core.SanitizeText(s.guest.ID))
+	bottom.styled(bold, signOutQuestion(s.guest))
+	return s.scroll.pinned(top.lines, bottom.lines, height)
+}
+
+func signOutDevices(p *page, g app.Guest) {
+	if len(g.Sessions) == 0 {
+		p.text("No device is connected right now, but older sign-ins may still work. They end too.")
+		return
+	}
+	p.text("Signed-in devices, which are signed out:")
+	sessionLines(p, g.Sessions)
+}
+
+func signOutQuestion(g app.Guest) string {
+	return "Sign out all devices of " + showName(g.Name) + " now?"
+}
+
+func signedOutLines(p *page, clock core.Clock, r app.SignedOut) {
+	p.styled(good.Bold(true), "Done. All devices are signed out.")
+	p.gap()
+	p.item("User:", core.SanitizeText(r.Guest.Name))
+	p.item("ID:  ", core.SanitizeText(r.Guest.ID))
+	p.item("Ends:", endText(clock, r.Guest.Expires))
+	p.gap()
+	p.text("The guest can sign in again, with the same password as before.")
+	if len(r.Sessions) > 0 {
+		p.gap()
+		p.text("These devices were signed out:")
+		sessionLines(p, r.Sessions)
 	}
 }
 

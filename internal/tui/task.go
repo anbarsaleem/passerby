@@ -22,6 +22,7 @@ const (
 	extending
 	revoking
 	unlocking
+	signingOut
 )
 
 // task is a change to a user. If the interface ends before the person has seen
@@ -72,6 +73,8 @@ func (t *task) end(value any, err error) {
 		t.note = fmt.Sprintf("%s was changed before jellyttl stopped. It now expires %s", t.user(), localTime(t.clock, value.Guest.Expires))
 	case app.Unlocked:
 		t.note = fmt.Sprintf("%s was unlocked before jellyttl stopped", t.user())
+	case app.SignedOut:
+		t.note = fmt.Sprintf("%s was signed out on all devices before jellyttl stopped", t.user())
 	case app.Revoked:
 		t.note = fmt.Sprintf("%s was deleted before jellyttl stopped", t.user())
 	}
@@ -125,6 +128,8 @@ func (t *task) leftover() string {
 		return t.user() + " was new and could not be removed again in time. It may be able to sign in: delete it in the Jellyfin dashboard"
 	case t.kind == creating:
 		return "it is not known whether " + t.user() + " was created: look for it in the Jellyfin dashboard and delete it if nobody else made it"
+	case t.kind == signingOut:
+		return "it is not known whether " + t.user() + " was signed out: open jellyttl again, and unlock the user if it is disabled"
 	}
 	return "it is not known whether " + t.user() + " was changed: open jellyttl again and look at the list"
 }

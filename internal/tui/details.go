@@ -44,6 +44,10 @@ func (s *details) update(msg tea.Msg) tea.Cmd {
 			if s.can(app.CheckUnlock) {
 				return s.act(unlocking)
 			}
+		case "o":
+			if s.can(app.CheckSignOut) {
+				return s.act(signingOut)
+			}
 		case "q":
 			return s.u.quit()
 		}
@@ -66,6 +70,9 @@ func (s *details) keys() []hint {
 	keys := []hint{{"esc", "back to the list"}, {"up/down", "scroll"}}
 	if s.can(app.CheckUnlock) {
 		keys = append(keys, hint{"u", "unlock"})
+	}
+	if s.can(app.CheckSignOut) {
+		keys = append(keys, hint{"o", "sign out all devices"})
 	}
 	return append(keys, hint{"c", "copy the ID"}, hint{"r", "refresh"}, hint{"q", "quit"})
 }

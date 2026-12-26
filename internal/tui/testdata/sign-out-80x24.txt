@@ -1,0 +1,24 @@
+ jellyttl  Sign out sam
+────────────────────────────────────────────────────────────────────────────────
+
+  User: sam
+  Ends: 2030-01-02 18:24 CET (UTC+01:00), in 3h 20m
+
+  Signed-in devices, which are signed out:
+  - Living room, Jellyfin Web, watching The Long Documentary About Rivers
+  - Pixel, Jellyfin Android
+
+  The guest needs the password to sign in again, and jellyttl cannot show it
+  any more.
+
+  ID: 00000000000000000000000000000003
+  Sign out all devices of sam now?
+
+
+
+
+
+
+────────────────────────────────────────────────────────────────────────────────
+ y yes, sign out all   enter no, change nothing   r refresh   up/down scroll
+ ctrl+c quit

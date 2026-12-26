@@ -74,7 +74,7 @@ func (s *Service) wait(ctx context.Context, d time.Duration) error {
 // core.ErrNotFound alone, it cannot come from a proxy that answers 404.
 var ErrNoUser = fmt.Errorf("%w", core.ErrNotFound)
 
-// UnsureError means that nobody knows whether a change was made. It does not
+// UnsureError means that nobody knows whether a change was made completely. It does not
 // unwrap to its cause, so that a cancelled context cannot hide it.
 type UnsureError struct {
 	// Brief leaves out the advice to use a command.

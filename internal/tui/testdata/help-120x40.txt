@@ -31,10 +31,10 @@
   Good to know
   - Only users that jellyttl created are listed. It never touches other accounts.
   - Guests can still change what is their own, such as favourites, played marks and playlists.
+  - A guest who has too many devices can sign in again after you sign out all of them: open the details and press o.
   - The list refreshes every 15 seconds.
   - Everything here also works as a command, see "jellyttl help".
   - "jellyttl tui --accessible" uses plain questions and answers, for screen readers.
-
 
 ────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────
  esc back to the list   up/down scroll   q quit

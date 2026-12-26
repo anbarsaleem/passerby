@@ -62,6 +62,7 @@ func helpText(p *page) {
 	p.styled(bold, "Good to know")
 	p.item("-", "Only users that jellyttl created are listed. It never touches other accounts.")
 	p.item("-", "Guests can still change what is their own, such as favourites, played marks and playlists.")
+	p.item("-", "A guest who has too many devices can sign in again after you sign out all of them: open the details and press o.")
 	p.item("-", "The list refreshes every 15 seconds.")
 	p.item("-", "Everything here also works as a command, see \"jellyttl help\".")
 	p.item("-", "\"jellyttl tui --accessible\" uses plain questions and answers, for screen readers.")

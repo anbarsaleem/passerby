@@ -6,11 +6,11 @@
         the long name Pat of the long name
   Ends: 2030-01-02 18:24 CET (UTC+01:00), in 3h 20m
 
-  This user was NOT locked by wrong passwords. An administrator probably disabled it on purpose.
+  This user was NOT locked by wrong passwords. An administrator probably disabled it on purpose, or signing out its
+  devices was interrupted.
 
   ID: 00000000000000000000000000000003
   Let the user Pat of the long name Pat of the long na… sign in again anyway?
-
 
 
 

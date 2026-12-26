@@ -96,6 +96,17 @@ administrator enables a locked guest in the dashboard, which keeps the count, an
 in. So `unlock` asks first. It never enables a guest that does not look locked without a separate yes, or `--by-hand` in a
 script, and never one whose time is over.
 
+### Signing out all devices
+
+`jellyttl sign-out` ends all sign-ins of a guest and keeps the account, the password, the permissions and the end time. It
+disables the account, which makes Jellyfin revoke the sign-ins of exactly this account, checks the account again and enables it.
+It does not remove devices in Jellyfin, because that would also sign out other people who use the same device. A film that is
+already being sent as one file can go on, [as at the end of the time](#what-jellyfin-leaves-open).
+
+It refuses a guest who is disabled already, so it never enables someone whom an administrator disabled. Once it has begun,
+Ctrl+C does not stop it halfway. If it is killed or the connection breaks just then, **the guest stays disabled** and cannot
+sign in. The list shows them as `disabled`, and `jellyttl unlock` finishes the job.
+
 ## The expiry marker
 
 The end time is not in a file of jellyttl but in the account itself, on the server. So every copy of jellyttl sees the same,

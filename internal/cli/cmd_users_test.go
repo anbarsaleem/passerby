@@ -129,7 +129,7 @@ func TestUserCommandUsage(t *testing.T) {
 	for _, args := range []string{
 		"create", "create sam", "create sam --ttl 1h --until 2030-02-01", "create sam --ttl 1x", "create sam --ttl 100d",
 		"create sam --ttl 1h --max-sessions 0", "create sam --ttl 1h --allow admin", "create sam --ttl 1h --on-expiry x",
-		"extend kim", "extend kim --ttl 100d", "revoke kim", "unlock kim", "show", "list x", "presets x",
+		"extend kim", "extend kim --ttl 100d", "revoke kim", "unlock kim", "sign-out kim", "show", "list x", "presets x",
 	} {
 		if code := e.run(t.Context(), "", strings.Fields(args)...); code != ExitUsage || e.out.Len() != 0 {
 			t.Errorf("%s: code %d, out %q, err %q", args, code, e.out.String(), e.err.String())
@@ -254,6 +254,60 @@ func TestUnlockAsksFirst(t *testing.T) {
 	disable(byLockout)
 	if code := e.run(t.Context(), "", "extend", "sam", "--ttl", "1h"); code != ExitOK || !strings.Contains(e.err.String(), "still locked") {
 		t.Errorf("extend: code %d, %s", code, e.err.String())
+	}
+}
+
+func TestSignOutAsksFirst(t *testing.T) {
+	e := newUsersEnv(t)
+	id := e.guest(t, "sam")
+	signedIn := func() int {
+		n := 0
+		for _, x := range e.fake.Sessions() {
+			if x.UserID == id {
+				n++
+			}
+		}
+		return n
+	}
+	e.fake.AddSession(id, hostile)
+	e.tty = true
+	if code := e.run(t.Context(), "no\n", "sign-out", "sam"); code != ExitFailure || signedIn() != 1 {
+		t.Errorf("no: code %d, %d sessions", code, signedIn())
+	}
+	if said := e.err.String(); !strings.Contains(said, "Sign user sam (ID "+id+") out on all devices?") ||
+		!strings.Contains(said, "needs the password") || strings.Contains(said, "\x1b") {
+		t.Errorf("prompt: %q", said)
+	}
+	if code := e.run(t.Context(), "yes\n", "sign-out", "sam"); code != ExitOK || signedIn() != 0 || !strings.Contains(e.out.String(), "The password still works.") {
+		t.Errorf("yes: code %d, %d sessions, %s", code, signedIn(), e.out.String())
+	}
+	e.tty = false
+	e.fake.AddSession(id, "tv")
+	if code := e.run(t.Context(), "", "sign-out", "sam", "--yes", "--json"); code != ExitOK || signedIn() != 0 ||
+		!json.Valid(e.out.Bytes()) || !strings.Contains(e.out.String(), `"device": "tv"`) {
+		t.Errorf("--yes: code %d, %s", code, e.out.String())
+	}
+
+	e.fake.Before("POST", "/Users/*/Policy", func() {
+		for range 3 {
+			e.fake.Fail("GET", "/Users/*", 502)
+		}
+	})
+	clock, _ := e.deps.Clock.(*fakeclock.Clock)
+	go func() {
+		for range 2 {
+			clock.WaitForTimers(t, 1)
+			clock.Advance(time.Second)
+		}
+	}()
+	if code := e.run(t.Context(), "", "sign-out", "sam", "--yes"); code != ExitFailure || !strings.Contains(e.err.String(), "jellyttl unlock "+id) {
+		t.Errorf("interrupted: code %d, %s", code, e.err.String())
+	}
+	if code := e.run(t.Context(), "", "sign-out", "sam", "--yes"); code != ExitFailure || !strings.Contains(e.err.String(), "unlock it first") {
+		t.Errorf("a disabled user: code %d, %s", code, e.err.String())
+	}
+	if code := e.run(t.Context(), "", "unlock", "sam", "--yes", "--by-hand"); code != ExitOK {
+		t.Errorf("finishing: code %d, %s", code, e.err.String())
 	}
 }
 

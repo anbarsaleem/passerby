@@ -145,7 +145,7 @@ jellyttl
 5. **Set up the [background service](#remove-users-on-time-the-background-service).** Without it, nobody is removed.
 
 In the list, `e` gives a guest more time, `x` ends their access now, `u` lets a guest in again after too many wrong
-passwords, and `?` shows help. `jellyttl tui --accessible` asks
+passwords, and `?` shows help. In the details of a guest (`Enter`), `o` signs out all their devices. `jellyttl tui --accessible` asks
 plain questions instead of drawing a screen, for screen readers.
 
 ## The same with commands
@@ -157,6 +157,7 @@ jellyttl create sam --ttl 3d --library Movies --library Shows
 jellyttl list
 jellyttl extend sam --ttl 1d
 jellyttl unlock sam                                           # after too many wrong passwords
+jellyttl sign-out sam                                         # on all devices, the password still works
 jellyttl revoke sam
 ```
 
@@ -228,6 +229,9 @@ read [docs/guard.md](docs/guard.md) before you turn it on.
   account there can still sign in. Look for a similar setting in other services, or do not let guests reach them.
 - **Too many wrong passwords lock a guest out.** After about 10 in a row, Jellyfin disables the account. The list shows it as
   `locked`, and `jellyttl unlock NAME` lets the guest in again.
+- **Too many devices keep a guest out.** At the limit (2 devices, unless you choose another number), Jellyfin refuses every
+  further sign-in, even on a device that is signed in already. `jellyttl sign-out NAME` ends all of the guest's sign-ins, and
+  they can sign in again with the same password.
 - **The clocks must agree.** If your computer's clock and the server's differ by 5 minutes or more, jellyttl creates and
   extends nobody, and does not remove expired guests, until they are right.
 - **A guest lasts at most 90 days** unless you raise that with `--max-ttl`, and never more than 5 years from now.

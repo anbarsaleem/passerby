@@ -462,6 +462,36 @@ func (p plain) unlock(ctx context.Context, server string, guests []app.Guest) er
 	return p.page(func(out *page) { unlockedLines(out, p.opts.Clock, unlocked) })
 }
 
+func (p plain) signOut(ctx context.Context, server string, guests []app.Guest) error {
+	service, g, err := p.chooseGuest(ctx, server, guests)
+	if err != nil {
+		return err
+	}
+	if err := app.CheckSignOut(g); err != nil {
+		return p.problem(ctx, err, explainChange)
+	}
+	if err := p.page(func(out *page) {
+		out.item("User:", core.SanitizeText(g.Name))
+		signOutDevices(out, g)
+		out.text(app.SignOutNeedsPassword)
+		out.item("ID:", core.SanitizeText(g.ID))
+	}); err != nil {
+		return err
+	}
+	ok, err := p.yes(ctx, signOutQuestion(g))
+	if err != nil {
+		return err
+	}
+	if !ok {
+		return p.say("Nothing was changed.")
+	}
+	signedOut, err := service.SignOut(ctx, g.ID)
+	if err != nil {
+		return p.problem(ctx, err, explainChange)
+	}
+	return p.page(func(out *page) { signedOutLines(out, p.opts.Clock, signedOut) })
+}
+
 func (p plain) revoke(ctx context.Context, server string, guests []app.Guest) error {
 	service, g, err := p.chooseGuest(ctx, server, guests)
 	if err != nil {

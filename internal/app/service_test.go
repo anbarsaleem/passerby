@@ -137,6 +137,9 @@ func TestOnlyManagedUsersCanBeChanged(t *testing.T) {
 		if _, err := e.Unlock(t.Context(), id, true); !errors.Is(err, core.ErrNotManaged) {
 			t.Errorf("unlock %s: %v", id, err)
 		}
+		if _, err := e.SignOut(t.Context(), id); !errors.Is(err, core.ErrNotManaged) {
+			t.Errorf("sign out %s: %v", id, err)
+		}
 		e.user(t, id)
 	}
 	if n := e.writes() - before; n != 0 {

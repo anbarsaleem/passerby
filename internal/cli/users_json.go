@@ -65,6 +65,11 @@ type unlockedJSON struct {
 	WasLocked bool      `json:"was_locked"`
 }
 
+type signedOutJSON struct {
+	User     guestJSON     `json:"user"`
+	Sessions []sessionJSON `json:"ended_sessions"`
+}
+
 type revokedJSON struct {
 	ID       string        `json:"id"`
 	Name     string        `json:"name"`

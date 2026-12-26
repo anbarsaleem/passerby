@@ -164,6 +164,11 @@ func userScreens() []savedScreen {
 		guest("unlock-by-hand", unlocking, asking, func(s *guestAction) { s.guest.Disabled, s.guest.Name = true, long }),
 		guest("unlock-refused", unlocking, refused, func(s *guestAction) { s.problem = explainChange(app.CheckUnlock(s.guest)) }),
 		guest("unlock-done", unlocking, done, func(s *guestAction) { s.unlocked = app.Unlocked{Guest: s.guest, WasLocked: true} }),
+		guest("sign-out", signingOut, asking, nil),
+		guest("sign-out-idle", signingOut, asking, func(s *guestAction) { s.guest.Sessions, s.guest.Name = nil, long }),
+		guest("sign-out-done", signingOut, done, func(s *guestAction) {
+			s.signedOut = app.SignedOut{Guest: s.guest, Sessions: s.guest.Sessions}
+		}),
 		guest("revoke", revoking, asking, nil),
 		guest("revoke-long", revoking, asking, func(s *guestAction) {
 			s.guest.Name = long

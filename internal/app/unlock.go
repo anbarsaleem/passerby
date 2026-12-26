@@ -64,7 +64,7 @@ func WhyDisabled(g Guest) string {
 	if g.Locked {
 		return "It looks like too many wrong passwords locked this user. jellyttl cannot rule out that an administrator disabled it, so ask if you are not sure."
 	}
-	return "This user was NOT locked by wrong passwords. An administrator probably disabled it on purpose."
+	return "This user was NOT locked by wrong passwords. An administrator probably disabled it on purpose, or signing out its devices was interrupted."
 }
 
 // Unlock enables a guest whom wrong passwords locked, and forgets those. Without
@@ -86,7 +86,7 @@ func (s *Service) Unlock(ctx context.Context, user string, byHand bool) (Unlocke
 		return Unlocked{}, err
 	}
 	if !before.Locked && !byHand {
-		return Unlocked{}, RefusedError{label(u) + " was not locked by wrong passwords, an administrator probably disabled it", true}
+		return Unlocked{}, RefusedError{label(u) + " was not locked by wrong passwords, an administrator probably disabled it, or signing out its devices was interrupted", true}
 	}
 	s.progress("Unlocking the user")
 	next := u.Policy

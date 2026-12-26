@@ -20,7 +20,7 @@ import (
 func userCommands(deps *Deps) []*cobra.Command {
 	u := userCLI{deps}
 	return []*cobra.Command{
-		u.create(), u.list(), u.show(), u.extend(), u.unlock(), u.revoke(), u.libraries(), u.presets(),
+		u.create(), u.list(), u.show(), u.extend(), u.unlock(), u.signOut(), u.revoke(), u.libraries(), u.presets(),
 	}
 }
 
@@ -336,6 +336,63 @@ func (u userCLI) unlock() *cobra.Command {
 	flags.add(cmd)
 	cmd.Flags().BoolVar(&yes, "yes", false, "do not ask for confirmation")
 	cmd.Flags().BoolVar(&byHand, "by-hand", false, "with --yes, also enable a user that was not locked by wrong passwords")
+	return cmd
+}
+
+func (u userCLI) signOut() *cobra.Command {
+	var (
+		flags userFlags
+		yes   bool
+	)
+	cmd := &cobra.Command{
+		Use:   "sign-out USER",
+		Short: "Sign a temporary user out on all devices",
+		Long: "End all sign-ins of a temporary user, given by name or ID. The account, its\n" +
+			"password and its expiry stay, so the user can sign in again. This also helps when\n" +
+			"Jellyfin refuses a sign-in because too many devices are signed in.\n\n" +
+			"The user is disabled for a moment. If this is killed just then, the user stays\n" +
+			"disabled: \"jellyttl unlock\" finishes the job.",
+		Args: usageArgs(cobra.ExactArgs(1)),
+		RunE: func(cmd *cobra.Command, args []string) error {
+			if err := u.canConfirm(yes); err != nil {
+				return err
+			}
+			s, err := u.service(cmd.Context(), flags)
+			if err != nil {
+				return err
+			}
+			user := args[0]
+			if !yes {
+				g, err := s.Show(cmd.Context(), user)
+				if err != nil {
+					return err
+				}
+				if err := app.CheckSignOut(g); err != nil {
+					return err
+				}
+				var b strings.Builder
+				fmt.Fprintf(&b, "Sign user %s (ID %s) out on all devices?\n%s\n", core.SanitizeText(g.Name), g.ID, app.SignOutNeedsPassword)
+				writeSessions(&b, "Active sessions that will end:", g.Sessions)
+				if err := u.confirm(cmd.Context(), b.String()); err != nil {
+					return err
+				}
+				user = g.ID // Exactly the user that was confirmed.
+			}
+			r, err := s.SignOut(cmd.Context(), user)
+			if err != nil {
+				return err
+			}
+			if flags.json {
+				return u.printJSON(signedOutJSON{guestToJSON(r.Guest), sessionsToJSON(r.Sessions)})
+			}
+			var b strings.Builder
+			fmt.Fprintf(&b, "Signed user %s (ID %s) out on all devices. The password still works.\n", core.SanitizeText(r.Guest.Name), r.Guest.ID)
+			writeSessions(&b, "Sessions that ended:", r.Sessions)
+			return u.print(b.String())
+		},
+	}
+	flags.add(cmd)
+	cmd.Flags().BoolVar(&yes, "yes", false, "do not ask for confirmation")
 	return cmd
 }
 

@@ -16,9 +16,9 @@
   Permissions
   Administrator                          unknown
   Account disabled                       unknown
-  Play media                             unknown
 
-  Lines 1 to 16 of 28. Press the down arrow for more.
+  Lines 1 to 15 of 28. Press the down arrow for more.
 
 ────────────────────────────────────────────────────────────────────────────────
- esc back to the list   up/down scroll   c copy the ID   r refresh   q quit
+ esc back to the list   up/down scroll   o sign out all devices   c copy the ID
+ r refresh   q quit

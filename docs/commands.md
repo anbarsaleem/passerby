@@ -30,6 +30,7 @@ Available Commands:
   serve       Keep removing users as they expire
   server      Manage the servers jellyttl knows
   show        Show one temporary user
+  sign-out    Sign a temporary user out on all devices
   tui         Open the interactive interface
   unlock      Let a temporary user in again after too many wrong passwords
   version     Print the version
@@ -312,6 +313,26 @@ Flags:
   -h, --help            help for show
       --json            print JSON
       --server string   saved server to use instead of the default one
+```
+
+## jellyttl sign-out
+
+```text
+End all sign-ins of a temporary user, given by name or ID. The account, its
+password and its expiry stay, so the user can sign in again. This also helps when
+Jellyfin refuses a sign-in because too many devices are signed in.
+
+The user is disabled for a moment. If this is killed just then, the user stays
+disabled: "jellyttl unlock" finishes the job.
+
+Usage:
+  jellyttl sign-out USER [flags]
+
+Flags:
+  -h, --help            help for sign-out
+      --json            print JSON
+      --server string   saved server to use instead of the default one
+      --yes             do not ask for confirmation
 ```
 
 ## jellyttl tui
