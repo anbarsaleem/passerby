@@ -200,7 +200,7 @@ func TestListAndShow(t *testing.T) {
 	})
 	damaged := e.fake.AddUser("damaged", "pw", false)
 	e.fake.EditPolicy(damaged, func(p *core.Policy) {
-		if err := p.SetList(core.FieldBlockedTags, []string{"PasserBy?"}); err != nil {
+		if err := p.SetList(core.FieldBlockedTags, []string{"PasserBy.?"}); err != nil {
 			panic(err)
 		}
 	})

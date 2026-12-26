@@ -77,9 +77,10 @@ func otherTags(p core.Policy) ([]string, error) {
 }
 
 // resembles is deliberately broad: a near miss must count as a damaged marker.
+// The word alone does not, because it can be an ordinary tag of a film.
 func resembles(tag string) bool {
-	tag = strings.ToLower(strings.TrimSpace(tag))
-	return strings.HasPrefix(tag, prefix) || strings.Contains(tag, prefix+".")
+	tag = strings.ToLower(tag)
+	return strings.Contains(tag, prefix+".") || strings.Contains(tag, prefix) && strings.Contains(tag, "=")
 }
 
 func encode(m core.Marker) (string, error) {

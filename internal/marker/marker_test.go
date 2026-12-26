@@ -47,14 +47,14 @@ func TestLookupValid(t *testing.T) {
 }
 
 func TestLookupNone(t *testing.T) {
-	if s := state(t, withTags(t, "horror", "my passerby", "jelly")); s != core.MarkerNone {
+	if s := state(t, withTags(t, "horror", "my passerby", "passerby", "Passerby", "passerby-fans", "a=b")); s != core.MarkerNone {
 		t.Errorf("got %v", s)
 	}
 }
 
 func TestLookupMalformed(t *testing.T) {
 	bad := []string{
-		"passerby", "passerby-fans", " " + good, good + " ", good + "\n", "\t" + good, strings.ToUpper(good),
+		"passerby.", "passerby v1 exp=1900000000", "passerby=", " " + good, good + " ", good + "\n", "\t" + good, strings.ToUpper(good),
 		"\ufeff" + good, "\u200b" + good, `"` + good + `"`, "x " + strings.ToUpper(good), "Passerby" + good[8:], good + ".x=1", good + "_",
 		strings.Replace(good, "v1", "v2", 1),
 		strings.Replace(good, "v1", "v01", 1),
@@ -108,7 +108,7 @@ func TestUnreadablePolicy(t *testing.T) {
 }
 
 func TestSetAndRemove(t *testing.T) {
-	original := withTags(t, "b", good, "a", "PasserBy junk", "c")
+	original := withTags(t, "b", good, "a", "PasserBy.junk", "c")
 	p := original
 	m := core.Marker{Expires: time.Unix(2000000000, 0).UTC(), Action: core.ActionDisable, CreatedBy: "sam"}
 	if err := Set(&p, m); err != nil {
