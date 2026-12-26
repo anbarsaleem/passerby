@@ -71,11 +71,22 @@ works in this order:
 3. Read the account again and compare it with what was sent.
 4. Only then show the password.
 
-If a step fails, jellyttl deletes the account, or disables it if that does not work, and tells you if neither did.
+If a step fails or you press Ctrl+C, jellyttl deletes the account, or disables it if that does not work, and tells you if
+neither did.
 
-No option can give a guest administrator rights, deletion of media, or control of other people's devices. After 10 wrong
-passwords in a row, Jellyfin disables the account, and only an administrator can enable it again in Jellyfin's dashboard.
-Someone who knows a guest's name could do that on purpose, so guests are hidden from the sign-in screen.
+**If jellyttl is killed between steps 1 and 2,** or the computer loses power, it cannot clean up. Then an account can stay
+that is no administrator but may see all libraries and download, and that has no end time. No service removes it, and
+`jellyttl list` does not show it. Its password was never shown or saved, so nobody knows it, but do not keep the account:
+delete it in Jellyfin's dashboard. The command `create` prints its name and ID before step 2. From step 2 on, the account
+has its limits and its end time, and is removed like every other guest.
+
+jellyttl never gives a guest the permissions for administration, for deleting media or for controlling other people's
+devices. Jellyfin does not apply such limits everywhere, [see below](#what-jellyfin-leaves-open): guests can start library
+scans and send commands to sessions of API keys, and with Jellyfin 10.11 to all sessions.
+
+After 10 wrong passwords in a row, Jellyfin disables the account, and only an administrator can enable it again in
+Jellyfin's dashboard. Someone who knows a guest's name could do that on purpose, so guests are hidden from the sign-in
+screen.
 
 ## The expiry marker
 
@@ -112,9 +123,9 @@ account is not an administrator. If someone has extended the time in between, th
 
 **If the service is down, nobody is removed.** Jellyfin does not know about the end time. When the service is back, its
 first look removes everyone who is due. To notice it, save its [health address](commands.md#jellyttl-server-set-health):
-jellyttl then refuses to create guests while the service is not healthy, and the terminal interface shows its state. The
-service can also report trouble to [Discord or Slack](../examples/README.md#notices), but it cannot report that it is not
-running.
+jellyttl then refuses to create guests while the service is not healthy, and the terminal interface shows its state. This
+shows that a service runs there and that its last look went well, but not which server it looks after. The service can also
+report trouble to [Discord or Slack](../examples/README.md#notices), but it cannot report that it is not running.
 
 **The clock.** `serve` and `reap` compare their clock with the time in the server's answers. From 1 minute of difference
 they warn. From 5 minutes they change nobody until the clocks agree, as a wrong clock could remove guests too early. If the

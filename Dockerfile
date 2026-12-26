@@ -9,6 +9,7 @@ COPY go.mod go.sum ./
 RUN go mod download
 COPY . .
 RUN go vet ./... && go test ./...
+RUN scripts/third-party-licenses.sh /out/THIRD_PARTY_LICENSES.txt
 
 ARG TARGETOS TARGETARCH
 ARG VERSION=unknown COMMIT=unknown DATE=unknown
@@ -27,6 +28,7 @@ LABEL org.opencontainers.image.title="jellyttl" \
 	org.opencontainers.image.created="$DATE"
 COPY --from=build /etc/ssl/certs/ca-certificates.crt /etc/ssl/certs/
 COPY LICENSE /LICENSE
+COPY --from=build /out/THIRD_PARTY_LICENSES.txt /THIRD_PARTY_LICENSES.txt
 COPY --from=build /out/jellyttl /jellyttl
 # Only needed to use saved settings: mount them here. Nothing else is written.
 ENV JELLYTTL_CONFIG_DIR=/config

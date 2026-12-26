@@ -68,3 +68,12 @@ func TestCheckDistCannotCheck(t *testing.T) {
 	out, err = r.run("scripts/check-dist.sh", "--paths-only", dist)
 	r.blocked(out, err, "is missing")
 }
+
+func TestCheckDistNeedsGoToWork(t *testing.T) {
+	r := newRepo(t)
+	dist := r.release("tool", "x")
+	bin, _, _ := strings.Cut(r.env["PATH"], string(os.PathListSeparator))
+	r.write(filepath.Join(bin, "go"), "#!/bin/sh\nexit 1\n")
+	out, err := r.run("scripts/check-dist.sh", dist)
+	r.blocked(out, err, "go env failed")
+}

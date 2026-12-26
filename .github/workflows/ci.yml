@@ -125,6 +125,13 @@ jobs:
           test "$user" = 65532:65532
       - name: Prints its version
         run: docker run --rm --read-only --cap-drop ALL jellyttl:amd64 version | grep -x 'jellyttl ci'
+      - name: Has all licences
+        run: |
+          id=$(docker create jellyttl:amd64)
+          docker cp "$id:/THIRD_PARTY_LICENSES.txt" "$RUNNER_TEMP/image-licenses.txt"
+          docker rm "$id"
+          grep -qx 'Go, LICENSE' "$RUNNER_TEMP/image-licenses.txt"
+          grep -q '^github.com/spf13/cobra ' "$RUNNER_TEMP/image-licenses.txt"
       - name: Holds no path of the build
         run: |
           id=$(docker create jellyttl:amd64)

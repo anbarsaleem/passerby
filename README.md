@@ -1,7 +1,8 @@
 # jellyttl
 
-jellyttl lets you give someone a Jellyfin account for a few hours, days or weeks. The account can watch but not change
-anything, and when its time is over it is signed out and removed.
+jellyttl lets you give someone a Jellyfin account for a few hours, days or weeks. The account is for watching, not for
+managing the server, and when its time is over it is signed out and removed. Jellyfin itself leaves
+[a few things](#what-jellyfin-leaves-open-to-every-user) open to every account.
 
 ```text
  jellyttl  New user on home: step 6 of 6, review
@@ -34,12 +35,24 @@ jellyttl is an unofficial tool that works with Jellyfin. It is not made, approve
 | --- | --- |
 | **Can** | Browse and play films, shows and music, in all libraries or only those you pick. Be signed in on 2 devices at once. |
 | **Can, if you allow it** | Download files, watch live TV, watch in sync with others (SyncPlay), change their own name, password and settings. |
-| **Cannot** | Manage the server, change or delete media, make accounts, control other people's devices, give themselves more time. |
+| **Cannot** | Change the server's settings, change or delete media, make accounts, give themselves more time, control other people's devices (with Jellyfin 12.4). |
 
 You can also take away the conversion of media (transcoding) and access from outside your home network. An administrator can
 be neither made nor removed with jellyttl, and it never touches accounts that it did not make.
 
-Jellyfin itself leaves a few things open to every user, guests included. Please read [Known limits](#known-limits).
+### What Jellyfin leaves open to every user
+
+These work for every Jellyfin account, so also for a guest, and jellyttl cannot turn them off:
+
+- Fetch the original file of anything they may watch, even without the permission to download.
+- Make public playlists, which stay after the account is gone, and start a library scan.
+- See the names and permissions of the other accounts, and some of the server's settings and folder names.
+- Restart Jellyfin from your own network. This does not even need an account.
+- Send commands to sessions of API keys, which other programs use. **With Jellyfin 10.11 to all sessions:** a guest can stop
+  other people's films and show messages on their screens.
+
+The [guard](#close-the-gap-for-media-addresses-the-guard) closes most of these.
+[docs/security.md](docs/security.md#what-jellyfin-leaves-open) has the whole list.
 
 ## Install
 
@@ -56,10 +69,22 @@ Pick the file for your computer from the [latest release](https://github.com/anb
 | macOS | `jellyttl_darwin_amd64.tar.gz`, Macs with an Intel processor | `jellyttl_darwin_arm64.tar.gz`, Macs with an M1 or newer |
 | Windows | `jellyttl_windows_amd64.zip` | `jellyttl_windows_arm64.zip` |
 
-**Linux and macOS:** in a terminal, with the name of your file:
+**Linux and macOS:** download it in a terminal, with the name of your file:
 
 ```sh
 curl -fLO https://github.com/anbarsaleem/jellyttl/releases/latest/download/jellyttl_linux_amd64.tar.gz
+```
+
+**On every system, before you unpack it,** you can check that GitHub built the file from this source code. This needs the
+[GitHub CLI](https://cli.github.com) and a GitHub account. Go on only if it reports success:
+
+```sh
+gh attestation verify jellyttl_linux_amd64.tar.gz --repo anbarsaleem/jellyttl
+```
+
+**Linux and macOS:** unpack and install it:
+
+```sh
 tar -xzf jellyttl_linux_amd64.tar.gz jellyttl
 sudo install -d /usr/local/bin
 sudo install -m 0755 jellyttl /usr/local/bin/
@@ -70,12 +95,7 @@ jellyttl version
 `.\jellyttl.exe`. Wherever this page says `jellyttl`, type `.\jellyttl.exe`.
 
 The programs are not signed with an Apple or Microsoft certificate, so your system may warn you or refuse to start one that
-you downloaded with a browser. You can check that a file is the one that GitHub built from this source code, with the
-[GitHub CLI](https://cli.github.com):
-
-```sh
-gh attestation verify jellyttl_linux_amd64.tar.gz --repo anbarsaleem/jellyttl
-```
+you downloaded with a browser.
 
 ### Container
 
@@ -173,12 +193,15 @@ that yet.
 use an API key instead of your sign-in. With a released image there is nothing to build: leave out `docker build` and write
 `image: ghcr.io/anbarsaleem/jellyttl:1.0.0` into `compose.yaml`.
 
-If `jellyttl serve` runs on the computer where you create guests, let jellyttl check that it is up. It then refuses to
-create a guest whom nobody would remove:
+If `jellyttl serve` runs on the computer where you create guests, save its health address:
 
 ```sh
 jellyttl server set-health home http://127.0.0.1:8098/healthz
 ```
+
+jellyttl then refuses to create a guest while the service does not answer or has not managed to look for expired guests
+lately. This does not prove that the service looks after **this** server: it does not say which one it works for. If you
+have several servers, each needs a service of its own, and you must give each the right address.
 
 ## Close the gap for media addresses: the guard
 
@@ -192,11 +215,7 @@ needs a reverse proxy, and some players do not work with it: read [docs/guard.md
 - **Nobody is removed while neither `jellyttl serve` nor `jellyttl reap` runs.**
 - **Saved media addresses go on working** without the guard, as above.
 - **What can be watched can be recorded.** jellyttl cannot prevent that.
-- **Jellyfin lets every user do some things** that jellyttl cannot turn off: fetch the original file of anything they may
-  watch, see the names and permissions of the other accounts, read some of the server's settings and folder names, start a
-  library scan, and make public playlists, which stay after the account is gone. On your own network, anyone can restart
-  Jellyfin, even without an account. The guard closes most of these, see
-  [docs/security.md](docs/security.md#what-jellyfin-leaves-open).
+- **Jellyfin leaves some things open to every user**, [see above](#what-jellyfin-leaves-open-to-every-user).
 - **Hidden libraries are not secret.** A guest who knows the ID of an item in a library you did not pick can read its title
   and description, but not play it.
 - **Other services can keep a guest.** Some programs next to Jellyfin make an account of their own for anyone who signs in
@@ -210,9 +229,8 @@ needs a reverse proxy, and some players do not work with it: read [docs/guard.md
 
 ### Supported versions
 
-jellyttl is tested with Jellyfin 12.4. Jellyfin 10.11 mostly works, but there every user, so also a guest, can control other
-people's sessions: stop their film or show a message on their screen. With any version but 12.4, jellyttl warns when you add
-the server.
+jellyttl is tested with Jellyfin 12.4. Jellyfin 10.11 mostly works, but there guests can control other people's sessions, as
+said above. With any version but 12.4, jellyttl warns when you add the server.
 
 ## Uninstall
 
@@ -245,5 +263,5 @@ jellyttl has no web page and no sign-up: you create each guest yourself in a ter
 
 ## Licence
 
-[MIT](LICENSE). The archives contain the licences of all software that is part of the program, in
+[MIT](LICENSE). The archives and the image contain the licences of all software that is part of the program, in
 `THIRD_PARTY_LICENSES.txt`.

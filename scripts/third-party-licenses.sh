@@ -20,7 +20,8 @@ for os in linux darwin windows; do
 			-f '{{with .Module}}{{if not .Main}}{{.Path}} {{.Version}} {{.Dir}}{{end}}{{end}}' ./cmd/jellyttl >>"$tmp/all"
 	done
 done
-sort -u "$tmp/all" | sed '/^$/d' >"$tmp/modules"
+sort -u -o "$tmp/sorted" "$tmp/all"
+sed '/^$/d' "$tmp/sorted" >"$tmp/modules"
 [ -s "$tmp/modules" ] || { echo "found no modules" >&2; exit 1; }
 
 # add NAME FOLDER: append the licence files in FOLDER.
@@ -37,7 +38,8 @@ add() {
 
 line=================================================================================
 echo "jellyttl contains the software below, under these licences." >"$tmp/out"
-add "Go" "$(go env GOROOT)"
+goroot=$(go env GOROOT)
+add "Go" "$goroot"
 while read -r path version dir; do
 	add "$path $version" "$dir"
 done <"$tmp/modules"

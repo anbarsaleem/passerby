@@ -25,20 +25,24 @@ dist=$1
 [ -s "$dist/checksums.txt" ] || die "there is no checksums.txt in that folder"
 
 # The folders of this machine, and the places where home folders usually are.
-{
-	printf '%s\n' "$HOME" "$(cd -- "$(dirname -- "$0")/.." && pwd -P)"
-	if command -v go >/dev/null; then
-		go env GOROOT GOMODCACHE GOCACHE || die "go env failed"
-	fi
-	[ -z "${RUNNER_TEMP-}" ] || printf '%s\n' "$RUNNER_TEMP"
-} | sed -e '/^\/*$/d' -e '/^\/root$/d' >"$tmp/folders"
+# Not in a pipe, where "die" would only end that part of it.
+root=$(cd -- "$(dirname -- "$0")/.." && pwd -P) || die "cannot find the repository"
+printf '%s\n' "$HOME" "$root" "${RUNNER_TEMP-}" >"$tmp/all"
+if command -v go >/dev/null; then
+	go env GOROOT GOMODCACHE GOCACHE >>"$tmp/all" || die "go env failed"
+fi
+sed -e '/^\/*$/d' -e '/^\/root$/d' "$tmp/all" >"$tmp/folders" && [ -s "$tmp/folders" ] ||
+	die "cannot list the folders of this machine"
 usual='(/home|/Users|[A-Za-z]:\\+Users)[/\\]+[A-Za-z0-9._-]+[/\\]|/root/'
 
 # has_path FILE: true if a path of the build machine is in FILE. "/Users/Me/" is
 # an address of Jellyfin that ends up next to a slash in programs.
 has_path() {
-	grep -a -q -F -f "$tmp/folders" "$1" ||
-		grep -a -o -E "$usual" "$1" | grep -a -v -q -x '/Users/Me/'
+	grep -a -q -F -f "$tmp/folders" "$1"
+	case $? in 0) return 0 ;; 1) ;; *) die "grep failed" ;; esac
+	grep -a -o -E "$usual" "$1" >"$tmp/paths"
+	[ $? -le 1 ] || die "grep failed"
+	grep -v -q -x '/Users/Me/' "$tmp/paths"
 }
 
 checked=0
@@ -60,7 +64,7 @@ check_published() {
 
 # The names in checksums.txt are checked with the file itself.
 check_published "$dist/checksums.txt" checksums.txt
-sed 's/^[0-9a-f]* [ *]//' "$dist/checksums.txt" >"$tmp/published"
+sed 's/^[0-9a-f]* [ *]//' "$dist/checksums.txt" >"$tmp/published" || die "cannot read checksums.txt"
 while IFS= read -r name; do
 	case $name in '' | */*) die "checksums.txt is malformed" ;; esac
 	[ -f "$dist/$name" ] || die "$name is missing"
@@ -74,7 +78,8 @@ while IFS= read -r name; do
 		tar -tvzf "$dist/$name" >"$tmp/listing" && tar -xzf "$dist/$name" -C "$tmp/files" || die "cannot open $name"
 		;;
 	*.zip)
-		unzip -v "$dist/$name" | sed 1d >"$tmp/listing" && unzip -q "$dist/$name" -d "$tmp/files" || die "cannot open $name"
+		unzip -v "$dist/$name" >"$tmp/zip" && sed 1d "$tmp/zip" >"$tmp/listing" &&
+			unzip -q "$dist/$name" -d "$tmp/files" || die "cannot open $name"
 		;;
 	*.json) continue ;;
 	*) die "$name is of a kind that this script cannot check" ;;

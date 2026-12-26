@@ -2,6 +2,7 @@
 *
 !cmd
 !internal
+!scripts/third-party-licenses.sh
 !go.mod
 !go.sum
 !LICENSE
