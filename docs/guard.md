@@ -51,6 +51,7 @@ The end of a temporary user's time needs no answer and counts even then.
 The guard also answers 503 instead of asking when too many questions to Jellyfin are open. Sign-ins that were valid in the last 10
 minutes have 64 places, 16 for each user. Everything else, such as made-up tokens, shares 32, and 8 for one client address (one /64
 network with IPv6). So a flood of made-up tokens does not stop people who are watching, but it can keep new sign-ins waiting.
+The questions about running answers have 16 places of their own, 4 for each user, and a free one goes to the user with the fewest.
 
 ## What it does not close
 
@@ -65,8 +66,7 @@ network with IPv6). So a flood of made-up tokens does not stop people who are wa
   library. A film that is sent as one file is then sent to its end. HLS stops at the next part.
 - **What a player has loaded already.** It can still play that after it is cut off, often a minute or more.
 - **Plugins.** Media that a plugin serves at an address of its own is not known to the guard.
-- **Play session IDs.** With the random ID of someone else's running playback, a signed-in user could reach that film.
-  Without a token this does not work.
+- **Playback that the guard has not seen start.** See [Play sessions](#play-sessions).
 
 ## Players that send no token
 
@@ -78,6 +78,7 @@ when a signed-in user starts a title, their address may fetch **this title** wit
   out, expires, is removed or loses the library, with the same delay of a few seconds.
 - It covers the film, the other versions that Jellyfin named for it, their subtitles and fonts, and for live TV only the live stream
   that was opened and its parts. It never covers downloads, other episodes, or addresses for which Jellyfin itself wants a token.
+- It covers only the play sessions that Jellyfin named to that user, or that their player sent along with the token.
 - It ends after 2 hours without use, which leaves time for a long pause, and 12 hours after the token was last sent.
 - A request with a wrong token gets no help from a grant.
 - One user can have 64 grants. More push out only the user's own oldest ones. There are at most 4096 in all.
@@ -103,6 +104,28 @@ and check that a device outside your network appears with its own address.
 With IPv6, a grant is for the exact address and not for its /64 network. A device uses the same address for signing in and for playing,
 while a /64 can hold a whole household, dormitory or data center. The price: many devices change their address about once a day, and a
 player that sends no token must then start the title again. The same happens when a phone moves from Wi-Fi to the mobile network.
+
+## Play sessions
+
+While Jellyfin converts a film, it knows the conversion by its play session ID, and sends it to every request with this ID, whatever
+film the request names. So the guard remembers for 12 hours whose a play session is:
+
+- An ID that Jellyfin made up belongs to the user who got it. Everyone else gets status 403, and 401 without a token. It does not
+  matter who has used the ID before.
+- Some players choose their own ID, and nobody can say whose it is. Then a user may only use it if they may see everything that
+  others have started with it. Someone who guesses or knows such an ID can thereby stop its owner from using it, but not from
+  playing: starting the film again with another ID helps.
+- The parts of a converted live channel belong in the same way to the users to whom Jellyfin named them.
+
+The guard does not know what was started past it, for example at home directly at Jellyfin's own port, or before jellyttl was
+restarted. **A signed-in user who knows the ID of such a playback can reach that film**, also one that they may not see. Without a
+token this does not work. IDs made by Jellyfin are random, and only admins see those of others. To close this, let all players use
+the guard. The same is true for IDs beyond the limits: 128 for each user, where a new one replaces the user's own oldest one, and
+16384 in all.
+
+What else can make Jellyfin send something other than the named item is checked, too: `mediaSourceId` and `itemId` like the item
+itself, `liveStreamId` with the right to watch live TV, and `params` is refused. `deviceId` and `tag` choose no other film. A
+signed-in user who knows someone's device or session ID may be able to stop that conversion, but gets nothing from it.
 
 ## What stops working
 
@@ -254,7 +277,8 @@ curl -s -o /dev/null -w '%{http_code}\n' 'https://jellyfin.example.com/Videos/ID
 This must print 401, unless someone at your address has just played that film.
 
 The health check says `"guard": true` when the guard is on. The log names the reason and the kind of address
-of refused requests, at most once a minute each, but no tokens and no full addresses.
+of refused requests, at most once a minute each, but no tokens. Of a client that gets no grant it names only the network (a /24, or
+a /48 with IPv6). Only the warning about a [proxy that is not listed](#name-your-proxy) has a full address, that of the proxy.
 
 If the guard cannot open its port, `serve` ends with an error, so that the service manager shows it. When `serve` stops, requests in
 progress have 5 seconds to finish. While `serve` is down, nothing passes through the guard: restart it automatically, as the
