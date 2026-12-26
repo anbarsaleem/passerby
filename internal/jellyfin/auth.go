@@ -6,6 +6,7 @@ import (
 	"fmt"
 	"net/http"
 	"net/url"
+	"time"
 
 	"github.com/anbarsaleem/jellyttl/internal/core"
 )
@@ -19,18 +20,24 @@ func (c *Client) ServerInfo(ctx context.Context) (core.ServerInfo, error) {
 		Version                string
 		StartupWizardCompleted bool
 	}
-	err := c.do(ctx, request{method: http.MethodGet, path: "/System/Info/Public", out: &out, anonymous: true})
+	var header http.Header
+	err := c.do(ctx, request{method: http.MethodGet, path: "/System/Info/Public", out: &out, anonymous: true, header: &header})
 	if err != nil {
 		return core.ServerInfo{}, fmt.Errorf("read server information: %w", err)
 	}
 	if out.ID == "" {
 		return core.ServerInfo{}, fmt.Errorf("read server information: %w", errBadAnswer())
 	}
+	date, err := http.ParseTime(header.Get("Date"))
+	if err != nil {
+		date = time.Time{}
+	}
 	return core.ServerInfo{
 		ID:                     out.ID,
 		Name:                   out.ServerName,
 		Version:                out.Version,
 		StartupWizardCompleted: out.StartupWizardCompleted,
+		Date:                   date,
 	}, nil
 }
 

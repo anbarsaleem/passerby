@@ -8,6 +8,8 @@ type ServerInfo struct {
 	Name                   string
 	Version                string
 	StartupWizardCompleted bool
+	// Date is the server's clock, in whole seconds. It is zero if not reported.
+	Date time.Time
 }
 
 // User is a Jellyfin account. Name is untrusted, see SanitizeText.

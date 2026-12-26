@@ -124,7 +124,12 @@ func calls(t *testing.T) []call {
 			answer: `{"Id":"srv","ServerName":"Home","Version":"12.4.0","StartupWizardCompleted":true}`,
 			run:    func(ctx context.Context, c *Client) (any, error) { return c.ServerInfo(ctx) },
 			check: func(t *testing.T, v any) {
-				if v != (core.ServerInfo{ID: "srv", Name: "Home", Version: "12.4.0", StartupWizardCompleted: true}) {
+				info, _ := v.(core.ServerInfo)
+				if since := time.Since(info.Date); since < 0 || since > time.Minute {
+					t.Errorf("the date is %v", info.Date)
+				}
+				info.Date = time.Time{}
+				if info != (core.ServerInfo{ID: "srv", Name: "Home", Version: "12.4.0", StartupWizardCompleted: true}) {
 					t.Errorf("got %+v", v)
 				}
 			},
