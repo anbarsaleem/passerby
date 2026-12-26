@@ -5,6 +5,7 @@ import (
 	"errors"
 	"fmt"
 	"strings"
+	"time"
 
 	tea "charm.land/bubbletea/v2"
 
@@ -54,10 +55,11 @@ type setup struct {
 	pending app.PendingQuickConnect
 	expired bool
 	copied  bool
-	// openCode means that an earlier code still works and must not be approved.
-	openCode bool
-	result   app.SignedIn
-	problem  string
+	// openUntil is when the last code that was left without an approval expires.
+	// Until then it still works and must not be approved.
+	openUntil time.Time
+	result    app.SignedIn
+	problem   string
 
 	call call
 	// next is what to do once a cancelled request has really ended. A sign-in may
@@ -153,9 +155,9 @@ func (s *setup) getCode() tea.Cmd {
 	})
 }
 
-func (s *setup) signIn(work func(context.Context) (app.SignedIn, error)) tea.Cmd {
+func (s *setup) signIn(codeUntil time.Time, work func(context.Context) (app.SignedIn, error)) tea.Cmd {
 	return s.u.run(&s.call, func(ctx context.Context) any {
-		result, err := s.u.jobs.signIn(func() (app.SignedIn, error) { return work(ctx) })
+		result, err := s.u.jobs.signIn(codeUntil, func() (app.SignedIn, error) { return work(ctx) })
 		return signInEnded{result, err}
 	})
 }
@@ -174,7 +176,7 @@ func (s *setup) toAddress() tea.Cmd {
 	if s.login != "" {
 		return s.u.pop()
 	}
-	s.step, s.problem, s.flow, s.openCode = stepAddress, "", nil, false
+	s.step, s.problem, s.flow = stepAddress, "", nil
 	s.address.move(-s.address.focus)
 	s.add.AllowInsecure = false
 	return nil
@@ -285,7 +287,7 @@ func (s *setup) chooseMethod(key string) tea.Cmd {
 }
 
 func (s *setup) startMethod() tea.Cmd {
-	s.problem, s.openCode = "", false
+	s.problem = ""
 	switch s.method {
 	case methodQuickConnect:
 		return s.getCode()
@@ -308,7 +310,7 @@ func (s *setup) submitForm() tea.Cmd {
 			return nil
 		}
 		s.step, s.problem = stepBusy, ""
-		return s.signIn(func(ctx context.Context) (app.SignedIn, error) { return flow.UseAPIKey(ctx, key) })
+		return s.signIn(time.Time{}, func(ctx context.Context) (app.SignedIn, error) { return flow.UseAPIKey(ctx, key) })
 	}
 	name := strings.TrimSpace(s.form.value(0))
 	if name == "" {
@@ -318,7 +320,7 @@ func (s *setup) submitForm() tea.Cmd {
 	}
 	password := s.form.takeSecret(1)
 	s.step, s.problem = stepBusy, ""
-	return s.signIn(func(ctx context.Context) (app.SignedIn, error) { return flow.SignInWithPassword(ctx, name, password) })
+	return s.signIn(time.Time{}, func(ctx context.Context) (app.SignedIn, error) { return flow.SignInWithPassword(ctx, name, password) })
 }
 
 // answered handles the end of a request, also of a cancelled one.
@@ -336,7 +338,7 @@ func (s *setup) answered(value any) tea.Cmd {
 			s.problem = explain(ended.err)
 			return nil
 		case leavesCode(ended.err):
-			s.openCode = true
+			s.openUntil = s.pending.Expires
 		}
 	}
 	if next != nil {
@@ -352,9 +354,9 @@ func (s *setup) answered(value any) tea.Cmd {
 			return nil
 		}
 		s.pending = value.pending
-		s.u.jobs.codeShown()
+		s.u.jobs.codeShown(value.pending.Expires)
 		flow, pending := s.flow, value.pending
-		return s.signIn(func(ctx context.Context) (app.SignedIn, error) { return flow.FinishQuickConnect(ctx, pending) })
+		return s.signIn(pending.Expires, func(ctx context.Context) (app.SignedIn, error) { return flow.FinishQuickConnect(ctx, pending) })
 	case signInEnded:
 		s.signInFailed(value.err)
 	}
@@ -383,7 +385,7 @@ func (s *setup) found(ready flowReady) tea.Cmd {
 func (s *setup) signInFailed(err error) {
 	switch {
 	case errors.Is(err, app.ErrQuickConnectExpired):
-		s.expired, s.openCode = true, false // The earlier one was older.
+		s.expired, s.openUntil = true, time.Time{} // The earlier one was older.
 		return
 	case errors.Is(err, app.ErrWrongPassword):
 		s.step = stepPassword
@@ -397,6 +399,8 @@ func (s *setup) signInFailed(err error) {
 	}
 	s.problem = explain(err)
 }
+
+func (s *setup) openCode() bool { return s.u.opts.Clock.Now().Before(s.openUntil) }
 
 func (s *setup) keys() []hint {
 	stop := hint{"ctrl+c", "quit"}
@@ -499,7 +503,7 @@ func (s *setup) viewMethod(p *page) {
 	}
 	p.gap()
 	p.problem(s.problem)
-	if s.openCode {
+	if s.openCode() {
 		p.styled(warned, sentence(app.ErrCodeStillOpen.Error()))
 		if s.problem == "" { // There may be little room left.
 			p.gap()
@@ -513,7 +517,7 @@ func (s *setup) viewMethod(p *page) {
 		} else {
 			p.line("  " + m.name)
 		}
-		if i == s.method || s.problem == "" && !s.openCode { // There may be little room left.
+		if i == s.method || s.problem == "" && !s.openCode() { // There may be little room left.
 			p.item("   ", m.help)
 		}
 	}
@@ -547,7 +551,7 @@ func (s *setup) viewCode(p *page) {
 	const old = "Do not approve the old code any more."
 	if s.pending.Code == "" {
 		p.text("Asking the server for a code...")
-		if s.openCode {
+		if s.openCode() {
 			p.styled(warned, old)
 		}
 		return
@@ -560,9 +564,9 @@ func (s *setup) viewCode(p *page) {
 		return
 	}
 	switch { // In one line each: there is no room for more.
-	case s.openCode && s.copied:
+	case s.openCode() && s.copied:
 		p.styled(warned, old+" The new one, copied if possible, is:")
-	case s.openCode:
+	case s.openCode():
 		p.styled(warned, old+" The new one is:")
 	case s.copied:
 		p.text("Your code, sent to your clipboard too if your terminal allows that:")

@@ -340,7 +340,7 @@ func TestQuittingWaitsOnlySoLong(t *testing.T) {
 		release := sync.OnceFunc(func() { close(blocked) })
 		t.Cleanup(release)
 		s, _ := d.u.top().(*setup)
-		d.exec(s.signIn(func(context.Context) (app.SignedIn, error) {
+		d.exec(s.signIn(time.Time{}, func(context.Context) (app.SignedIn, error) {
 			<-blocked
 			return app.SignedIn{}, context.Canceled
 		}))
@@ -437,11 +437,10 @@ func TestAnOpenCodeIsNamed(t *testing.T) {
 	d.seeNot("Problem")
 	d.toPassword()
 	d.press("esc")
-	d.see("How do you want to sign in?")
-	d.seeNot("not approve")
+	d.see("D" + advice) // Trying something else does not close the code.
 	d.press("up")
 	d.toCode()
-	d.seeNot("old code")
+	d.see("Do not approve the old code any more.")
 
 	d.fake.Fail("POST", "/QuickConnect/Initiate", 500)
 	d.press("n")
@@ -456,6 +455,34 @@ func TestAnOpenCodeIsNamed(t *testing.T) {
 	d.untilEnd()
 	if notes := d.u.jobs.leftovers(); len(notes) != 1 || !strings.Contains(notes[0], "d"+advice) {
 		t.Errorf("notes: %q", notes)
+	}
+}
+
+// TestQuittingLaterNamesAnOpenCode: the advice was on a screen that is gone.
+func TestQuittingLaterNamesAnOpenCode(t *testing.T) {
+	for name, test := range map[string]struct {
+		later func(*driver)
+		notes int
+	}{
+		"at once":              {func(*driver) {}, 1},
+		"while typing":         {func(d *driver) { d.toPassword() }, 1},
+		"at the address again": {func(d *driver) { d.press("esc") }, 1},
+		"after it has expired": {func(d *driver) { d.clock.Advance(time.Hour) }, 0},
+	} {
+		t.Run(name, func(t *testing.T) {
+			d := newDriver(t)
+			d.open(80, 24)
+			d.toMethods()
+			d.toCode()
+			d.press("esc")
+			d.see("How do you want to sign in?")
+			test.later(d)
+			d.press("ctrl+c")
+			d.untilEnd()
+			if notes := d.u.jobs.leftovers(); len(notes) != test.notes {
+				t.Errorf("notes: %q", notes)
+			}
+		})
 	}
 }
 

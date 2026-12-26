@@ -91,7 +91,7 @@ func TestCreateCard(t *testing.T) {
 	}
 	password := strings.TrimPrefix(lines[2], "Password:  ")
 	if strings.Contains(e.err.String(), password) || !strings.Contains(e.err.String(), "Warning: no health") ||
-		!strings.Contains(e.err.String(), "Warning: guests outside this network cannot use this address") {
+		!strings.Contains(e.err.String(), "Warning: guests outside this network probably cannot use this address") {
 		t.Errorf("messages: %q", e.err.String())
 	}
 	if code := e.run(t.Context(), "", "create", "SAM", "--ttl", "3d"); code != ExitFailure || e.out.Len() != 0 {

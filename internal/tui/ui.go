@@ -151,7 +151,7 @@ func newUI(ctx context.Context, opts Options) *ui {
 	u := &ui{opts: opts, limit: quitLimit, beginAdd: app.BeginAdd, send: func(tea.Msg) {}}
 	// Not a child of ctx, so that an ending goes through quit.
 	u.ctx, u.cancel = context.WithCancel(context.WithoutCancel(ctx))
-	u.jobs.ctx = u.ctx
+	u.jobs.ctx, u.jobs.clock = u.ctx, opts.Clock
 	u.stack = []screen{u.firstScreen()}
 	return u
 }
@@ -400,15 +400,17 @@ func (c *call) take(msg tea.Msg) (any, bool) {
 
 // jobs counts running requests, so that quitting can wait for them.
 type jobs struct {
-	ctx context.Context
+	ctx   context.Context
+	clock core.Clock
 
 	mu      sync.Mutex
 	group   sync.WaitGroup
 	signIns int
-	// openCode is true from showing a code until a request waits for its approval.
-	openCode bool
-	tasks    []*task
-	notes    []string
+	// shownUntil is when a code expires that no request waits for yet, openUntil
+	// when one does that was left without an approval.
+	shownUntil, openUntil time.Time
+	tasks                 []*task
+	notes                 []string
 }
 
 // begin returns false if it is too late to start.
@@ -425,17 +427,26 @@ func (j *jobs) begin() bool {
 func (j *jobs) done() { j.group.Done() }
 
 // signIn runs work that may get a new token. If nobody will see its error any
-// more, a token that was left behind becomes a note.
-func (j *jobs) signIn(work func() (app.SignedIn, error)) (app.SignedIn, error) {
+// more, a token that was left behind becomes a note. codeUntil is when its Quick
+// Connect code expires, or zero.
+func (j *jobs) signIn(codeUntil time.Time, work func() (app.SignedIn, error)) (app.SignedIn, error) {
 	j.mu.Lock()
 	j.signIns++
-	j.openCode = false
+	if !codeUntil.IsZero() {
+		j.shownUntil = time.Time{}
+	}
 	j.mu.Unlock()
 	result, err := work()
 	j.mu.Lock()
 	defer j.mu.Unlock()
 	j.signIns--
-	if j.ctx.Err() != nil && (leavesToken(err) || leavesCode(err)) {
+	switch {
+	case err == nil, errors.Is(err, app.ErrQuickConnectExpired):
+		j.openUntil = time.Time{}
+	case leavesCode(err):
+		j.openUntil = codeUntil
+	}
+	if j.ctx.Err() != nil && leavesToken(err) {
 		j.notes = append(j.notes, core.SanitizeTextLimit(err.Error(), maxErrorText))
 	}
 	return result, err
@@ -466,10 +477,10 @@ func (j *jobs) signingIn() bool {
 	return j.signIns > 0
 }
 
-func (j *jobs) codeShown() {
+func (j *jobs) codeShown(expires time.Time) {
 	j.mu.Lock()
 	defer j.mu.Unlock()
-	j.openCode = true
+	j.shownUntil = expires
 }
 
 func (j *jobs) leftovers() []string {
@@ -481,7 +492,7 @@ func (j *jobs) leftovers() []string {
 			notes = append(notes, text)
 		}
 	}
-	if j.openCode {
+	if now := j.clock.Now(); now.Before(j.shownUntil) || now.Before(j.openUntil) {
 		notes = append(notes, app.ErrCodeStillOpen.Error())
 	}
 	if j.signIns > 0 {

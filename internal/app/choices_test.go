@@ -122,7 +122,8 @@ func TestLocalAddress(t *testing.T) {
 		"http://127.0.0.1:8096": true, "http://[::1]:8096": true, "http://10.1.2.3": true, "http://[fd00::1]": true, "http://100.64.0.1": true,
 		"http://169.254.1.1": true, "http://[::ffff:10.0.0.1]": true, "http://localhost:8096": true, "https://media/jellyfin": true,
 		"https://Jellyfin.LOCAL.:8096": true, "https://jellyfin.lan": true,
-		"https://jellyfin.example.com": false, "https://203.0.113.5": false, "https://[2001:db8::1]:8920": false, "https://local.example.com": false,
+		"http://media.home": true, "http://media.localdomain": true, "http://media.fritz.box": true, "https://media.tail0000.ts.net": true,
+		"https://jellyfin.example.com": false, "https://203.0.113.5": false, "https://[2001:db8::1]:8920": false, "https://local.example.com": false, "https://home.example.com": false,
 	} {
 		if got := LocalAddress(address); got != want {
 			t.Errorf("%s: %v", address, got)
