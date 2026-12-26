@@ -23,6 +23,9 @@ var (
 	ErrUnsupportedVersion = errors.New("unsupported Jellyfin version")
 	// ErrUnavailable means the server could not be reached or gave no usable answer.
 	ErrUnavailable = errors.New("the server is unavailable")
+	// ErrOutcomeUnknown means a request may have been carried out without a usable
+	// answer. It says nothing about whether it was.
+	ErrOutcomeUnknown = errors.New("it is unknown whether the server did this")
 	// ErrNotManaged means the user has no valid marker, so jellyttl must not
 	// change or remove it.
 	ErrNotManaged = errors.New("the user is not managed by jellyttl")

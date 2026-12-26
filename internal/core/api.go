@@ -50,6 +50,9 @@ type UserAPI interface {
 	//
 	// The server gives a new user every library and downloads, so call SetPolicy
 	// straight away and delete the user if that fails.
+	//
+	// On error the account may still exist. If the returned user has an ID, delete
+	// it. If the error matches ErrOutcomeUnknown, look for the account by name.
 	CreateUser(ctx context.Context, name string, password Secret) (User, error)
 	// SetPolicy replaces the whole policy.
 	SetPolicy(ctx context.Context, userID string, policy Policy) error
