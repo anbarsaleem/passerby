@@ -48,8 +48,9 @@ type Inspection struct {
 }
 
 var (
-	plainVersion = regexp.MustCompile(`^[A-Za-z0-9.+-]{1,32}$`)
-	plainCode    = regexp.MustCompile(`^[A-Za-z0-9-]{1,16}$`)
+	plainVersion  = regexp.MustCompile(`^[A-Za-z0-9.+-]{1,32}$`)
+	plainCode     = regexp.MustCompile(`^[A-Za-z0-9-]{1,16}$`)
+	plainServerID = regexp.MustCompile(`^[A-Za-z0-9-]{1,64}$`)
 )
 
 // DisplayVersion returns a server's version for showing. Free text could pose as
@@ -80,6 +81,9 @@ func inspect(ctx context.Context, server config.Server, version string) (*jellyf
 	info, err := client.ServerInfo(ctx)
 	if err != nil {
 		return nil, Inspection{}, err
+	}
+	if !plainServerID.MatchString(info.ID) { // It is shown before anyone signs in.
+		return nil, Inspection{}, fmt.Errorf("%w: its ID is not one a Jellyfin server has", core.ErrUnavailable)
 	}
 	if !info.StartupWizardCompleted {
 		return nil, Inspection{}, ErrSetupUnfinished

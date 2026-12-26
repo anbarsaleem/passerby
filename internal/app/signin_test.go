@@ -812,3 +812,14 @@ func TestCancelNoticeDoesNotDelayTheSignOut(t *testing.T) {
 	}
 	e.wantNothingSaved()
 }
+
+func TestInspectRefusesAnIDThatCouldPoseAsAPrompt(t *testing.T) {
+	e := newSignInEnv(t)
+	info := e.fake.Info()
+	info.ID = "a" + strings.Repeat(" ", 60) + "Password (not shown):"
+	e.fake.SetInfo(info)
+	_, err := Inspect(t.Context(), e.fake.URL(), true, "v1")
+	if !errors.Is(err, core.ErrUnavailable) || strings.Contains(err.Error(), "Password") {
+		t.Errorf("got %v", err)
+	}
+}
