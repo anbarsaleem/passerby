@@ -112,11 +112,18 @@ func (e *env) callerChecks() (n int) {
 	return n
 }
 
+// pausing waits until so many watchers have their answers and wait for the time of
+// the next question. Moving the clock before that could make them miss it.
+func (e *env) pausing(signIns int) {
+	e.t.Helper()
+	e.eventually("the watchers pause", func() bool { return e.timers.within(watchPause) >= signIns })
+}
+
 // tick lets the watchers ask once more and waits for their questions.
 func (e *env) tick(signIns int) {
 	e.t.Helper()
 	before := e.callerChecks()
-	e.clock.WaitForTimers(e.t, signIns)
+	e.pausing(signIns)
 	e.clock.Advance(watchPause)
 	e.eventually("the watchers ask", func() bool { return e.callerChecks() >= before+signIns })
 }
@@ -215,7 +222,7 @@ func TestCutAtTheExactTime(t *testing.T) {
 	guest, sam := e.start(film, at(home, e.guest)), e.start(film, at(home, e.sam))
 	e.wantRunning(2)
 	e.tick(2) // This is also the question shortly before the end.
-	e.clock.WaitForTimers(t, 2)
+	e.pausing(2)
 	// From here, Jellyfin answers nothing. The end is known without it.
 	hold := make(chan struct{})
 	e.answer(endless, func(http.ResponseWriter, *http.Request) { <-hold })
@@ -237,7 +244,7 @@ func TestDownloadIsCut(t *testing.T) {
 	e.fake.EditPolicy(e.guestID, func(p *core.Policy) { p.SetBool(core.FieldEnableContentDownloading, true) })
 	guest, sam := e.start("/Items/"+e.film+"/Download", at(home, e.guest)), e.start("/Items/"+e.film+"/Download", at(home, e.sam))
 	e.wantRunning(2)
-	e.clock.WaitForTimers(t, 2)
+	e.pausing(2)
 	e.clock.Advance(time.Hour)
 	e.wantRunning(1)
 	guest.isCut()
@@ -255,7 +262,7 @@ func TestExtendedWhileWatching(t *testing.T) {
 		}
 		e.tick(1)
 	}
-	e.clock.WaitForTimers(t, 1)
+	e.pausing(1)
 	time.Sleep(20 * time.Millisecond)
 	e.extend(end.Add(time.Hour)) // After the last usual question.
 	before := e.callerChecks()
@@ -269,7 +276,7 @@ func TestExtendedWhileWatching(t *testing.T) {
 	}
 	guest.plays()
 	e.extend(e.clock.Now().Add(-time.Second)) // Shortened.
-	e.clock.WaitForTimers(t, 1)
+	e.pausing(1)
 	e.clock.Advance(watchPause)
 	e.wantRunning(0)
 	guest.isCut()

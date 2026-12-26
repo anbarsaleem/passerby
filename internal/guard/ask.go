@@ -35,6 +35,15 @@ type caller struct {
 	asked   time.Time
 }
 
+// user tells users apart. An API key counts as one of its own.
+func (c caller) user(token string) string {
+	if c.key {
+		key := keyOf(token)
+		return string(key[:])
+	}
+	return c.id
+}
+
 func (c caller) approved() bool { return c.valid }
 
 func (c caller) expired(now time.Time) bool { return !c.expires.IsZero() && !now.Before(c.expires) }

@@ -122,9 +122,5 @@ func (p *places) learn(token string, c caller) {
 			delete(p.known, k)
 		}
 	}
-	user := c.id
-	if c.key {
-		user = string(key[:])
-	}
-	p.known[key] = knownToken{user, now.Add(knownAge)}
+	p.known[key] = knownToken{c.user(token), now.Add(knownAge)}
 }

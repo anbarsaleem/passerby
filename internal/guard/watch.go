@@ -16,13 +16,14 @@ const (
 	// its answers end by themselves.
 	watchPatience    = time.Minute
 	maxWatchedAtOnce = 16
+	maxWatchedEach   = 4 // For one user.
 )
 
 // watcher knows the running answers of every sign-in and ends them when the
 // sign-in does. It checks each sign-in once, however many answers it has.
 type watcher struct {
 	g       *Guard
-	asking  chan struct{} // Limits the questions at the same time. They wait.
+	places  *queue // Limits the questions at the same time. They wait.
 	mu      sync.Mutex
 	signIns map[credential]*signIn
 }
@@ -50,7 +51,7 @@ func (r *running) cut() {
 }
 
 func newWatcher(g *Guard) *watcher {
-	return &watcher{g: g, asking: make(chan struct{}, maxWatchedAtOnce), signIns: make(map[credential]*signIn)}
+	return &watcher{g: g, places: newQueue(maxWatchedAtOnce, maxWatchedEach), signIns: make(map[credential]*signIn)}
 }
 
 // add returns a function that must be called before the handler returns: after
@@ -103,9 +104,13 @@ func (w *watcher) watch(s *signIn) {
 	replies := make(chan reply, 1)
 	var asked, failing time.Time
 	asking := false
-	timer := w.g.clock.NewTimer(watchPause)
+	timer := w.g.clock.NewTimer(time.Hour) // The loop sets it.
 	defer timer.Stop()
 	for {
+		select {
+		case <-s.news: // Also the watcher's own, which it is about to read.
+		default:
+		}
 		now, last := w.g.clock.Now(), w.newest(s)
 		if last.expired(now) {
 			w.cut(s, "the time of the user is over")
@@ -120,7 +125,7 @@ func (w *watcher) watch(s *signIn) {
 			if !now.Before(due) {
 				asking, asked = true, now
 				go func() {
-					c, err := w.ask(s.who, now)
+					c, err := w.ask(s.who, last.user(s.who.token), now)
 					replies <- reply{c, err}
 				}()
 			} else {
@@ -167,18 +172,15 @@ func nextQuestion(last caller, asked time.Time) time.Time {
 	return due
 }
 
-func (w *watcher) ask(who credential, now time.Time) (caller, error) {
+func (w *watcher) ask(who credential, user string, now time.Time) (caller, error) {
 	ctx := context.Background()
 	e, err := w.g.callers.begin(ctx, callerKey(who), now, func() (func(), bool) { return func() {}, true }, func(ctx context.Context) (caller, error) {
-		limit := time.NewTimer(askTimeout)
-		defer limit.Stop()
-		select {
-		case w.asking <- struct{}{}:
-			defer func() { <-w.asking }()
-			return w.g.askCaller(ctx, who)
-		case <-limit.C:
+		release, ok := w.places.wait(user, askTimeout)
+		if !ok {
 			return caller{}, errBusy
 		}
+		defer release()
+		return w.g.askCaller(ctx, who)
 	})
 	if err != nil {
 		return caller{}, err

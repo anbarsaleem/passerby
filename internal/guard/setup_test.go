@@ -34,6 +34,7 @@ type env struct {
 	guard  *Guard
 	url    string
 	clock  *fakeclock.Clock
+	timers *timers
 	log    *syncBuffer
 
 	films, film, film2, hidden, channel string
@@ -59,6 +60,7 @@ type options struct {
 func newEnv(t testing.TB, o options) *env {
 	t.Helper()
 	e := &env{t: t, fake: fakejellyfin.New(t), clock: fakeclock.New(start), log: &syncBuffer{}}
+	e.timers = &timers{Clock: e.clock, due: make(map[*noted]time.Time)}
 	e.films = e.fake.AddLibrary("Films", "movies")
 	e.film, e.film2 = e.fake.AddItem(e.films, "Film"), e.fake.AddItem(e.films, "Film 2")
 	e.hidden = e.fake.AddItem(e.fake.AddLibrary("Private", "movies"), "Secret film")
@@ -118,7 +120,7 @@ func newEnv(t testing.TB, o options) *env {
 		t.Fatal(err)
 	}
 	e.guard, err = New(Options{
-		Server: e.front.URL + o.base, Trusted: trusted, Grants: o.grants, Clock: e.clock, Log: slog.New(slog.NewTextHandler(e.log, nil)),
+		Server: e.front.URL + o.base, Trusted: trusted, Grants: o.grants, Clock: e.timers, Log: slog.New(slog.NewTextHandler(e.log, nil)),
 	})
 	if err != nil {
 		t.Fatal(err)
@@ -251,4 +253,46 @@ func (b *syncBuffer) String() string {
 	b.mu.Lock()
 	defer b.mu.Unlock()
 	return b.b.String()
+}
+
+// timers notes when the guard's timers are due.
+type timers struct {
+	*fakeclock.Clock
+	mu  sync.Mutex
+	due map[*noted]time.Time
+}
+
+type noted struct {
+	core.Timer
+	all *timers
+}
+
+func (c *timers) NewTimer(d time.Duration) core.Timer {
+	t := &noted{c.Clock.NewTimer(d), c}
+	t.note(d)
+	return t
+}
+
+func (t *noted) Reset(d time.Duration) bool {
+	active := t.Timer.Reset(d)
+	t.note(d)
+	return active
+}
+
+func (t *noted) note(d time.Duration) {
+	t.all.mu.Lock()
+	defer t.all.mu.Unlock()
+	t.all.due[t] = t.all.Now().Add(d)
+}
+
+// within counts the timers that go off in the next time d.
+func (c *timers) within(d time.Duration) (n int) {
+	c.mu.Lock()
+	defer c.mu.Unlock()
+	for _, due := range c.due {
+		if now := c.Now(); due.After(now) && !due.After(now.Add(d)) {
+			n++
+		}
+	}
+	return n
 }
