@@ -4,6 +4,9 @@ updates:
     directory: /
     schedule:
       interval: weekly
+    ignore:
+      - dependency-name: github.com/spf13/pflag
+        versions: ["1.1.0"] # Its help shows every on/off option as --json[=true|false], with no way to turn that off.
     groups:
       go:
         patterns: ["*"]
