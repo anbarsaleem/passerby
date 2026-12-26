@@ -14,7 +14,7 @@ import (
 )
 
 const (
-	maxPlaylist     = 1 << 20
+	maxPlaylist     = 128 << 10
 	playlistTimeout = 10 * time.Second
 )
 
@@ -39,6 +39,9 @@ func notAllowed(route string) *refusal {
 }
 
 func checkFailed(route string, err error) *refusal {
+	if errors.Is(err, errBusy) {
+		return &refusal{http.StatusServiceUnavailable, "too many requests are being checked at the same time", route}
+	}
 	var timeout net.Error
 	if errors.Is(err, context.DeadlineExceeded) || errors.As(err, &timeout) && timeout.Timeout() {
 		return &refusal{http.StatusServiceUnavailable, "the server does not answer in time", route}
@@ -81,16 +84,6 @@ func (g *Guard) check(w http.ResponseWriter, r *http.Request) *refusal {
 	}
 
 	who := credential{token, g.clientAddr(r)}
-	switch to.kind {
-	case media:
-		return g.checkMedia(r.Context(), who, to, ids, query)
-	case signedIn:
-		if len(at.segments) > 1 {
-			if id, ok := parseID(at.segments[1]); ok && at.segments[0] != "livetv" {
-				return g.checkMedia(r.Context(), who, to, []string{id}, query)
-			}
-		}
-	}
 	c, err := g.caller(r.Context(), who)
 	if err != nil {
 		return checkFailed(to.pattern, err)
@@ -98,7 +91,18 @@ func (g *Guard) check(w http.ResponseWriter, r *http.Request) *refusal {
 	if !c.valid {
 		return notValid(to.pattern)
 	}
+	if c.expired(g.callers.clock.Now()) {
+		return &refusal{http.StatusUnauthorized, "the time of this user is over", to.pattern}
+	}
 	switch to.kind {
+	case media:
+		return g.checkMedia(r.Context(), who, c, to, ids, query)
+	case signedIn:
+		if len(at.segments) > 1 {
+			if id, ok := parseID(at.segments[1]); ok && at.segments[0] != "livetv" {
+				return g.checkMedia(r.Context(), who, c, to, []string{id}, query)
+			}
+		}
 	case live:
 		ok = c.liveTV
 	case power:
@@ -112,6 +116,11 @@ func (g *Guard) check(w http.ResponseWriter, r *http.Request) *refusal {
 		if !c.guest {
 			return nil
 		}
+		release, ok := g.playlists.take(who.from)
+		if !ok {
+			return checkFailed(to.pattern, errBusy)
+		}
+		context.AfterFunc(r.Context(), release) // The body stays in memory until then.
 		return checkPlaylist(w, r, to)
 	}
 	if !ok {
@@ -121,7 +130,7 @@ func (g *Guard) check(w http.ResponseWriter, r *http.Request) *refusal {
 }
 
 // checkMedia asks for every item that the request names, in the path or the query.
-func (g *Guard) checkMedia(ctx context.Context, who credential, to route, ids []string, query map[string][]string) *refusal {
+func (g *Guard) checkMedia(ctx context.Context, who credential, c caller, to route, ids []string, query map[string][]string) *refusal {
 	hidden := func(i item) *refusal {
 		if i.invalid {
 			return notValid(to.pattern)
@@ -146,6 +155,9 @@ func (g *Guard) checkMedia(ctx context.Context, who credential, to route, ids []
 		id, ok := parseID(text)
 		if !ok {
 			return item{}, ambiguous(to.pattern)
+		}
+		if c.key {
+			return item{visible: true}, nil // It may see everything, and Jellyfin would want a user's ID.
 		}
 		if i, ok := asked[id]; ok {
 			return i, nil
@@ -174,7 +186,7 @@ func (g *Guard) checkMedia(ctx context.Context, who credential, to route, ids []
 	}
 	// The sources of a channel are not items, and Jellyfin only looks among those of
 	// the channel. Elsewhere a source is the ID of a version of the item.
-	if source := value("mediasourceid"); source != "" && !main.key && (!main.channel || !takesChannels(to)) {
+	if source := value("mediasourceid"); source != "" && !c.key && (!main.channel || !takesChannels(to)) {
 		i, no := ask(source)
 		if no != nil {
 			return no
@@ -183,14 +195,8 @@ func (g *Guard) checkMedia(ctx context.Context, who credential, to route, ids []
 			return hidden(i)
 		}
 	}
-	if needLive {
-		c, err := g.caller(ctx, who)
-		if err != nil {
-			return checkFailed(to.pattern, err)
-		}
-		if !c.liveTV {
-			return notAllowed(to.pattern)
-		}
+	if needLive && !c.liveTV {
+		return notAllowed(to.pattern)
 	}
 	return nil
 }

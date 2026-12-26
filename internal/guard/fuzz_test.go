@@ -17,6 +17,7 @@ const (
 	seenID, hiddenID = "11111111111111111111111111111111", "22222222222222222222222222222222"
 	guestToken       = "0a0a"
 	adminToken       = "0b0b"
+	expiredToken     = "0c0c" // Of a guest whom nobody has removed.
 )
 
 // tinyServer answers checks for one guest and one admin, and notes media that
@@ -36,7 +37,7 @@ func (s *tinyServer) RoundTrip(r *http.Request) (*http.Response, error) {
 		return answer(200, nil)
 	}
 	token := strings.TrimSuffix(strings.TrimPrefix(r.Header.Get("Authorization"), `MediaBrowser Token="`), `"`)
-	if token != guestToken && token != adminToken {
+	if token != guestToken && token != adminToken && token != expiredToken {
 		return answer(401, nil)
 	}
 	path := strings.TrimPrefix(r.URL.Path, s.base)
@@ -44,6 +45,9 @@ func (s *tinyServer) RoundTrip(r *http.Request) (*http.Response, error) {
 		tags := []string{}
 		if token == guestToken {
 			tags = []string{"jellyttl.v1.exp=1900000000.act=delete.by="}
+		}
+		if token == expiredToken {
+			tags = []string{"jellyttl.v1.exp=1767225600.act=delete.by="}
 		}
 		return answer(200, map[string]any{"Id": strings.Repeat("3", 32), "Policy": map[string]any{
 			"IsAdministrator": token == adminToken, "BlockedTags": tags, "EnableLiveTvAccess": false,
@@ -72,7 +76,7 @@ func FuzzGuard(f *testing.F) {
 	}
 	for _, address := range addresses {
 		for _, method := range []string{"GET", "HEAD", "get", "POST", "OPTIONS"} {
-			for who := range uint8(4) {
+			for who := range uint8(5) {
 				f.Add(method, address, who, who%2 == 0)
 			}
 		}
@@ -94,7 +98,7 @@ func FuzzGuard(f *testing.F) {
 		g.proxy.Transport = s
 		r := httptest.NewRequest("GET", "/", nil)
 		r.Method, r.RequestURI = method, address
-		token := []string{"", guestToken, adminToken, "ffff"}[who%4]
+		token := []string{"", guestToken, adminToken, "ffff", expiredToken}[who%5]
 		if token != "" {
 			r.Header.Set("Authorization", `MediaBrowser Token="`+token+`"`)
 		}

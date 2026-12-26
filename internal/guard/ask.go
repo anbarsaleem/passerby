@@ -28,15 +28,18 @@ type caller struct {
 	admin  bool
 	guest  bool
 	liveTV bool
+	// expires is zero for everyone but a guest whose marker can be read.
+	expires time.Time
 }
 
 func (c caller) approved() bool { return c.valid }
+
+func (c caller) expired(now time.Time) bool { return !c.expires.IsZero() && !now.Before(c.expires) }
 
 // item is what a caller may do with an item. The zero value is nothing.
 type item struct {
 	visible bool
 	channel bool // Live TV, whose sources are not items.
-	key     bool // An API key may see everything.
 	invalid bool // The token itself was refused.
 }
 
@@ -49,13 +52,13 @@ type credential struct {
 }
 
 func (g *Guard) caller(ctx context.Context, c credential) (caller, error) {
-	return g.callers.get(ctx, keyOf(c.token, c.from.String()), func(ctx context.Context) (caller, error) {
+	return g.callers.get(ctx, keyOf(c.token, c.from.String()), c.from, func(ctx context.Context) (caller, error) {
 		return g.askCaller(ctx, c)
 	})
 }
 
 func (g *Guard) item(ctx context.Context, c credential, id string) (item, error) {
-	return g.items.get(ctx, keyOf(c.token, c.from.String(), id), func(ctx context.Context) (item, error) {
+	return g.items.get(ctx, keyOf(c.token, c.from.String(), id), c.from, func(ctx context.Context) (item, error) {
 		return g.askItem(ctx, c, id)
 	})
 }
@@ -84,14 +87,18 @@ func (g *Guard) askCaller(ctx context.Context, c credential) (caller, error) {
 	admin, adminErr := user.Policy.IsAdministrator()
 	found, markerErr := marker.Lookup(user.Policy)
 	liveTV, liveErr := user.Policy.Bool(core.FieldEnableLiveTvAccess)
-	return caller{
+	who := caller{
 		valid:  true,
 		id:     id,
 		admin:  adminErr == nil && admin,
 		liveTV: adminErr == nil && admin || liveErr == nil && liveTV,
 		// A damaged marker or an unreadable policy could be a guest's.
 		guest: adminErr != nil || markerErr != nil || !admin && found.State != core.MarkerNone,
-	}, nil
+	}
+	if who.guest && markerErr == nil && found.State == core.MarkerValid {
+		who.expires = found.Marker.Expires
+	}
+	return who, nil
 }
 
 func (g *Guard) askItem(ctx context.Context, c credential, id string) (item, error) {
@@ -102,10 +109,6 @@ func (g *Guard) askItem(ctx context.Context, c credential, id string) (item, err
 	status, err := g.ask(ctx, c, "/Items/"+id, &found)
 	if err != nil {
 		return item{}, err
-	}
-	if status == http.StatusBadRequest { // An API key would have to name a user.
-		who, err := g.caller(ctx, c)
-		return item{visible: who.key, key: who.key, invalid: !who.valid}, err
 	}
 	if status != http.StatusOK {
 		return item{invalid: status == http.StatusUnauthorized}, nil

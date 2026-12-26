@@ -226,6 +226,17 @@ func TestGuardAfterExpiry(t *testing.T) {
 	}
 	x.forget()
 	x.want(401, "GET", stream, nil)
+
+	// The guard keeps to the time by itself, too.
+	_, guest = s.addGuardUser(t, "guarded overdue", true)
+	stream = "/Videos/" + s.Movie + "/stream?static=true&ApiKey=" + guest.Reveal()
+	x.want(200, "GET", stream, nil)
+	x.clock.Advance(time.Hour)
+	x.want(401, "GET", stream, nil)
+	x.want(401, "GET", "/LiveTv/Channels", tokenHeader(guest))
+	if status := s.Call(t, guest, "GET", "/Users/Me", nil, nil); status != 200 {
+		t.Errorf("Jellyfin itself: status %d", status)
+	}
 }
 
 // TestGuardReadsLikeJellyfin compares what both make of the same request.

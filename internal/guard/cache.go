@@ -3,6 +3,7 @@ package guard
 import (
 	"context"
 	"crypto/sha256"
+	"net/netip"
 	"strings"
 	"sync"
 	"time"
@@ -27,6 +28,7 @@ type answer interface{ approved() bool }
 // the same at the same time. Failures are not remembered.
 type cache[V answer] struct {
 	clock core.Clock
+	limit *limiter
 	mu    sync.Mutex
 	known map[cacheKey]*entry[V]
 }
@@ -38,22 +40,30 @@ type entry[V answer] struct {
 	expires time.Time
 }
 
-func newCache[V answer](clock core.Clock) *cache[V] {
-	return &cache[V]{clock: clock, known: make(map[cacheKey]*entry[V])}
+func newCache[V answer](clock core.Clock, limit *limiter) *cache[V] {
+	return &cache[V]{clock: clock, limit: limit, known: make(map[cacheKey]*entry[V])}
 }
 
 // get calls ask in the background, because others may wait for the answer when
-// this caller has gone. ask must limit its own time.
-func (c *cache[V]) get(ctx context.Context, key cacheKey, ask func(context.Context) (V, error)) (V, error) {
+// this caller has gone. ask must limit its own time. It fails with errBusy if too
+// many questions are open, and must not call get itself.
+func (c *cache[V]) get(ctx context.Context, key cacheKey, from netip.Addr, ask func(context.Context) (V, error)) (V, error) {
 	c.mu.Lock()
 	e := c.known[key]
 	if e == nil || e.finished() && !c.clock.Now().Before(e.expires) {
+		release, ok := c.limit.take(from)
+		if !ok {
+			c.mu.Unlock()
+			var none V
+			return none, errBusy
+		}
 		e = &entry[V]{done: make(chan struct{})}
 		c.makeRoom()
 		c.known[key] = e
 		asked := c.clock.Now() // Whatever happens after this may be missing from the answer.
 		go func() {
 			value, err := ask(context.WithoutCancel(ctx))
+			release()
 			c.mu.Lock()
 			defer c.mu.Unlock()
 			e.value, e.err, e.expires = value, err, asked.Add(refusalAge)

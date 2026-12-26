@@ -60,8 +60,9 @@ type Guard struct {
 	proxy     *httputil.ReverseProxy
 	log       *limitedLog
 
-	callers *cache[caller]
-	items   *cache[item]
+	callers   *cache[caller]
+	items     *cache[item]
+	playlists *limiter
 }
 
 // New does not contact the server.
@@ -87,6 +88,7 @@ func New(opts Options) (*Guard, error) {
 			return nil, errors.New("the path in the server's address is not usable")
 		}
 	}
+	checks := newLimiter(maxChecks, maxChecksEach) // Shared by both caches.
 	g := &Guard{
 		listen:    opts.Listen,
 		server:    &url.URL{Scheme: server.Scheme, Host: server.Host},
@@ -96,8 +98,9 @@ func New(opts Options) (*Guard, error) {
 		id:        rand.Text(),
 		transport: transport,
 		log:       newLimitedLog(opts.Log, opts.Clock),
-		callers:   newCache[caller](opts.Clock),
-		items:     newCache[item](opts.Clock),
+		callers:   newCache[caller](opts.Clock, checks),
+		items:     newCache[item](opts.Clock, checks),
+		playlists: newLimiter(maxPlaylistsAtOnce, maxPlaylistsEach),
 	}
 	g.proxy = &httputil.ReverseProxy{
 		Rewrite:       g.rewrite,

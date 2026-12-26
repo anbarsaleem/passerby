@@ -82,7 +82,8 @@ func TestBaseURL(t *testing.T) {
 		e.want(200, "GET", path, e.guest)
 		e.want(401, "POST", base+"/System/Restart", core.Secret{})
 	}
-	if _, checks := e.requests(); len(checks) == 0 || !strings.HasPrefix(checks[0].RequestURI, "/jellyfin/Items/") {
+	if _, checks := e.requests(); len(checks) != 3 || checks[0].RequestURI != "/jellyfin/Users/Me" ||
+		!strings.HasPrefix(checks[1].RequestURI, "/jellyfin/Items/") {
 		t.Errorf("checks = %v", checks)
 	}
 	// Without the base URL Jellyfin only redirects, but we do not rely on it.
