@@ -102,3 +102,8 @@ and name the file in `JELLYTTL_WEBHOOK_URL_FILE` or `--webhook-url-file`.
 
 A lasting problem is reported again after a day, and one that has been gone for 5 minutes is reported as over. A problem that
 keeps coming and going causes at most three messages per hour, because it must then be gone for an hour before it counts as over.
+
+## The guard
+
+Jellyfin plays media for anyone who knows the address, even without a sign-in. `jellyttl serve` can close this gap as a proxy in
+front of Jellyfin: see [docs/guard.md](../docs/guard.md).
