@@ -24,7 +24,7 @@ func (c *Client) ListUsers(ctx context.Context) ([]core.User, error) {
 	for _, w := range out {
 		user, err := w.user()
 		if err != nil {
-			return nil, fmt.Errorf("list users: user %q: %w", core.SanitizeTextLimit(w.ID, 64), err)
+			return nil, fmt.Errorf("list users: %w%s", err, c.suffix("user ID "+w.ID, false))
 		}
 		users = append(users, user)
 	}

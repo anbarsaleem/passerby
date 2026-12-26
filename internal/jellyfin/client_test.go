@@ -843,3 +843,17 @@ func TestCreateUserOutcomeHTTP2(t *testing.T) {
 		t.Errorf("got %v", err)
 	}
 }
+
+// Real tokens look like user IDs, so checking the ID's form is not enough.
+func TestListUsersErrorHidesToken(t *testing.T) {
+	token, other := strings.Repeat("ab", 16), strings.Repeat("0", 32)
+	for id, shown := range map[string]bool{token: false, other: true} {
+		srv := serve(t, answer(http.StatusOK, "application/json", `[{"Id":"`+id+`","Policy":null}]`))
+		opts := options(srv.URL)
+		opts.Credential.Token = core.NewSecret(token)
+		_, err := newClient(t, opts).ListUsers(t.Context())
+		if err == nil || strings.Contains(err.Error(), id) != shown {
+			t.Errorf("ID %s: got error %v, want ID shown: %v", id, err, shown)
+		}
+	}
+}
