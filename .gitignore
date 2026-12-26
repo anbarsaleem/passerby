@@ -1,0 +1,5 @@
+/dist/
+/jellyttl
+*.test
+*.out
+.env
