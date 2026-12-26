@@ -468,3 +468,56 @@ func TestPassword(t *testing.T) {
 		t.Errorf("only %d letters are used", len(letters))
 	}
 }
+
+// quirky changes what single calls do.
+type quirky struct {
+	core.Jellyfin
+	createErr error
+	afterGet  func()
+	// deletes is how many deletions to claim without doing them.
+	deletes int
+}
+
+func (c *quirky) CreateUser(ctx context.Context, name string, password core.Secret) (core.User, error) {
+	u, err := c.Jellyfin.CreateUser(ctx, name, password)
+	return u, errors.Join(err, c.createErr)
+}
+
+func (c *quirky) GetUser(ctx context.Context, id string) (core.User, error) {
+	u, err := c.Jellyfin.GetUser(ctx, id)
+	if c.afterGet != nil {
+		c.afterGet()
+	}
+	return u, err
+}
+
+func (c *quirky) DeleteUser(ctx context.Context, id string) error {
+	if c.deletes--; c.deletes >= 0 {
+		return nil
+	}
+	return c.Jellyfin.DeleteUser(ctx, id)
+}
+
+func TestCreateUndoesInEveryCase(t *testing.T) {
+	for name, c := range map[string]*quirky{
+		"user returned with an error":   {createErr: core.ErrPolicyField},
+		"deletion claimed but not done": {createErr: core.ErrPolicyField, deletes: 1},
+		"cancelled after the last read": {},
+	} {
+		e := newEnv(t)
+		ctx, cancel := context.WithCancel(t.Context())
+		defer cancel()
+		c.Jellyfin = e.client
+		if c.createErr == nil {
+			c.afterGet = cancel
+		}
+		e.client = c
+		created, err := e.Create(ctx, CreateRequest{Name: "sam", Limit: ttlOf("1h")})
+		if err == nil || !created.Password.IsEmpty() {
+			t.Errorf("%s: %v", name, err)
+		}
+		if _, exists := e.byName(t, "sam"); exists {
+			t.Errorf("%s: the user is still there", name)
+		}
+	}
+}
