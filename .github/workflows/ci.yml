@@ -81,3 +81,37 @@ jobs:
           go-version-file: go.mod
       - run: go install github.com/google/go-licenses/v2@v2.0.1
       - run: make licenses
+
+  # Builds the image and tries it. Nothing is published.
+  container:
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - name: Build
+        run: |
+          for arch in amd64 arm64; do
+            docker build --platform "linux/$arch" --build-arg VERSION=ci --build-arg "COMMIT=$GITHUB_SHA" -t "jellyttl:$arch" .
+          done
+      - name: Runs as a user other than root
+        run: |
+          user=$(docker image inspect --format '{{.Config.User}}' jellyttl:amd64)
+          echo "user: $user"
+          test "$user" = 65532:65532
+      - name: Prints its version
+        run: docker run --rm --read-only --cap-drop ALL jellyttl:amd64 version | grep -x 'jellyttl ci'
+      - name: Holds no path of the build
+        run: |
+          id=$(docker create jellyttl:amd64)
+          docker cp "$id:/jellyttl" "$RUNNER_TEMP/jellyttl"
+          docker rm "$id"
+          ! grep -aqE '/src/|/home/build' "$RUNNER_TEMP/jellyttl"
+      - name: Says what is missing without a configuration
+        run: |
+          code=0
+          docker run --rm --read-only --cap-drop ALL jellyttl:amd64 2>error.txt || code=$?
+          cat error.txt
+          test "$code" = 1
+          grep -q JELLYTTL_API_KEY_FILE error.txt

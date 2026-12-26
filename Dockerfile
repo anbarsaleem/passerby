@@ -1,0 +1,36 @@
+# The digest names the image for all platforms. Keep the version in step with go.mod.
+FROM --platform=$BUILDPLATFORM golang:1.27.5-alpine@sha256:8a75a689dd0c842764e6df05ff6d8a06fd2c2824f3668352f747bef28e6b39fa AS build
+ENV CGO_ENABLED=0 GOTOOLCHAIN=local HOME=/home/build
+WORKDIR /src
+RUN install -d -o 65532 -g 65532 /src /out "$HOME" /go
+# The tests check file permissions, which root ignores.
+USER 65532:65532
+COPY go.mod go.sum ./
+RUN go mod download
+COPY . .
+RUN go vet ./... && go test ./...
+
+ARG TARGETOS TARGETARCH
+ARG VERSION=unknown COMMIT=unknown DATE=unknown
+RUN GOOS="$TARGETOS" GOARCH="$TARGETARCH" go build -trimpath \
+	-ldflags "-s -w -X main.version=$VERSION -X main.commit=$COMMIT -X main.date=$DATE" \
+	-o /out/jellyttl ./cmd/jellyttl
+
+FROM scratch
+ARG VERSION=unknown COMMIT=unknown DATE=unknown
+LABEL org.opencontainers.image.title="jellyttl" \
+	org.opencontainers.image.description="Temporary, view-only users for Jellyfin that expire on their own" \
+	org.opencontainers.image.source="https://github.com/anbarsaleem/jellyttl" \
+	org.opencontainers.image.licenses="MIT" \
+	org.opencontainers.image.version="$VERSION" \
+	org.opencontainers.image.revision="$COMMIT" \
+	org.opencontainers.image.created="$DATE"
+COPY --from=build /etc/ssl/certs/ca-certificates.crt /etc/ssl/certs/
+COPY LICENSE /LICENSE
+COPY --from=build /out/jellyttl /jellyttl
+# Only needed to use saved settings: mount them here. Nothing else is written.
+ENV JELLYTTL_CONFIG_DIR=/config
+USER 65532:65532
+HEALTHCHECK --interval=30s --timeout=10s --start-period=30s --retries=3 CMD ["/jellyttl", "healthcheck"]
+ENTRYPOINT ["/jellyttl"]
+CMD ["serve"]
