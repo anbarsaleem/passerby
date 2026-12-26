@@ -119,6 +119,13 @@ func userScreens() []savedScreen {
 				s.ticked[l.ID] = true
 			}
 		}),
+		create("review-39-of-40", newReview, func(s *newUser) {
+			planned(s)
+			s.libraries = exampleLibraries(40)
+			for _, l := range s.libraries[:39] {
+				s.ticked[l.ID] = true
+			}
+		}),
 		create("review-more", newReview, func(s *newUser) {
 			planned(s)
 			for i, line := range s.checked.Guest.Permissions {

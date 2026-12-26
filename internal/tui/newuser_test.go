@@ -759,11 +759,15 @@ func TestReviewAlwaysShowsWhatMatters(t *testing.T) {
 				}
 			}
 			s.checked = &checked{Created: app.Created{Warnings: []string{exampleWarning}, Guest: app.Guest{Name: "sam", Permissions: lines}}}
+			libraries := "all that exist now (40), but none that is added later"
+			if name != "plain" {
+				s.ticked[s.libraries[39].ID], libraries = false, "only 39 of 40: Library 00"
+			}
 			change(s)
 			d.u.stack = []screen{s}
 			d.tidy(name)
 			for _, want := range []string{"Name ", "Until 2030-01-05 15:04", "watch and listen", "MORE THAN WATCHING:", "download files",
-				"only 40 of 40: Library 00", "more", "?"} {
+				libraries, "?"} {
 				if !strings.Contains(d.flat(), want) && (want != "?" || s.checked.unhealthy == "") {
 					t.Errorf("%s at %v: no %q:\n%s", name, size, want, d.screen())
 				}
@@ -782,7 +786,7 @@ func TestReviewAlwaysShowsWhatMatters(t *testing.T) {
 				all.WriteString(d.flat())
 				d.press("y", "space") // y is no answer here.
 			}
-			if s.step != newReview || !strings.Contains(all.String(), "Library 39") {
+			if s.step != newReview || !strings.Contains(all.String(), "Library 38") {
 				t.Errorf("%s: not all libraries can be seen", name)
 			}
 			d.press("esc")

@@ -323,6 +323,9 @@ func (c *choices) libraryText(room int) string {
 		return "all, also ones that are added later"
 	}
 	picked := c.picked()
+	if len(picked) == len(c.libraries) {
+		return fmt.Sprintf("all that exist now (%d), but none that is added later", len(picked))
+	}
 	start := fmt.Sprintf("only %d of %d: ", len(picked), len(c.libraries))
 	text := start
 	for i, l := range picked {
