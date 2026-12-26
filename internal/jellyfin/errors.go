@@ -16,7 +16,13 @@ import (
 	"github.com/anbarsaleem/jellyttl/internal/core"
 )
 
-const maxErrorText = 200
+const (
+	maxErrorText = 200
+	maxErrorBody = 4 << 10
+)
+
+// errRefused marks an answer that says the request was not carried out.
+var errRefused = errors.New("the server refused the request")
 
 func errBadAnswer() error {
 	return fmt.Errorf("%w: the answer is not what a Jellyfin server sends", core.ErrUnavailable)
@@ -24,7 +30,7 @@ func errBadAnswer() error {
 
 // transportError describes a call that got no complete answer. It never wraps
 // err, because net/http puts the URL in it.
-func transportError(ctx context.Context, err error, secrets []core.Secret) error {
+func (c *Client) transportError(ctx context.Context, err error, sensitive bool) error {
 	var (
 		redirect *redirectError
 		dns      *net.DNSError
@@ -32,6 +38,7 @@ func transportError(ctx context.Context, err error, secrets []core.Secret) error
 		op       *net.OpError
 		timeout  net.Error
 	)
+	problem, detail := "the connection broke or did not speak HTTP", ""
 	switch {
 	case errors.Is(ctx.Err(), context.Canceled):
 		return fmt.Errorf("%w: %w", core.ErrUnavailable, context.Canceled)
@@ -40,39 +47,43 @@ func transportError(ctx context.Context, err error, secrets []core.Secret) error
 	case errors.Is(err, core.ErrInsecureURL):
 		return fmt.Errorf("%w: its name leads to an address where plain HTTP is not allowed", core.ErrInsecureURL)
 	case errors.As(err, &redirect):
-		return fmt.Errorf("%w: it redirects to host %q, use its final address instead",
-			core.ErrUnavailable, cleanText(redirect.host, secrets))
+		problem, detail = "it redirects elsewhere, use its final address instead", "host "+redirect.host
 	case errors.As(err, &dns):
-		return fmt.Errorf("%w: its host name could not be looked up", core.ErrUnavailable)
+		problem = "its host name could not be looked up"
 	case errors.As(err, &cert):
-		return fmt.Errorf("%w: its certificate is not valid: %s", core.ErrUnavailable, cleanText(cert.Err.Error(), secrets))
+		problem, detail = "its certificate is not valid", cert.Err.Error()
 	case errors.As(err, &op):
-		return fmt.Errorf("%w: connection failed: %s", core.ErrUnavailable, cleanText(op.Err.Error(), secrets))
+		problem, detail = "connection failed", op.Err.Error()
 	}
-	return fmt.Errorf("%w: the connection broke or did not speak HTTP", core.ErrUnavailable)
+	return fmt.Errorf("%w: %s%s", core.ErrUnavailable, problem, c.suffix(detail, sensitive))
 }
 
-func statusError(resp *http.Response, secrets []core.Secret) error {
+func (c *Client) statusError(resp *http.Response, sensitive bool) error {
 	switch code := resp.StatusCode; {
 	case code == http.StatusUnauthorized:
-		return core.ErrUnauthorized
+		return refusal{core.ErrUnauthorized}
 	case code == http.StatusForbidden:
-		return core.ErrForbidden
+		return refusal{core.ErrForbidden}
 	case code == http.StatusNotFound:
-		return core.ErrNotFound
-	case code < 400 || code >= 500 || code == http.StatusRequestTimeout || code == http.StatusTooManyRequests:
+		return refusal{core.ErrNotFound}
+	case code == http.StatusTooManyRequests:
+		return refusal{fmt.Errorf("%w: HTTP status %d", core.ErrUnavailable, code)}
+	case code < 400 || code >= 500 || code == http.StatusRequestTimeout:
 		return fmt.Errorf("%w: HTTP status %d", core.ErrUnavailable, code)
 	}
-	if text := cleanText(errorText(resp), secrets); text != "" {
-		return fmt.Errorf("the server refused the request (HTTP status %d): %s", resp.StatusCode, text)
-	}
-	return fmt.Errorf("the server refused the request (HTTP status %d)", resp.StatusCode)
+	return fmt.Errorf("%w (HTTP status %d)%s", errRefused, resp.StatusCode, c.suffix(errorText(resp), sensitive))
 }
 
-// errorText finds the server's explanation, and ignores HTML pages.
+// refusal adds errRefused to an error without changing its text.
+type refusal struct{ error }
+
+func (r refusal) Unwrap() []error { return []error{r.error, errRefused} }
+
+// errorText finds the server's explanation, and ignores HTML pages. Text that was
+// cut off is dropped, as it could end in part of a secret.
 func errorText(resp *http.Response) string {
-	data, err := io.ReadAll(io.LimitReader(resp.Body, 4<<10))
-	if err != nil {
+	data, err := io.ReadAll(io.LimitReader(resp.Body, maxErrorBody+1))
+	if err != nil || len(data) > maxErrorBody {
 		return ""
 	}
 	mediaType, _, _ := mime.ParseMediaType(resp.Header.Get("Content-Type"))
@@ -92,15 +103,26 @@ func errorText(resp *http.Response) string {
 	return ""
 }
 
-// cleanText makes server text short and printable, and removes secrets that the
-// server echoed. Sanitizing first stops invisible characters from hiding one.
-func cleanText(s string, secrets []core.Secret) string {
-	s = core.SanitizeTextLimit(s, 8<<10)
-	for _, secret := range secrets {
-		if value := secret.Reveal(); value != "" {
-			s = strings.ReplaceAll(s, value, "[redacted]")
-			s = strings.ReplaceAll(s, url.QueryEscape(value), "[redacted]")
+// suffix makes server text fit to end an error with. It drops the text if the
+// request was sensitive or the text contains the token.
+func (c *Client) suffix(text string, sensitive bool) string {
+	// Sanitizing first stops invisible characters from hiding the token.
+	text = core.SanitizeTextLimit(text, 2*maxErrorBody)
+	if sensitive || text == "" || containsSecret(text, c.credential.Token.Reveal()) {
+		return ""
+	}
+	return ": " + core.SanitizeTextLimit(text, maxErrorText)
+}
+
+func containsSecret(text, secret string) bool {
+	if secret == "" {
+		return false
+	}
+	text = strings.ToLower(text)
+	for _, form := range []string{secret, url.QueryEscape(secret), url.PathEscape(secret)} {
+		if strings.Contains(text, strings.ToLower(form)) {
+			return true
 		}
 	}
-	return core.SanitizeTextLimit(s, maxErrorText)
+	return false
 }

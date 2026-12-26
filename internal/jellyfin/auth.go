@@ -2,7 +2,6 @@ package jellyfin
 
 import (
 	"context"
-	"encoding/json"
 	"errors"
 	"fmt"
 	"net/http"
@@ -37,7 +36,7 @@ func (c *Client) ServerInfo(ctx context.Context) (core.ServerInfo, error) {
 
 // SignInWithPassword implements core.AuthAPI.
 func (c *Client) SignInWithPassword(ctx context.Context, name string, password core.Secret) (core.SignIn, error) {
-	return c.signIn(ctx, "/Users/AuthenticateByName", struct{ Username, Pw string }{name, password.Reveal()}, password)
+	return c.signIn(ctx, "/Users/AuthenticateByName", struct{ Username, Pw string }{name, password.Reveal()})
 }
 
 // SignInWithQuickConnect implements core.AuthAPI.
@@ -45,10 +44,10 @@ func (c *Client) SignInWithQuickConnect(ctx context.Context, secret core.Secret)
 	if secret.IsEmpty() {
 		return core.SignIn{}, errors.New("sign in: the Quick Connect secret is empty")
 	}
-	return c.signIn(ctx, "/Users/AuthenticateWithQuickConnect", struct{ Secret string }{secret.Reveal()}, secret)
+	return c.signIn(ctx, "/Users/AuthenticateWithQuickConnect", struct{ Secret string }{secret.Reveal()})
 }
 
-func (c *Client) signIn(ctx context.Context, path string, body any, secret core.Secret) (core.SignIn, error) {
+func (c *Client) signIn(ctx context.Context, path string, body any) (core.SignIn, error) {
 	var out struct {
 		User        wireUser
 		AccessToken core.Secret
@@ -56,7 +55,7 @@ func (c *Client) signIn(ctx context.Context, path string, body any, secret core.
 	}
 	err := c.do(ctx, request{
 		method: http.MethodPost, path: path, body: body, out: &out,
-		anonymous: true, secrets: []core.Secret{secret},
+		anonymous: true, sensitive: true,
 	})
 	if err != nil {
 		return core.SignIn{}, fmt.Errorf("sign in: %w", err)
@@ -109,7 +108,7 @@ func (c *Client) QuickConnectApproved(ctx context.Context, secret core.Secret) (
 	var out struct{ Authenticated *bool }
 	err := c.do(ctx, request{
 		method: http.MethodGet, path: "/QuickConnect/Connect", query: url.Values{"secret": {secret.Reveal()}},
-		out: &out, anonymous: true, secrets: []core.Secret{secret},
+		out: &out, anonymous: true, sensitive: true,
 	})
 	if err == nil && out.Authenticated == nil {
 		err = errBadAnswer()
@@ -140,17 +139,22 @@ func (c *Client) verifyAdmin(ctx context.Context) (core.Identity, error) {
 		identity.UserID, identity.UserName = user.ID, user.Name
 	}
 	// Only admins may call this endpoint, so it proves the rights of either kind.
-	var providers []json.RawMessage
+	var providers []struct {
+		ID string `json:"Id"`
+	}
 	err := c.do(ctx, request{method: http.MethodGet, path: "/Auth/Providers", out: &providers})
 	switch {
 	case errors.Is(err, core.ErrForbidden):
 		return core.Identity{}, core.ErrNotAdmin
 	case err != nil:
 		return core.Identity{}, err
-	case providers == nil:
-		return core.Identity{}, errBadAnswer()
 	}
-	return identity, nil
+	for _, provider := range providers {
+		if provider.ID != "" {
+			return identity, nil
+		}
+	}
+	return core.Identity{}, errBadAnswer() // A real server always has a provider.
 }
 
 func (c *Client) currentAdmin(ctx context.Context) (core.User, error) {

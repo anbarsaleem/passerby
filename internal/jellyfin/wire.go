@@ -3,7 +3,6 @@ package jellyfin
 import (
 	"encoding/json"
 	"errors"
-	"fmt"
 	"strings"
 	"time"
 
@@ -53,8 +52,7 @@ func (w wireUser) user() (core.User, error) {
 	}
 	policy, err := core.ParsePolicy(w.Policy)
 	if err != nil {
-		reason := strings.TrimPrefix(err.Error(), core.ErrPolicyField.Error()+": ")
-		return u, fmt.Errorf("%w: user %s: %s", core.ErrPolicyField, w.ID, cleanText(reason, nil))
+		return u, core.ErrPolicyField // err can contain server text.
 	}
 	u.Policy = policy
 	return u, nil

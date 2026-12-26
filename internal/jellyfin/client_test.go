@@ -1,6 +1,7 @@
 package jellyfin
 
 import (
+	"cmp"
 	"context"
 	"crypto/x509"
 	"encoding/json"
@@ -307,7 +308,6 @@ func TestErrorMapping(t *testing.T) {
 	}{
 		{"401", answer(401, "text/plain", echo), core.ErrUnauthorized},
 		{"403", answer(403, "text/plain", echo), core.ErrForbidden},
-		{"404", answer(404, "text/plain", echo), core.ErrNotFound},
 		{"429", answer(429, "text/plain", echo), core.ErrUnavailable},
 		{"500", answer(500, "text/plain", echo), core.ErrUnavailable},
 		{"503", answer(503, "text/html", echo), core.ErrUnavailable},
@@ -357,7 +357,10 @@ func TestBadRequestText(t *testing.T) {
 		{"application/json", `"Name taken"`, ": Name taken"},
 		{"application/problem+json", `{"title":"Invalid name"}`, ": Invalid name"},
 		{"text/html", "<p>page</p>", "(HTTP status 400)"},
-		{"text/plain", "bad to\u200bk+en/123 value", ": bad [redacted] value"},
+		{"text/plain", "bad to\u200bk+en/123 value", "(HTTP status 400)"},
+		{"text/plain", "bad TOK+EN/123 value", "(HTTP status 400)"},
+		{"text/plain", "bad tok%2ben%2f123 value", "(HTTP status 400)"},
+		{"text/plain", strings.Repeat("x", maxErrorBody+1), "(HTTP status 400)"},
 	}
 	for _, tt := range tests {
 		s := serve(t, answer(400, tt.contentType, tt.body))
@@ -366,7 +369,7 @@ func TestBadRequestText(t *testing.T) {
 			t.Errorf("got %v, want suffix %q", err, tt.want)
 		}
 	}
-	s := serve(t, answer(400, "text/plain", strings.Repeat("x", 100000)))
+	s := serve(t, answer(400, "text/plain", strings.Repeat("x", maxErrorBody)))
 	if _, err := newClient(t, options(s.URL)).ListUsers(t.Context()); err == nil || len(err.Error()) > 300 {
 		t.Errorf("long text gave %v", err)
 	}
@@ -562,10 +565,14 @@ func TestVerifyAdmin(t *testing.T) {
 		meStatus  int
 		policy    string
 		providers int
+		list      string // Of providers, if not a normal one.
 		want      error
 	}{
 		{name: "admin", meStatus: 200, policy: testPolicy, providers: 200},
 		{name: "API key", apiKey: true, providers: 200},
+		{name: "API key, empty list", apiKey: true, providers: 200, list: `[]`, want: core.ErrUnavailable},
+		{name: "API key, null list", apiKey: true, providers: 200, list: `null`, want: core.ErrUnavailable},
+		{name: "API key, foreign list", apiKey: true, providers: 200, list: `[{"a":1},{"Id":""}]`, want: core.ErrUnavailable},
 		{name: "invalid API key", apiKey: true, providers: 401, want: core.ErrUnauthorized},
 		{name: "not admin", meStatus: 200, policy: `{"IsAdministrator":false,"IsDisabled":false}`, providers: 200, want: core.ErrNotAdmin},
 		{name: "disabled", meStatus: 200, policy: `{"IsAdministrator":true,"IsDisabled":true}`, providers: 200, want: core.ErrNotAdmin},
@@ -588,7 +595,7 @@ func TestVerifyAdmin(t *testing.T) {
 					_, _ = io.WriteString(w, `{"Id":"`+testUserID+`","Name":"alex","Policy":`+tt.policy+`}`)
 				case "/Auth/Providers":
 					w.WriteHeader(tt.providers)
-					_, _ = io.WriteString(w, `[]`)
+					_, _ = io.WriteString(w, cmp.Or(tt.list, `[{"Name":"Default","Id":"p1"}]`))
 				default:
 					t.Errorf("request to %s", r.URL.Path)
 				}
@@ -646,4 +653,193 @@ func TestConcurrentUse(t *testing.T) {
 		})
 	}
 	wg.Wait()
+}
+
+func TestNotFound(t *testing.T) {
+	c := newClient(t, options(serve(t, http.NotFound).URL))
+	for _, tc := range calls(t) {
+		want := core.ErrNotFound
+		if tc.name == "DeleteUser" {
+			want = core.ErrUnavailable // The list that should confirm it is missing too.
+		}
+		if _, err := tc.run(t.Context(), c); !errors.Is(err, want) {
+			t.Errorf("%s: got %v, want %v", tc.name, err, want)
+		}
+	}
+}
+
+func TestDeleteUserConfirmsNotFound(t *testing.T) {
+	other := strings.ReplaceAll(testUser, testUserID, strings.Repeat("a", 32))
+	tests := []struct {
+		name, list string
+		status     int
+		want, not  error
+	}{
+		{"gone", "[" + other + "]", 200, core.ErrNotFound, core.ErrUnavailable},
+		{"still there", "[" + other + "," + testUser + "]", 200, core.ErrUnavailable, core.ErrNotFound},
+		{"list missing", "", 404, core.ErrUnavailable, core.ErrNotFound},
+		{"list refused", "", 401, core.ErrUnavailable, core.ErrNotFound},
+		{"list is a page", "<html>", 200, core.ErrUnavailable, core.ErrNotFound},
+	}
+	for _, tt := range tests {
+		s := serve(t, func(w http.ResponseWriter, r *http.Request) {
+			if r.Method == http.MethodDelete {
+				w.WriteHeader(404)
+				return
+			}
+			w.WriteHeader(tt.status)
+			_, _ = io.WriteString(w, tt.list)
+		})
+		err := newClient(t, options(s.URL)).DeleteUser(t.Context(), "01234567-89AB-CDEF-0123-456789abcdef")
+		if !errors.Is(err, tt.want) || errors.Is(err, tt.not) {
+			t.Errorf("%s: got %v", tt.name, err)
+		}
+	}
+}
+
+func TestSensitiveRequestsShowNoServerText(t *testing.T) {
+	secret := core.NewSecret(`pa&ss"w<rd`)
+	run := map[string]func(*Client) error{
+		"password sign-in": func(c *Client) error { _, err := c.SignInWithPassword(t.Context(), "alex", secret); return err },
+		"quick sign-in":    func(c *Client) error { _, err := c.SignInWithQuickConnect(t.Context(), secret); return err },
+		"approval":         func(c *Client) error { _, err := c.QuickConnectApproved(t.Context(), secret); return err },
+		"create":           func(c *Client) error { _, err := c.CreateUser(t.Context(), "alex", secret); return err },
+	}
+	servers := map[string]*httptest.Server{
+		"echo": serve(t, func(w http.ResponseWriter, r *http.Request) {
+			body, _ := io.ReadAll(r.Body)
+			answer(400, "text/plain", "server text "+string(body)+r.URL.RawQuery)(w, r)
+		}),
+		"redirect": serve(t, func(w http.ResponseWriter, _ *http.Request) {
+			w.Header().Set("Location", "http://servertext.example.com/")
+			w.WriteHeader(302)
+		}),
+		"policy key": serve(t, answer(200, "application/json", `{"AccessToken":"a","ServerId":"b",
+			"Id":"`+testUserID+`","Policy":{"server text":1,"server text":2},
+			"User":{"Id":"`+testUserID+`","Policy":{"server text":1,"server text":2}}}`)),
+	}
+	for server, s := range servers {
+		c := newClient(t, options(s.URL))
+		for name, call := range run {
+			err := call(c)
+			if err == nil {
+				t.Errorf("%s, %s: no error", server, name)
+				continue
+			}
+			for _, bad := range []string{"server text", "servertext", `ss"w`, "u0026", "%26"} {
+				if strings.Contains(err.Error(), bad) {
+					t.Errorf("%s, %s: error %q contains server text", server, name, err)
+				}
+			}
+			if server == "echo" && !strings.Contains(err.Error(), "HTTP status 400") {
+				t.Errorf("%s: no status in %q", name, err)
+			}
+		}
+	}
+}
+
+func TestCreateUserKeepsID(t *testing.T) {
+	for _, body := range []string{
+		`{"Id":"` + testUserID + `","Name":5,"Policy":` + testPolicy + `}`,
+		`{"HasPassword":"yes","Policy":[],"Id":"` + testUserID + `"}`,
+		`{"Id":"` + testUserID + `"}`,
+	} {
+		c := newClient(t, options(serve(t, answer(200, "application/json", body)).URL))
+		user, err := c.CreateUser(t.Context(), "alex", core.NewSecret("x"))
+		if err == nil || user.ID != testUserID || errors.Is(err, core.ErrOutcomeUnknown) {
+			t.Errorf("%s: got %q, %v", body, user.ID, err)
+		}
+	}
+}
+
+func TestCreateUserOutcome(t *testing.T) {
+	create := func(ctx context.Context, base string) error {
+		opts := options(base)
+		opts.Timeout = 200 * time.Millisecond
+		_, err := newClient(t, opts).CreateUser(ctx, "alex", core.NewSecret("x"))
+		return err
+	}
+	hang := func(_ http.ResponseWriter, r *http.Request) {
+		_, _ = io.Copy(io.Discard, r.Body)
+		<-r.Context().Done()
+	}
+	unknown := map[string]http.HandlerFunc{
+		"timeout":     hang,
+		"dropped":     func(http.ResponseWriter, *http.Request) { panic(http.ErrAbortHandler) },
+		"500":         answer(500, "text/plain", ""),
+		"502":         answer(502, "text/html", ""),
+		"408":         answer(408, "text/plain", ""),
+		"204":         answer(204, "", ""),
+		"page":        answer(200, "text/html", "<html>"),
+		"null":        answer(200, "application/json", "null"),
+		"no ID":       answer(200, "application/json", `{"Name":"alex"}`),
+		"unusable ID": answer(200, "application/json", `{"Id":"../x"}`),
+		"cut off":     answer(200, "application/json", `{"Id":"`+testUserID+`",`),
+		"oversize":    answer(200, "application/json", strings.Repeat(" ", maxResponseSize+1)),
+		"redirect":    func(w http.ResponseWriter, r *http.Request) { http.Redirect(w, r, "/x", http.StatusFound) },
+	}
+	for name, h := range unknown {
+		err := create(t.Context(), serve(t, h).URL)
+		if !errors.Is(err, core.ErrOutcomeUnknown) || !errors.Is(err, core.ErrUnavailable) {
+			t.Errorf("%s: got %v", name, err)
+		}
+	}
+
+	ctx, cancel := context.WithCancel(t.Context())
+	s := serve(t, func(w http.ResponseWriter, r *http.Request) {
+		cancel()
+		hang(w, r)
+	})
+	if err := create(ctx, s.URL); !errors.Is(err, core.ErrOutcomeUnknown) || !errors.Is(err, context.Canceled) {
+		t.Errorf("cancel: got %v", err)
+	}
+
+	for status, want := range map[int]error{
+		400: errRefused, 401: core.ErrUnauthorized, 403: core.ErrForbidden, 404: core.ErrNotFound, 429: core.ErrUnavailable,
+	} {
+		err := create(t.Context(), serve(t, answer(status, "text/plain", "")).URL)
+		if !errors.Is(err, want) || errors.Is(err, core.ErrOutcomeUnknown) {
+			t.Errorf("%d: got %v", status, err)
+		}
+	}
+	closed := httptest.NewServer(http.NotFoundHandler())
+	closed.Close()
+	if err := create(t.Context(), closed.URL); !errors.Is(err, core.ErrUnavailable) || errors.Is(err, core.ErrOutcomeUnknown) {
+		t.Errorf("connection refused: got %v", err)
+	}
+	if err := create(ctx, s.URL); !errors.Is(err, context.Canceled) || errors.Is(err, core.ErrOutcomeUnknown) {
+		t.Errorf("cancelled before sending: got %v", err)
+	}
+}
+
+func TestCreateUserOutcomeHTTP2(t *testing.T) {
+	s := httptest.NewUnstartedServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		if r.ProtoMajor != 2 {
+			t.Errorf("used %s", r.Proto)
+		}
+		if r.Method == http.MethodGet {
+			_, _ = io.WriteString(w, "[]")
+			return
+		}
+		<-r.Context().Done()
+	}))
+	s.EnableHTTP2 = true
+	s.StartTLS()
+	defer s.Close()
+	opts := options(s.URL)
+	opts.Timeout = 500 * time.Millisecond
+	c := newClient(t, opts)
+	pool := x509.NewCertPool()
+	pool.AddCert(s.Certificate())
+	transport, ok := c.http.Transport.(*http.Transport)
+	if !ok {
+		t.Fatal("unexpected transport")
+	}
+	transport.TLSClientConfig.RootCAs = pool
+	if _, err := c.ListUsers(t.Context()); err != nil { // Fills the connection pool.
+		t.Fatal(err)
+	}
+	if _, err := c.CreateUser(t.Context(), "alex", core.NewSecret("x")); !errors.Is(err, core.ErrOutcomeUnknown) {
+		t.Errorf("got %v", err)
+	}
 }

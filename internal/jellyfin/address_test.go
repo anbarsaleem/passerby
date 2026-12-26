@@ -157,6 +157,9 @@ func TestTransportSettings(t *testing.T) {
 	if plain.Proxy != nil {
 		t.Error("plain HTTP may use a proxy")
 	}
+	if h := secure.HTTP2; h == nil || h.SendPingTimeout <= 0 || h.PingTimeout <= 0 {
+		t.Error("dead HTTP/2 connections are not detected")
+	}
 	if secure.TLSClientConfig.InsecureSkipVerify || secure.TLSClientConfig.MinVersion < 0x0303 {
 		t.Error("weak TLS settings")
 	}

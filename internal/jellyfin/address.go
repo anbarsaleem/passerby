@@ -110,6 +110,8 @@ func newTransport(plainHTTP, allowInsecure bool) *http.Transport {
 		IdleConnTimeout:        90 * time.Second,
 		MaxResponseHeaderBytes: maxHeaderSize,
 		ForceAttemptHTTP2:      true,
+		// Notice dead pooled connections instead of timing out on each call.
+		HTTP2: &http.HTTP2Config{SendPingTimeout: 15 * time.Second, PingTimeout: 5 * time.Second},
 	}
 }
 
