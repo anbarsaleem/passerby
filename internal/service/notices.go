@@ -1,0 +1,180 @@
+package service
+
+import (
+	"context"
+	"errors"
+	"fmt"
+	"log/slog"
+	"slices"
+	"strings"
+	"sync"
+	"time"
+
+	"github.com/anbarsaleem/jellyttl/internal/core"
+	"github.com/anbarsaleem/jellyttl/internal/reaper"
+)
+
+const (
+	troubleDelay = 5 * time.Minute
+	// noticePause is the shortest time between two messages about one problem.
+	noticePause   = time.Hour
+	reminderPause = 24 * time.Hour
+	// retryPause doubles with each failure, up to noticePause.
+	retryPause    = time.Minute
+	maxNamedUsers = 10
+	maxMessage    = 1900 // Discord refuses more than 2000 characters.
+)
+
+// problem is one thing that can be wrong. Each has its own message limit.
+type problem struct {
+	delay time.Duration // How long it must last to be worth a message.
+	over  string
+
+	active bool
+	since  time.Time
+	ended  time.Time
+	text   string
+	key    string // Changes when there is something new to tell.
+
+	told     bool // The last message said that it is wrong.
+	toldKey  string
+	toldAt   time.Time
+	next     time.Time // No message before this.
+	failures int
+	busy     bool // A message is on its way.
+}
+
+func (p *problem) set(active bool, text, key string, now time.Time) {
+	if active && !p.active {
+		p.since = now
+	}
+	if !active && p.active {
+		p.ended = now
+	}
+	p.active = active
+	if active {
+		p.text, p.key = text, key
+	}
+}
+
+// message returns what to send now, or nothing.
+func (p *problem) message(now time.Time) string {
+	if p.busy || now.Before(p.next) {
+		return ""
+	}
+	if !p.active {
+		if !p.told {
+			return ""
+		}
+		return fmt.Sprintf("%s (since %s)", p.over, p.ended.UTC().Format("2006-01-02 15:04 UTC"))
+	}
+	if now.Sub(p.since) < p.delay || p.told && p.toldKey == p.key && now.Sub(p.toldAt) < reminderPause {
+		return ""
+	}
+	return p.text
+}
+
+// notices decides which messages to send. Sending happens in the background, so
+// it never holds up a pass.
+type notices struct {
+	webhook *Webhook // Nil means no messages.
+	clock   core.Clock
+	log     *slog.Logger
+	ctx     context.Context
+	stop    context.CancelFunc
+	sending sync.WaitGroup
+
+	mu        sync.Mutex
+	pass      problem
+	failed    problem
+	malformed problem
+}
+
+func newNotices(webhook *Webhook, clock core.Clock, log *slog.Logger) *notices {
+	ctx, stop := context.WithCancel(context.Background())
+	return &notices{
+		webhook: webhook, clock: clock, log: log, ctx: ctx, stop: stop,
+		pass:      problem{delay: troubleDelay, over: "Expired users are being removed again."},
+		failed:    problem{over: "No expired user is left waiting for removal."},
+		malformed: problem{over: "Every temporary user has a readable expiry again."},
+	}
+}
+
+func (n *notices) close() {
+	n.stop()
+	n.sending.Wait()
+}
+
+// update takes in how a pass went and sends what is due.
+func (n *notices) update(res reaper.Result, err error) {
+	if n.webhook == nil {
+		return
+	}
+	n.mu.Lock()
+	defer n.mu.Unlock()
+	now := n.clock.Now()
+	if err != nil {
+		n.pass.set(true, fmt.Sprintf("Expired users are not being removed and may still have access: %s",
+			plain(err.Error(), maxErrorText)), kindOf(err), now)
+	} else { // Only a complete pass says anything about the users.
+		n.pass.set(false, "", "", now)
+		var failed []reaper.User
+		for _, f := range res.Failed {
+			failed = append(failed, f.User)
+		}
+		list, key := listUsers(failed)
+		n.failed.set(len(failed) > 0, "Could not remove expired users, will keep trying: "+list, key, now)
+		list, key = listUsers(res.Malformed)
+		n.malformed.set(len(res.Malformed) > 0,
+			"The expiry of these users cannot be read, so they are never removed. Look at them in the dashboard: "+list, key, now)
+	}
+	for _, p := range []*problem{&n.pass, &n.failed, &n.malformed} {
+		if message := p.message(now); message != "" {
+			p.busy = true
+			active, key := p.active, p.key
+			n.sending.Go(func() { n.send(p, message, active, key) })
+		}
+	}
+}
+
+func (n *notices) send(p *problem, message string, active bool, key string) {
+	err := n.webhook.send(n.ctx, core.SanitizeTextLimit("jellyttl: "+message, maxMessage))
+	if n.ctx.Err() != nil {
+		return
+	}
+	n.mu.Lock()
+	defer n.mu.Unlock()
+	now := n.clock.Now()
+	p.busy = false
+	switch {
+	case err == nil:
+		p.told, p.toldKey, p.toldAt = active, key, now
+		p.next, p.failures = now.Add(noticePause), 0
+		return
+	case errors.Is(err, errMaybePosted):
+		// It counts as a message, but is sent again after the pause.
+		p.told, p.toldKey = true, ""
+		p.next = now.Add(noticePause)
+	default:
+		p.next = now.Add(min(retryPause<<min(p.failures, 10), noticePause))
+		p.failures++
+	}
+	n.log.Warn("a notice could not be delivered to the webhook, will try again", "error", err.Error())
+}
+
+// listUsers names a few users with their IDs. The key stands for all of them.
+func listUsers(users []reaper.User) (text, key string) {
+	var named, ids []string
+	for i, u := range users {
+		if i < maxNamedUsers {
+			named = append(named, fmt.Sprintf("%s (ID %s)", plain(u.Name, 64), plain(u.ID, 64)))
+		}
+		ids = append(ids, u.ID)
+	}
+	text = strings.Join(named, ", ")
+	if more := len(users) - len(named); more > 0 {
+		text += fmt.Sprintf(" and %d more", more)
+	}
+	slices.Sort(ids)
+	return text, strings.Join(ids, " ")
+}

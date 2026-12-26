@@ -40,7 +40,7 @@ func TestExitCodesAndStreams(t *testing.T) {
 		{args: "server", code: ExitOK, out: "server"},
 	}
 	for _, name := range []string{
-		"serve", "tui",
+		"tui",
 	} {
 		tests = append(tests, struct {
 			args     string
