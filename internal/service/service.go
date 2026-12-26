@@ -35,6 +35,9 @@ type Options struct {
 	Listen func(context.Context) (net.Listener, error)
 	// OpenWebhook reads the webhook's address. Nil means no notices.
 	OpenWebhook func() (*Webhook, error)
+	// Guard serves the guard proxy until ctx ends. Nil means there is none. Unlike
+	// the other parts, it ends Run when it fails, because traffic depends on it.
+	Guard func(context.Context) error
 	// Hint adds the solution to an error for the log, if there is one. It may be nil.
 	Hint func(error) error
 }
@@ -53,20 +56,23 @@ type service struct {
 
 // Run works until ctx ends, and then returns nil. It keeps trying whatever is wrong
 // with the server, the credential or an extra part: if it ended, expired users would
-// keep access. Only ErrBadWebhook at the start ends it.
+// keep access. Only ErrBadWebhook at the start and a failure of the guard end it.
 func Run(ctx context.Context, opts Options) error {
 	if opts.Interval <= 0 {
 		opts.Interval = defaultInterval
 	}
 	s := &service{
 		Options: opts,
-		health:  &health{clock: opts.Clock, limit: 3 * opts.Interval, version: opts.Version},
+		health:  &health{clock: opts.Clock, limit: 3 * opts.Interval, version: opts.Version, guard: opts.Guard != nil},
 		notices: newNotices(opts.Clock, opts.Log),
 	}
 	defer s.notices.close()
 	s.Log.Info("jellyttl started", "version", opts.Version)
 
-	parts := []func(context.Context) error{s.reap} // The guard proxy will be another part.
+	parts := []func(context.Context) error{s.reap}
+	if opts.Guard != nil {
+		parts = append(parts, opts.Guard)
+	}
 	if opts.OpenWebhook != nil {
 		err := s.openWebhook()
 		if errors.Is(err, ErrBadWebhook) {

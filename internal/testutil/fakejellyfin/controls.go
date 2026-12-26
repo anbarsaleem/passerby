@@ -155,6 +155,15 @@ func (s *Server) AddItem(libraryID, name string) string {
 	return i.id
 }
 
+// AddChannel adds a live TV channel, which is in no library, and returns its id.
+func (s *Server) AddChannel(name string) string {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	i := item{id: newID(), name: name, channel: true}
+	s.items[i.id] = i
+	return i.id
+}
+
 // SetQuickConnect turns Quick Connect on or off. It starts on.
 func (s *Server) SetQuickConnect(on bool) {
 	s.mu.Lock()

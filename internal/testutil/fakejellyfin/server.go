@@ -55,7 +55,10 @@ type session struct {
 	nowPlaying *core.NowPlaying
 }
 
-type item struct{ id, name, library string }
+type item struct {
+	id, name, library string
+	channel           bool
+}
 
 type quickConnect struct {
 	code   string
