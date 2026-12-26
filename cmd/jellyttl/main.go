@@ -20,11 +20,21 @@ var version, commit, date string
 func main() { os.Exit(run()) }
 
 func run() int {
-	ctx, stop := signal.NotifyContext(context.Background(), os.Interrupt, syscall.SIGTERM)
+	// A closed terminal or pipe must not end the program before it has signed out.
+	signal.Ignore(syscall.SIGPIPE)
+	signals := []os.Signal{os.Interrupt, syscall.SIGTERM}
+	if !signal.Ignored(syscall.SIGHUP) { // As it is under nohup.
+		signals = append(signals, syscall.SIGHUP)
+	}
+	ctx, stop := signal.NotifyContext(context.Background(), signals...)
 	defer stop()
 	// After the first signal, restore the default so that a second one ends the
-	// program even if something ignores the cancelled context.
-	context.AfterFunc(ctx, stop)
+	// program even if something ignores the cancelled context. A closing terminal
+	// often sends SIGHUP twice, so that one is ignored from then on.
+	context.AfterFunc(ctx, func() {
+		signal.Ignore(syscall.SIGHUP)
+		stop()
+	})
 
 	info, _ := debug.ReadBuildInfo()
 	return cli.Run(ctx, os.Args[1:], &cli.Deps{

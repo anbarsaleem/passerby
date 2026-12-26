@@ -117,6 +117,10 @@ func TestReapErrors(t *testing.T) {
 	if code, _, _ := run("reap", "extra"); code != ExitUsage {
 		t.Errorf("extra argument: code %d", code)
 	}
+	fake.Fail("GET", "/Auth/Providers", 401)
+	if code, _, errOut := run("reap"); code != ExitFailure || !strings.Contains(errOut, `run "jellyttl server login home"`) {
+		t.Errorf("rejected credential: code %d, err %q", code, errOut)
+	}
 	fake.Fail("GET", "/Users", 503)
 	if code, out, errOut := run("reap"); code != ExitFailure || out != "" || errOut == "" {
 		t.Errorf("no user list: code %d, out %q, err %q", code, out, errOut)

@@ -8,8 +8,6 @@ import (
 
 	"github.com/spf13/cobra"
 
-	"github.com/anbarsaleem/jellyttl/internal/app"
-	"github.com/anbarsaleem/jellyttl/internal/config"
 	"github.com/anbarsaleem/jellyttl/internal/core"
 	"github.com/anbarsaleem/jellyttl/internal/reaper"
 )
@@ -25,11 +23,7 @@ func reapCommands(deps *Deps) []*cobra.Command {
 			"be dealt with, or has an expiry that cannot be read; the next run tries again.",
 		Args: usageArgs(cobra.NoArgs),
 		RunE: func(cmd *cobra.Command, _ []string) error {
-			store, err := config.Open(deps.Getenv)
-			if err != nil {
-				return err
-			}
-			conn, err := app.Connect(cmd.Context(), store, server, deps.Version.Version)
+			conn, err := connect(cmd.Context(), deps, server)
 			if err != nil {
 				return err
 			}
@@ -50,7 +44,7 @@ func reapCommands(deps *Deps) []*cobra.Command {
 			return printErr
 		},
 	}
-	cmd.Flags().StringVar(&server, "server", "", "name of the saved server (default: the default server)")
+	serverFlag(cmd, &server)
 	cmd.Flags().BoolVar(&dryRun, "dry-run", false, "show what would happen, without changing anything")
 	return []*cobra.Command{cmd}
 }

@@ -6,6 +6,7 @@ import (
 	"fmt"
 
 	"github.com/spf13/cobra"
+	"github.com/spf13/pflag"
 
 	"github.com/anbarsaleem/jellyttl/internal/core"
 )
@@ -75,7 +76,7 @@ func newRoot(deps *Deps) *cobra.Command {
 	root.SetIn(deps.In)
 	root.SetOut(deps.Out)
 	root.SetErr(deps.Err)
-	root.SetFlagErrorFunc(func(_ *cobra.Command, err error) error { return usageError{err} })
+	root.SetFlagErrorFunc(flagError)
 
 	for _, add := range []func(*Deps) []*cobra.Command{
 		serverCommands,
@@ -88,6 +89,26 @@ func newRoot(deps *Deps) *cobra.Command {
 		root.AddCommand(add(deps)...)
 	}
 	return root
+}
+
+// flagError keeps what was typed out of the message, since someone may try
+// --password=SECRET.
+func flagError(_ *cobra.Command, err error) error {
+	if bad, ok := errors.AsType[*pflag.InvalidValueError](err); ok {
+		flag := bad.GetFlag()
+		if flag.Value.Type() == "bool" {
+			err = fmt.Errorf("--%s takes no value", flag.Name)
+		} else {
+			err = fmt.Errorf("the value of --%s is not a valid %s", flag.Name, flag.Value.Type())
+		}
+	} else if missing, ok := errors.AsType[*pflag.ValueRequiredError](err); ok {
+		err = fmt.Errorf("--%s needs a value", missing.GetFlag().Name)
+	} else if unknown, ok := errors.AsType[*pflag.NotExistError](err); ok && unknown.GetSpecifiedShortnames() != "" {
+		err = errors.New("unknown short flag")
+	} else if _, ok := errors.AsType[*pflag.InvalidSyntaxError](err); ok {
+		err = errors.New("a flag is malformed")
+	}
+	return usageError{err}
 }
 
 // usageArgs makes a failed argument check exit with ExitUsage. Wrap the Args of
