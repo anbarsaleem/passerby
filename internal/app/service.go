@@ -4,6 +4,7 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"regexp"
 	"strings"
 	"time"
 
@@ -19,6 +20,8 @@ type Service struct {
 	clock  core.Clock
 	// OnProgress, if set, is told what is happening during slow steps.
 	OnProgress func(string)
+	// OnUser, if set, is told the ID of a new user as soon as it is known.
+	OnUser func(id string)
 }
 
 // New makes a Service.
@@ -49,21 +52,35 @@ func (s *Service) wait(ctx context.Context, d time.Duration) error {
 	}
 }
 
-// findUser looks for text as an ID, then as a name. An ID wins, because a guest
-// may have renamed themselves to someone else's.
+// ErrNoUser means that the server's user list does not have the user. Unlike
+// core.ErrNotFound alone, it cannot come from a proxy that answers 404.
+var ErrNoUser = fmt.Errorf("%w", core.ErrNotFound)
+
+// UnsureError means that nobody knows whether a change was made. It does not
+// unwrap to its cause, so that a cancelled context cannot hide it.
+type UnsureError struct {
+	// Brief leaves out the advice to use a command.
+	Brief string
+	text  string
+}
+
+func (e *UnsureError) Error() string { return e.text }
+
+// findUser looks for text as an ID, then as a name. Text that is written like an
+// ID never matches a name, because a guest may have renamed themselves to that.
 func findUser(users []core.User, text string) (core.User, error) {
 	var found []core.User
 	for _, u := range users {
 		if plainID(u.ID) == plainID(text) {
 			return u, nil
 		}
-		if strings.EqualFold(u.Name, text) {
+		if !userID.MatchString(plainID(text)) && strings.EqualFold(u.Name, text) {
 			found = append(found, u)
 		}
 	}
 	switch len(found) {
 	case 0:
-		return core.User{}, fmt.Errorf("user %q: %w", core.SanitizeText(text), core.ErrNotFound)
+		return core.User{}, fmt.Errorf("user %q: %w", core.SanitizeText(text), ErrNoUser)
 	case 1:
 		return found[0], nil
 	}
@@ -129,6 +146,8 @@ func checkMarker(u core.User, want core.Marker) error {
 func label(u core.User) string {
 	return fmt.Sprintf("%q (ID %s)", core.SanitizeText(u.Name), core.SanitizeText(u.ID))
 }
+
+var userID = regexp.MustCompile(`^[0-9a-f]{32}$`)
 
 // plainID removes the differences between the ways to write one ID.
 func plainID(id string) string { return strings.ToLower(strings.ReplaceAll(id, "-", "")) }

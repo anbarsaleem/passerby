@@ -526,3 +526,41 @@ func TestLock(t *testing.T) {
 	must(t, err)
 	unlock()
 }
+
+func TestSetHealthURLTouchesNothingElse(t *testing.T) {
+	dir, s := saved(t, "home", "other")
+	before, _, err := s.Load("home")
+	must(t, err)
+	secrets, err := os.ReadFile(filepath.Join(dir, credentialsFile))
+	must(t, err)
+	info, err := os.Stat(filepath.Join(dir, credentialsFile))
+	must(t, err)
+
+	// Another process changes the server in between.
+	newer := before
+	newer.UserName = "sam"
+	must(t, open(t, dir).change(func(root *os.Root, cfg *settings) error {
+		cfg.Servers[cfg.index("home")] = newer
+		return saveSettings(root, *cfg)
+	}))
+	must(t, s.SetHealthURL("home", "http://127.0.0.1:8098/healthz"))
+	newer.HealthURL = "http://127.0.0.1:8098/healthz"
+	if got, _, err := open(t, dir).Load("home"); err != nil || got != newer {
+		t.Errorf("got %+v, want %+v, %v", got, newer, err)
+	}
+	after, err := os.Stat(filepath.Join(dir, credentialsFile))
+	must(t, err)
+	if now, err := os.ReadFile(filepath.Join(dir, credentialsFile)); err != nil || !bytes.Equal(now, secrets) || !os.SameFile(info, after) {
+		t.Error("the credentials were written again")
+	}
+	if err := s.SetHealthURL("home", "nonsense"); err == nil {
+		t.Error("nonsense was saved")
+	}
+	if err := s.SetHealthURL("nobody", ""); !errors.Is(err, ErrUnknownServer) {
+		t.Errorf("unknown server: %v", err)
+	}
+	must(t, s.SetHealthURL("home", ""))
+	if got, err := s.Server("home"); err != nil || got.HealthURL != "" {
+		t.Errorf("not removed: %+v, %v", got, err)
+	}
+}

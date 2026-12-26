@@ -3,6 +3,7 @@ package app
 import (
 	"errors"
 	"fmt"
+	"strings"
 	"time"
 
 	"github.com/anbarsaleem/jellyttl/internal/ttl"
@@ -20,6 +21,18 @@ type TimeLimit struct {
 	// Location is the zone Until is in. Nil means UTC.
 	Location *time.Location
 }
+
+// ParseLimit reads text that is either a duration or an end time in loc.
+func ParseLimit(text string, loc *time.Location) TimeLimit {
+	if strings.ContainsAny(text, "-:") {
+		return TimeLimit{Until: text, Location: loc}
+	}
+	return TimeLimit{TTL: text, Location: loc}
+}
+
+// End is when a user would expire. current is the present end, or zero for a new
+// user.
+func (l TimeLimit) End(current, now time.Time) (time.Time, error) { return l.expiry(current, now) }
 
 // expiry adds TTL to base, or to now if base has passed.
 func (l TimeLimit) expiry(base, now time.Time) (time.Time, error) {

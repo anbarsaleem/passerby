@@ -41,6 +41,9 @@ func (s *Service) Revoke(ctx context.Context, user string) (Revoked, error) {
 	}
 
 	u, _, err := s.readManaged(ctx, found.ID)
+	if errors.Is(err, core.ErrNotFound) {
+		return Revoked{}, fmt.Errorf("%s: %w", label(found), err)
+	}
 	if err != nil {
 		return Revoked{}, err
 	}
