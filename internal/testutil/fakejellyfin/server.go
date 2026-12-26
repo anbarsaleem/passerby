@@ -29,6 +29,7 @@ type Server struct {
 
 	mu           sync.Mutex
 	info         core.ServerInfo
+	now          func() time.Time
 	users        []*user
 	sessions     []*session
 	apiKeys      map[string]bool
@@ -117,6 +118,7 @@ func (s *Server) serve(w http.ResponseWriter, r *http.Request) {
 	for name, values := range answer.Header() {
 		w.Header()[name] = values
 	}
+	w.Header()["Date"] = s.dateHeader()
 	w.WriteHeader(answer.Code)
 	_, _ = w.Write(answer.Body.Bytes())
 }

@@ -254,11 +254,12 @@ func (u userCLI) extend() *cobra.Command {
 			if err != nil {
 				return userInput(err)
 			}
+			u.warn(e.Warnings)
 			if e.StillDisabled {
 				u.warn([]string{stillDisabled(e.Guest)})
 			}
 			if flags.json {
-				return u.printJSON(extendedJSON{guestToJSON(e.Guest), jsonTime(e.Previous), e.Enabled, e.StillDisabled})
+				return u.printJSON(extendedJSON{guestToJSON(e.Guest), jsonTime(e.Previous), e.Enabled, e.StillDisabled, nonNil(e.Warnings)})
 			}
 			text := fmt.Sprintf("User %s (ID %s) now expires %s, in %s.\n", core.SanitizeText(e.Guest.Name), e.Guest.ID,
 				u.localTime(e.Guest.Expires), ttl.Format(e.Guest.Left))

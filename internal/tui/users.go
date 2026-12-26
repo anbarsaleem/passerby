@@ -82,7 +82,7 @@ func (s *users) refresh() tea.Cmd {
 	service, name, opts := s.service, s.name, s.u.opts
 	return tea.Batch(s.checkHealth(), s.u.run(&s.list, func(ctx context.Context) any {
 		if service == nil {
-			conn, err := app.Connect(ctx, opts.Store, name, opts.Version)
+			conn, err := app.Connect(ctx, opts.Store, opts.Clock, name, opts.Version)
 			if err != nil {
 				return listReady{err: err}
 			}

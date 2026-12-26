@@ -57,6 +57,7 @@ type extendedJSON struct {
 	Previous      *time.Time `json:"previous_expires_at"`
 	Enabled       bool       `json:"enabled_again"`
 	StillDisabled bool       `json:"still_disabled"`
+	Warnings      []string   `json:"warnings"`
 }
 
 type unlockedJSON struct {

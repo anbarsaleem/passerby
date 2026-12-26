@@ -17,11 +17,13 @@ type Connection struct {
 	Server config.Server
 	// Identity is whose credential is in use.
 	Identity core.Identity
+	// Clock compares the clocks as they were when connecting.
+	Clock ClockCheck
 }
 
 // Connect reaches a saved server. An empty name means the default one. version
 // is jellyttl's own.
-func Connect(ctx context.Context, store *config.Store, name, version string) (Connection, error) {
+func Connect(ctx context.Context, store *config.Store, clock core.Clock, name, version string) (Connection, error) {
 	if name == "" {
 		server, err := store.Default()
 		if err != nil {
@@ -33,7 +35,7 @@ func Connect(ctx context.Context, store *config.Store, name, version string) (Co
 	if err != nil {
 		return Connection{}, fmt.Errorf("server %q: %w", name, err)
 	}
-	conn, err := connect(ctx, server, credential, version)
+	conn, err := connect(ctx, clock, server, credential, version)
 	if err != nil {
 		return Connection{}, fmt.Errorf("server %q: %w", name, err)
 	}
@@ -41,15 +43,17 @@ func Connect(ctx context.Context, store *config.Store, name, version string) (Co
 }
 
 // connect sends the credential only after the server has shown the expected ID.
-func connect(ctx context.Context, server config.Server, credential core.Credential, version string) (Connection, error) {
+func connect(ctx context.Context, clock core.Clock, server config.Server, credential core.Credential, version string) (Connection, error) {
 	client, err := newClient(server, credential, version)
 	if err != nil {
 		return Connection{}, err
 	}
+	before := clock.Now()
 	info, err := client.ServerInfo(ctx) // Does not send the credential.
 	if err != nil {
 		return Connection{}, err
 	}
+	compared := compareClocks(before, clock.Now(), info.Date)
 	if server.ServerID == "" || info.ID != server.ServerID {
 		return Connection{}, fmt.Errorf("%w: the credential was not sent", core.ErrServerMismatch)
 	}
@@ -57,7 +61,7 @@ func connect(ctx context.Context, server config.Server, credential core.Credenti
 	if err != nil {
 		return Connection{}, err
 	}
-	return Connection{Client: client, Server: server, Identity: identity}, nil
+	return Connection{Client: client, Server: server, Identity: identity, Clock: compared}, nil
 }
 
 // Source is where a server and its credential are read from, each time anew.
@@ -136,7 +140,6 @@ func NewLink(source Source, clock core.Clock, version string) *Link {
 // Checked is the result of Link.Check.
 type Checked struct {
 	Connection
-	Clock ClockCheck
 	// FoundID is the server's ID if none was configured, and empty otherwise.
 	FoundID string
 }
@@ -175,8 +178,8 @@ func (l *Link) Check(ctx context.Context) (Checked, error) {
 		}
 	}
 	return Checked{
-		Connection: Connection{Client: l.client, Server: l.server, Identity: l.identity},
-		Clock:      clock, FoundID: l.pinned,
+		Connection: Connection{Client: l.client, Server: l.server, Identity: l.identity, Clock: clock},
+		FoundID:    l.pinned,
 	}, clock.err()
 }
 
@@ -205,7 +208,7 @@ const (
 	clockStopLimit = 5 * time.Minute
 )
 
-// ErrClock means that a pass could remove users at the wrong time.
+// ErrClock means that users could be removed, or their end be set, at the wrong time.
 var ErrClock = errors.New("the clocks of this machine and the server differ too much, so no user is changed")
 
 // ClockCheck compares this machine's clock with the server's.

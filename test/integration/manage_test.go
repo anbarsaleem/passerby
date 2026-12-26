@@ -115,6 +115,8 @@ func TestExtendListShowRevoke(t *testing.T) {
 	if status, _ := s.anonymous(t, http.MethodGet, stream.segments[0]); status != http.StatusOK || !s.alive(t, token) {
 		t.Errorf("extending disturbed the guest: segment status %d", status)
 	}
+	x.wrongClock(10*time.Minute).run("extend", g.ID, "--ttl", "1h").fails(t, "clocks")
+	x.wrongClock(-10*time.Minute).run("create", "wrong clock", "--ttl", "1h").fails(t, "clocks")
 	x.run("revoke", s.AdminName, "--yes").fails(t, "administrator")
 	x.run("extend", s.AdminName, "--ttl", "1h").fails(t, "administrator")
 

@@ -58,6 +58,7 @@ func newUsersEnv(t *testing.T) *usersEnv {
 		Out: &e.out, Err: &e.err, Getenv: getenv, Clock: fakeclock.New(time.Date(2030, 1, 1, 12, 0, 0, 0, zone)),
 		IsTerminal: func(any) bool { return e.tty },
 	}
+	e.fake.SetClock(e.deps.Clock.Now)
 	return e
 }
 
@@ -178,6 +179,28 @@ func TestRevokeAsksFirst(t *testing.T) {
 	}
 	if _, ok := e.fake.User(id); ok {
 		t.Error("the user is still there")
+	}
+}
+
+func TestCreateAndExtendCompareTheClocks(t *testing.T) {
+	for ahead, want := range map[time.Duration]struct {
+		code int
+		say  string
+	}{
+		10 * time.Minute: {ExitFailure, "this machine's clock is 10m0s behind the server's. To go on, set the wrong one right"},
+		-2 * time.Minute: {ExitOK, "Warning: this machine's clock is 2m0s ahead of the server's"},
+	} {
+		e := newUsersEnv(t)
+		e.guest(t, "sam")
+		e.fake.SetClock(func() time.Time { return e.deps.Clock.Now().Add(ahead) })
+		for _, args := range []string{"create kim --ttl 1h --dry-run", "create kim --ttl 1h", "extend sam --ttl 1h", "extend sam --ttl 1h --json"} {
+			if code := e.run(t.Context(), "", strings.Fields(args)...); code != want.code || !strings.Contains(e.err.String(), want.say) {
+				t.Errorf("%v, %s: code %d, %s", ahead, args, code, e.err.String())
+			}
+		}
+		if want.code == ExitOK && !strings.Contains(e.out.String(), "2m0s ahead of the server") {
+			t.Errorf("the JSON has no warning: %s", e.out.String())
+		}
 	}
 }
 

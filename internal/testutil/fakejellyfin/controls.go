@@ -4,7 +4,9 @@ import (
 	"crypto/rand"
 	"fmt"
 	"math/big"
+	"net/http"
 	"slices"
+	"time"
 
 	"github.com/anbarsaleem/jellyttl/internal/core"
 )
@@ -21,6 +23,26 @@ func (s *Server) SetInfo(info core.ServerInfo) {
 	s.mu.Lock()
 	defer s.mu.Unlock()
 	s.info = info
+}
+
+// SetClock changes what the Date header says. A zero time leaves it out.
+func (s *Server) SetClock(now func() time.Time) {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	s.now = now
+}
+
+func (s *Server) dateHeader() []string {
+	s.mu.Lock()
+	now := s.now
+	s.mu.Unlock()
+	if now == nil {
+		now = time.Now
+	}
+	if now().IsZero() {
+		return nil
+	}
+	return []string{now().UTC().Format(http.TimeFormat)}
 }
 
 // Info returns what the server says about itself.

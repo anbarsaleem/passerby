@@ -65,6 +65,7 @@ func newDriver(t *testing.T) *driver {
 	d := &driver{
 		t: t, clock: fakeclock.New(start), fake: fakejellyfin.New(t), dir: dir, store: newStore(t, dir), msgs: make(chan tea.Msg, 100),
 	}
+	d.fake.SetClock(d.clock.Now)
 	d.admin = d.fake.AddUser("alex", "correct horse", true)
 	return d
 }

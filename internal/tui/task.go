@@ -202,7 +202,7 @@ func (u *ui) change(c *call, server string, t *task, work func(context.Context, 
 }
 
 func (u *ui) withService(ctx context.Context, server string, t *task, work func(context.Context, *app.Service) (any, error)) result {
-	conn, err := app.Connect(ctx, u.opts.Store, server, u.opts.Version)
+	conn, err := app.Connect(ctx, u.opts.Store, u.opts.Clock, server, u.opts.Version)
 	if err != nil {
 		return result{nil, err}
 	}

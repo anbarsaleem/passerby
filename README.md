@@ -228,6 +228,8 @@ read [docs/guard.md](docs/guard.md) before you turn it on.
   account there can still sign in. Look for a similar setting in other services, or do not let guests reach them.
 - **Too many wrong passwords lock a guest out.** After about 10 in a row, Jellyfin disables the account. The list shows it as
   `locked`, and `jellyttl unlock NAME` lets the guest in again.
+- **The clocks must agree.** If your computer's clock and the server's differ by 5 minutes or more, jellyttl creates and
+  extends nobody, and does not remove expired guests, until they are right.
 - **A guest lasts at most 90 days** unless you raise that with `--max-ttl`, and never more than 5 years from now.
 
 ### Supported versions

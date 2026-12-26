@@ -15,7 +15,7 @@ import (
 
 // connect makes a service that reports its progress, like the commands do.
 func (p plain) connect(ctx context.Context, server string) (*app.Service, error) {
-	conn, err := app.Connect(ctx, p.opts.Store, server, p.opts.Version)
+	conn, err := app.Connect(ctx, p.opts.Store, p.opts.Clock, server, p.opts.Version)
 	if err != nil {
 		return nil, err
 	}

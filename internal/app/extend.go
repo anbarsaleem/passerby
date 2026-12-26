@@ -26,6 +26,7 @@ type Extended struct {
 	// StillDisabled means the user was disabled before its time ran out, by an
 	// admin or by wrong passwords (Guest.Locked), which was kept.
 	StillDisabled bool
+	Warnings      []string
 }
 
 // Extend changes when a user expires. A duration counts from the current expiry,
@@ -33,6 +34,10 @@ type Extended struct {
 func (s *Service) Extend(ctx context.Context, user string, limit TimeLimit) (Extended, error) {
 	now := s.clock.Now()
 	if _, err := limit.expiry(now, now); err != nil {
+		return Extended{}, err
+	}
+	warnings, err := s.checkClock()
+	if err != nil {
 		return Extended{}, err
 	}
 	found, err := s.findManaged(ctx, user)
@@ -51,7 +56,7 @@ func (s *Service) Extend(ctx context.Context, user string, limit TimeLimit) (Ext
 		return Extended{}, err
 	}
 	now = s.clock.Now()
-	result := Extended{Previous: m.Expires, Enabled: disabled && m.Expired(now)}
+	result := Extended{Previous: m.Expires, Enabled: disabled && m.Expired(now), Warnings: warnings}
 	result.StillDisabled = disabled && !result.Enabled
 	if m.Expires, err = limit.expiry(m.Expires, now); err != nil {
 		return Extended{}, err

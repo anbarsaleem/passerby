@@ -490,6 +490,10 @@ func extendedLines(p *page, clock core.Clock, e app.Extended) {
 		p.gap()
 		p.styled(warned, "The user is still disabled, because someone disabled it before its time ran out. You can enable it in Jellyfin's dashboard.")
 	}
+	for _, warning := range e.Warnings {
+		p.gap()
+		p.styled(warned, "Warning: "+core.SanitizeTextLimit(warning, maxErrorText)+".")
+	}
 }
 
 func revokedLines(p *page, r app.Revoked) {

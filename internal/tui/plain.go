@@ -204,7 +204,7 @@ func (p plain) list(ctx context.Context, service *app.Service, name string) (*ap
 	var err error
 	if service == nil {
 		var conn app.Connection
-		if conn, err = app.Connect(ctx, p.opts.Store, name, p.opts.Version); err == nil {
+		if conn, err = app.Connect(ctx, p.opts.Store, p.opts.Clock, name, p.opts.Version); err == nil {
 			service = app.New(conn, p.opts.Clock)
 		}
 	}

@@ -45,8 +45,9 @@ func newEnvAt(t *testing.T, fake *fakejellyfin.Server, url string) *env {
 	t.Helper()
 	e := &env{fake: fake, clock: fakeclock.New(start), admin: fake.AddUser("alex", "pw", true)}
 	fake.AddUser("root", "pw", true) // So that admins can be demoted, as on a real server.
+	fake.SetClock(e.clock.Now)
 	var err error
-	e.conn, err = connect(t.Context(), config.Server{Name: "home", URL: url, ServerID: fake.Info().ID, DeviceID: "test"},
+	e.conn, err = connect(t.Context(), e.clock, config.Server{Name: "home", URL: url, ServerID: fake.Info().ID, DeviceID: "test"},
 		core.Credential{Kind: core.CredentialUserToken, Token: fake.AddSession(e.admin, "cli").Token}, "v1")
 	if err != nil {
 		t.Fatal(err)

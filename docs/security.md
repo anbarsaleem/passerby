@@ -134,10 +134,9 @@ jellyttl then refuses to create guests while the service is not healthy, and the
 shows that a service runs there and that its last look went well, but not which server it looks after. The service can also
 report trouble to [Discord or Slack](../examples/README.md#notices), but it cannot report that it is not running.
 
-**The clock.** `serve` and `reap` compare their clock with the time in the server's answers. From 1 minute of difference
-they warn. From 5 minutes they change nobody until the clocks agree, as a wrong clock could remove guests too early. If the
-answers have no time, because a proxy removes it, they warn and go on. `create` and `extend` use the clock of the computer
-you run them on and do not compare it.
+**The clock.** `serve`, `reap`, `create` and `extend` compare their clock with the time in the server's answers. From 1 minute of difference
+they warn. From 5 minutes they change nobody until the clocks agree, as a wrong clock could remove guests too early or give them
+the wrong end. If the answers have no time, because a proxy removes it, they warn and go on.
 
 ## What Jellyfin leaves open
 

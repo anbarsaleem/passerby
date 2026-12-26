@@ -57,7 +57,7 @@ func TestConnectReturnsAReadyClient(t *testing.T) {
 		"home": {"home", core.Identity{UserID: admin, UserName: "alex"}},
 		"key":  {"key", core.Identity{IsAPIKey: true}},
 	} {
-		conn, err := Connect(t.Context(), store, name, "v1")
+		conn, err := Connect(t.Context(), store, core.RealClock{}, name, "v1")
 		if err != nil {
 			t.Fatalf("%q: %v", name, err)
 		}
@@ -90,7 +90,7 @@ func TestConnectNeverSendsTheTokenToAnotherServer(t *testing.T) {
 
 	store := openStore(t)
 	save(t, store, "home", other.URL, "expected", core.CredentialUserToken, core.NewSecret(token))
-	conn, err := Connect(t.Context(), store, "home", "v1")
+	conn, err := Connect(t.Context(), store, core.RealClock{}, "home", "v1")
 	if !errors.Is(err, core.ErrServerMismatch) || conn.Client != nil {
 		t.Errorf("got %v, %v", conn.Client, err)
 	}
@@ -107,7 +107,7 @@ func TestConnectErrors(t *testing.T) {
 	guest := fake.AddUser("sam", "pw", false)
 	id := fake.Info().ID
 	store := openStore(t)
-	if _, err := Connect(t.Context(), store, "", "v1"); !errors.Is(err, config.ErrNoDefault) {
+	if _, err := Connect(t.Context(), store, core.RealClock{}, "", "v1"); !errors.Is(err, config.ErrNoDefault) {
 		t.Errorf("no default: %v", err)
 	}
 	save(t, store, "guest", fake.URL(), id, core.CredentialUserToken, fake.AddSession(guest, "tv").Token)
@@ -120,7 +120,7 @@ func TestConnectErrors(t *testing.T) {
 		"down":    core.ErrUnavailable,
 		"nobody":  config.ErrUnknownServer,
 	} {
-		conn, err := Connect(t.Context(), store, name, "v1")
+		conn, err := Connect(t.Context(), store, core.RealClock{}, name, "v1")
 		if !errors.Is(err, want) || conn.Client != nil {
 			t.Errorf("%s: got %v, want %v", name, err, want)
 		}
@@ -138,7 +138,7 @@ func TestConnectWithoutACredentialContactsNobody(t *testing.T) {
 	if err := os.Remove(filepath.Join(dir, "credentials.json")); err != nil {
 		t.Fatal(err)
 	}
-	if _, err := Connect(t.Context(), store, "home", "v1"); !errors.Is(err, config.ErrNoCredential) {
+	if _, err := Connect(t.Context(), store, core.RealClock{}, "home", "v1"); !errors.Is(err, config.ErrNoCredential) {
 		t.Errorf("got %v", err)
 	}
 	if n := len(fake.Requests()); n != 0 {

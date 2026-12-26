@@ -127,6 +127,9 @@ func (s *Service) plan(ctx context.Context, req CreateRequest) (plan, error) {
 	if _, err := p.apply(samplePolicy()); err != nil {
 		return plan{}, InputError{err}
 	}
+	if p.warnings, err = s.checkClock(); err != nil {
+		return plan{}, err
+	}
 
 	s.progress("Checking the server")
 	identity, err := s.client.VerifyAdmin(ctx)
