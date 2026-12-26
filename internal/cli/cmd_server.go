@@ -371,13 +371,9 @@ func whoamiCommand(deps *Deps) *cobra.Command {
 		Short: "Show the server and the account in use",
 		Args:  usageArgs(cobra.NoArgs),
 		RunE: func(cmd *cobra.Command, _ []string) error {
-			store, err := config.Open(deps.Getenv)
+			conn, err := connect(cmd.Context(), deps, name)
 			if err != nil {
 				return err
-			}
-			conn, err := app.Connect(cmd.Context(), store, name, deps.Version.Version)
-			if err != nil {
-				return connectHint(err, store, name)
 			}
 			info, err := conn.Client.ServerInfo(cmd.Context())
 			if err != nil {
@@ -403,7 +399,7 @@ func whoamiCommand(deps *Deps) *cobra.Command {
 		},
 	}
 	cmd.Flags().BoolVar(&asJSON, "json", false, "print JSON")
-	cmd.Flags().StringVar(&name, "server", "", "use this saved server instead of the default")
+	serverFlag(cmd, &name)
 	return cmd
 }
 

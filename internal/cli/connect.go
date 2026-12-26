@@ -1,12 +1,34 @@
 package cli
 
 import (
+	"context"
 	"errors"
 	"fmt"
 
+	"github.com/spf13/cobra"
+
+	"github.com/anbarsaleem/jellyttl/internal/app"
 	"github.com/anbarsaleem/jellyttl/internal/config"
 	"github.com/anbarsaleem/jellyttl/internal/core"
 )
+
+// serverFlag adds --server, whose value goes to connect.
+func serverFlag(cmd *cobra.Command, name *string) {
+	cmd.Flags().StringVar(name, "server", "", "saved server to use instead of the default one")
+}
+
+// connect reaches a saved server, or the default one if name is empty.
+func connect(ctx context.Context, deps *Deps, name string) (app.Connection, error) {
+	store, err := config.Open(deps.Getenv)
+	if err != nil {
+		return app.Connection{}, err
+	}
+	conn, err := app.Connect(ctx, store, name, deps.Version.Version)
+	if err != nil {
+		return app.Connection{}, connectHint(err, store, name)
+	}
+	return conn, nil
+}
 
 // connectHint adds the command that solves a failed app.Connect, if there is one.
 // name is what was given to Connect.
