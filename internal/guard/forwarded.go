@@ -7,6 +7,9 @@ import (
 	"strings"
 )
 
+// sharedAddresses is the carrier-grade NAT range, also used by mesh VPNs.
+var sharedAddresses = netip.MustParsePrefix("100.64.0.0/10")
+
 // ParseTrusted reads addresses and networks separated by commas.
 func ParseTrusted(list string) ([]netip.Prefix, error) {
 	var out []netip.Prefix
@@ -35,6 +38,24 @@ func (g *Guard) trusts(a netip.Addr) bool {
 		}
 	}
 	return false
+}
+
+// noticeProxy warns once about what looks like a proxy that was left out of the
+// trusted ones.
+func (g *Guard) noticeProxy(r *http.Request) {
+	peer := peerAddr(r)
+	if r.Header["X-Forwarded-For"] == nil || !isPrivate(peer) || g.trusts(peer) {
+		return
+	}
+	g.untrusted.Do(func() {
+		g.log.log.Warn("a request with X-Forwarded-For came from a private address that is not trusted; if this is your proxy, "+
+			"add it to --guard-trusted-proxies or JELLYTTL_GUARD_TRUSTED_PROXIES, or Jellyfin takes everyone for a local user",
+			"address", peer.String())
+	})
+}
+
+func isPrivate(a netip.Addr) bool {
+	return a.IsLoopback() || a.IsPrivate() || a.IsLinkLocalUnicast() || sharedAddresses.Contains(a)
 }
 
 // clientAddr is the last address that a trusted proxy vouches for.

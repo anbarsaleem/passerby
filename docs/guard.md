@@ -11,7 +11,7 @@ jellyttl serve --guard-listen 127.0.0.1:8097 --guard-trusted-proxies 192.0.2.10
 | Flag | Variable | Meaning |
 | --- | --- | --- |
 | `--guard-listen` | `JELLYTTL_GUARD_LISTEN` | Address the guard listens on. Without it, the guard is off. |
-| `--guard-trusted-proxies` | `JELLYTTL_GUARD_TRUSTED_PROXIES` | Addresses or networks, separated by commas, of the proxies in front of it. |
+| `--guard-trusted-proxies` | `JELLYTTL_GUARD_TRUSTED_PROXIES` | Addresses or networks, separated by commas, of the proxies in front of it. [Needed with every proxy](#name-your-proxy). |
 
 Requests go from your reverse proxy to the guard, and from there to the server that `serve` uses. The guard speaks plain HTTP/1.1:
 leave TLS and HTTP/2 to the proxy in front, and do not open the guard's port to the internet.
@@ -31,20 +31,24 @@ For everyone:
 
 For temporary users only:
 
+- None of the addresses above and below once their time is over, even if jellyttl could not remove or disable them. They get status
+  401. A damaged marker has no end, but its user keeps the limits of a temporary user.
 - No `/Items/{id}/File` and `/Items/{id}/Download`.
 - No library scans and no reports of changed files.
 - No public playlists.
 - No reading of other users' accounts and of the server's settings. `/System/Configuration/encoding` stays open, because the web
   client needs it to show some subtitles, and so does `/System/Info`, which the web client's settings page needs.
 
-If the guard cannot ask Jellyfin, it refuses these requests with status 502 or 503.
+If the guard cannot ask Jellyfin, it refuses these requests with status 502 or 503. It also answers 503 instead of asking when 64
+questions to Jellyfin are open already, or 16 for one client address (one /64 network with IPv6).
 
 ## What it does not close
 
 - **Images.** Players load posters and backdrops without a token, so these stay open to anyone who knows the address.
 - **The way past the guard.** Whoever reaches Jellyfin's own port is not stopped. Let only the guard and your own network reach it.
 - **Recording.** Whatever a guest can play, they can also record.
-- **The first seconds.** The guard remembers a permission for 5 seconds, so a player can go on for that long after a user is gone.
+- **The first seconds.** The guard remembers a permission for 5 seconds, so a player can go on for that long after a user is
+  removed early. The end of a temporary user's time counts at once.
 - **Requests that are already running.** A film that is being sent as one file is sent to its end. HLS stops at the next part.
 - **Plugins.** Media that a plugin serves at an address of its own is not known to the guard.
 - **Play session IDs.** With the random ID of someone else's running playback, a signed-in user could reach that film.
@@ -66,15 +70,31 @@ Jellyfin. It reads this list only when it starts, and with an empty list it igno
 users seem to come from the guard: limits on remote access do not work, and Jellyfin's log and session list show the wrong address.
 
 The guard passes on exactly one address, so Jellyfin does not need to know the proxies in front of the guard. The guard in turn
-must know them: list them in `--guard-trusted-proxies`. From all others it replaces the `X-Forwarded-*` headers. Use the narrowest
-list you can, as everyone on it can claim to be any address.
+must know them, as the next section says.
 
 If Jellyfin has a base URL such as `/jellyfin`, it must be part of the server's address in jellyttl, and the proxy must not remove it.
 
 The address that jellyttl uses must lead to Jellyfin itself and not to your public name. Otherwise the guard would send requests
 to itself. It notices this and answers with status 508.
 
+## Name your proxy
+
+**Always list the proxy in front of the guard in `--guard-trusted-proxies`.** The guard replaces the `X-Forwarded-*` headers of
+everyone else. Without the flag, each request from the internet reaches Jellyfin with the private address of your proxy, so Jellyfin
+takes everybody for a local user: users without remote access can sign in from outside, and features meant for the local network
+are open to all. The per-address limit above then also counts all users as one.
+
+Give the address **from which the proxy connects** to the guard, and use the narrowest list you can, as everyone on it can claim to
+be any address. If the guard gets `X-Forwarded-For` from a private address that is not on the list, it logs a warning once, with
+that address. Afterwards, check in Jellyfin's Dashboard that a device outside your network shows its public address.
+
 ## Behind nginx
+
+With nginx on the same machine:
+
+```sh
+jellyttl serve --guard-listen 127.0.0.1:8097 --guard-trusted-proxies 127.0.0.1
+```
 
 ```nginx
 map $http_upgrade $connection_upgrade {
@@ -107,6 +127,12 @@ Do not cache media in nginx: a cached answer would not be checked.
 
 ## Behind Caddy
 
+With Caddy on the same machine:
+
+```sh
+jellyttl serve --guard-listen 127.0.0.1:8097 --guard-trusted-proxies 127.0.0.1
+```
+
 ```caddyfile
 jellyfin.example.com {
     reverse_proxy 127.0.0.1:8097
@@ -114,6 +140,12 @@ jellyfin.example.com {
 ```
 
 ## Behind Traefik
+
+With Traefik in a container network, here 192.0.2.0/24:
+
+```sh
+jellyttl serve --guard-listen 0.0.0.0:8097 --guard-trusted-proxies 192.0.2.0/24
+```
 
 ```yaml
 http:
@@ -140,7 +172,9 @@ Listen on all addresses inside the container, and do not publish the port if the
       JELLYTTL_GUARD_TRUSTED_PROXIES: 192.0.2.0/24   # the network of the proxy's container
 ```
 
-The 128 MB memory limit in `examples/compose.yaml` is enough, as the guard does not collect answers.
+The 128 MB memory limit in `examples/compose.yaml` is enough: the guard passes films on without collecting them, and
+the requests of temporary users that change a playlist, which it has to read first, are limited to 128 KB each, 4 at the same time
+for one client address and 16 in all. Beyond that it answers with status 413 or 503.
 
 ## Check that it works
 

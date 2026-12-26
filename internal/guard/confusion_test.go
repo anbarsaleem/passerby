@@ -247,3 +247,37 @@ func TestForwardedHeaders(t *testing.T) {
 		}
 	}
 }
+
+func TestProxyIsNotTrusted(t *testing.T) {
+	for _, x := range []struct {
+		trusted, peer string
+		forwarded     bool
+		lines         int
+	}{
+		{"", "127.0.0.1:1", true, 1}, {"192.0.2.10", "10.0.0.2:1", true, 1}, {"", "[fd00::2]:1", true, 1}, {"", "100.64.0.1:1", true, 1},
+		{"", "[::ffff:192.168.0.2]:1", true, 1}, {"10.0.0.0/8", "10.0.0.2:1", true, 0}, {"", "10.0.0.2:1", false, 0}, {"", "203.0.113.1:1", true, 0},
+	} {
+		e := newEnv(t, options{trusted: x.trusted})
+		for range 3 {
+			r, err := http.NewRequest("GET", "/", nil)
+			if err != nil {
+				t.Fatal(err)
+			}
+			r.RemoteAddr = x.peer
+			if x.forwarded {
+				r.Header.Set("X-Forwarded-For", "203.0.113.77")
+			}
+			e.guard.noticeProxy(r)
+		}
+		text := e.log.String()
+		if strings.Count(text, "\n") != x.lines || strings.Contains(text, "203.0.113.77") ||
+			x.lines > 0 && !strings.Contains(text, "--guard-trusted-proxies") {
+			t.Errorf("%+v: %s", x, text)
+		}
+	}
+	e := newEnv(t, options{})
+	e.send("GET", "/web/index.html", http.Header{"X-Forwarded-For": {"203.0.113.77"}}, "")
+	if !strings.Contains(e.log.String(), "address=127.0.0.1") {
+		t.Errorf("log: %s", e.log)
+	}
+}

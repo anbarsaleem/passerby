@@ -63,6 +63,7 @@ type Guard struct {
 	callers   *cache[caller]
 	items     *cache[item]
 	playlists *limiter
+	untrusted sync.Once // For the warning about a proxy.
 }
 
 // New does not contact the server.
@@ -120,6 +121,7 @@ func (g *Guard) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 		// differently, so nothing that follows on this connection is taken for a request.
 		w.Header().Set("Connection", "close")
 	}
+	g.noticeProxy(r)
 	if no := g.check(w, r); no != nil {
 		g.refuse(w, r, no)
 		return
