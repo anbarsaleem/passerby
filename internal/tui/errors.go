@@ -22,7 +22,7 @@ func explain(err error) string {
 		return sentence(core.SanitizeTextLimit(err.Error(), maxResultText)) // Who and where.
 	}
 	text := core.SanitizeTextLimit(err.Error(), maxErrorText)
-	if leavesToken(err) {
+	if leavesToken(err) || leavesCode(err) {
 		return sentence(text) // Says what to do, so nothing may be left out.
 	}
 	_, unhealthy := errors.AsType[app.HealthError](err)

@@ -432,7 +432,7 @@ func (j *jobs) signIn(work func() (app.SignedIn, error)) (app.SignedIn, error) {
 	j.mu.Lock()
 	defer j.mu.Unlock()
 	j.signIns--
-	if j.ctx.Err() != nil && leavesToken(err) {
+	if j.ctx.Err() != nil && (leavesToken(err) || leavesCode(err)) {
 		j.notes = append(j.notes, core.SanitizeTextLimit(err.Error(), maxErrorText))
 	}
 	return result, err
@@ -478,6 +478,9 @@ func (j *jobs) leftovers() []string {
 	}
 	return notes
 }
+
+// leavesCode is true if a code that nobody has approved yet still works.
+func leavesCode(err error) bool { return errors.Is(err, app.ErrCodeStillOpen) }
 
 func leavesToken(err error) bool {
 	return errors.Is(err, app.ErrStillSignedIn) || errors.Is(err, core.ErrOutcomeUnknown)

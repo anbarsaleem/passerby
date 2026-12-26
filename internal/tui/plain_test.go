@@ -247,3 +247,19 @@ func TestPlainHealthAddress(t *testing.T) {
 	contains(t, text, usualHealth, "must start with http", "HTTP status 404", "The health address is saved.", "The health address was removed.",
 		"Saved now: "+closed.URL, "NOT REACHABLE", "Type c to set it up.")
 }
+
+func TestPlainCancellingAnOpenCode(t *testing.T) {
+	d := newDriver(t)
+	ctx, cancel := context.WithCancel(t.Context())
+	out := &output{seen: func(text string) {
+		if strings.Contains(text, "Your Quick Connect code is") {
+			cancel()
+		}
+	}}
+	ask := &script{answers: []string{d.fake.URL(), "attic", "", "1"}}
+	err := RunPlain(ctx, Options{Store: d.store, Clock: d.clock, Version: "v1", Out: out}, ask)
+	if !errors.Is(err, context.Canceled) {
+		t.Errorf("error %v", err)
+	}
+	contains(t, out.b.String(), "Do not approve the Quick Connect code any more")
+}

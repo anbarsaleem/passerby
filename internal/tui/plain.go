@@ -384,6 +384,11 @@ func (p plain) signIn(ctx context.Context, flow *app.SignInFlow) error {
 			})
 		case errors.Is(err, ErrNoMoreInput):
 			return err
+		case ctx.Err() != nil && leavesCode(err):
+			if err := p.say("%s", explain(err)); err != nil {
+				return err
+			}
+			return ctx.Err()
 		case ctx.Err() != nil && !leavesToken(err):
 			return ctx.Err()
 		}
