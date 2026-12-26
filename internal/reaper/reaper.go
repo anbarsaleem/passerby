@@ -18,6 +18,9 @@ const (
 	defaultInterval = 15 * time.Second
 	// stopGrace is how long a change in flight may still take after ctx ends.
 	stopGrace = 5 * time.Second
+	// removeLimit bounds all deletions of a pass together, so that a hanging one
+	// does not hold up the next pass.
+	removeLimit = 10 * time.Second
 	// workers lets others go ahead when the server is slow to answer for one user.
 	workers = 4
 )
@@ -45,6 +48,8 @@ type Reaper struct {
 	opts   Options
 	log    *slog.Logger
 
+	removeLimit time.Duration // Shorter in tests.
+
 	mu   sync.Mutex
 	open map[string]problem // Already logged and not over yet.
 }
@@ -57,7 +62,10 @@ func New(server Server, clock core.Clock, opts Options) *Reaper {
 	if opts.Log == nil {
 		opts.Log = slog.New(slog.DiscardHandler)
 	}
-	return &Reaper{server: server, clock: clock, opts: opts, log: opts.Log, open: map[string]problem{}}
+	return &Reaper{
+		server: server, clock: clock, opts: opts, log: opts.Log,
+		removeLimit: removeLimit, open: map[string]problem{},
+	}
 }
 
 // User names an account in a Result. Both fields are safe to print.
@@ -78,12 +86,14 @@ type Skip struct {
 // Result is what one pass did, or would do in a dry run.
 type Result struct {
 	Removed []User
-	// Disabled holds users this pass disabled and did not remove. One whose
-	// removal then failed is in Failed too.
+	// Disabled holds users this pass disabled and did not remove, and disabled
+	// users whose removal ran out of time. If the removal failed or ran out of
+	// time, they are in Failed too.
 	Disabled []User
 	Failed   []Failure
 	Skipped  []Skip
-	// Malformed holds users whose marker cannot be trusted. They are left alone.
+	// Malformed holds users whose marker cannot be trusted, or whose policy cannot
+	// be read. They are left alone.
 	Malformed []User
 	// NextExpiry is zero if no user is waiting to expire.
 	NextExpiry time.Time
@@ -131,7 +141,7 @@ func (r *Reaper) RunOnce(ctx context.Context) (Result, error) {
 		r.notify(ctx, due)
 		// Nobody keeps access while someone else's slow deletion runs.
 		each(ctx, due, r.disable)
-		each(ctx, slices.DeleteFunc(slices.Clone(due), func(t *task) bool { return !t.deletable }), r.remove)
+		r.removeAll(ctx, slices.DeleteFunc(slices.Clone(due), func(t *task) bool { return !t.deletable }))
 		r.settleMissing(ctx, due)
 	}
 	for _, t := range due {
@@ -312,8 +322,27 @@ func (r *Reaper) disable(ctx context.Context, t *task) {
 	t.deletable = m.Action == core.ActionDelete
 }
 
-func (r *Reaper) remove(ctx context.Context, t *task) {
-	u, m, ok := r.again(ctx, t)
+var errOutOfTime = errors.New("the user is disabled, but the removal ran out of time and is left for the next pass")
+
+func (r *Reaper) removeAll(ctx context.Context, tasks []*task) {
+	deadline := time.Now().Add(r.removeLimit)
+	phase, cancel := context.WithDeadline(ctx, deadline)
+	defer cancel()
+	each(phase, tasks, func(phase context.Context, t *task) { r.remove(ctx, phase, deadline, t) })
+	if phase.Err() == nil || ctx.Err() != nil {
+		return
+	}
+	for _, t := range tasks {
+		if !t.removed && t.err == nil && t.skip == "" {
+			t.disabled, t.err = true, errOutOfTime
+		}
+	}
+}
+
+// remove starts nothing once phase ends. A deletion in flight may outlive ctx,
+// but not the deadline.
+func (r *Reaper) remove(ctx, phase context.Context, deadline time.Time, t *task) {
+	u, m, ok := r.again(phase, t)
 	if !ok {
 		return
 	}
@@ -331,9 +360,14 @@ func (r *Reaper) remove(ctx context.Context, t *task) {
 	}
 	ctx, cancel := finishing(ctx)
 	defer cancel()
+	ctx, cancelDelete := context.WithDeadline(ctx, deadline)
+	defer cancelDelete()
 	// ErrNotFound is reliable here, unlike from GetUser.
 	if err := r.server.DeleteUser(ctx, u.ID); err != nil && !errors.Is(err, core.ErrNotFound) {
 		t.err = err
+		if errors.Is(ctx.Err(), context.DeadlineExceeded) {
+			t.disabled, t.err = true, errOutOfTime
+		}
 		return
 	}
 	t.removed = true

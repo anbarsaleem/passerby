@@ -6,6 +6,7 @@ import (
 	"errors"
 	"log/slog"
 	"strings"
+	"sync"
 	"sync/atomic"
 	"testing"
 	"time"
@@ -217,5 +218,32 @@ func TestStoppingIsBoundedWhenTheServerHangs(t *testing.T) {
 	}
 	if took := time.Since(began); took < stopGrace-time.Second || took > stopGrace+3*time.Second {
 		t.Errorf("stopping took %v", took)
+	}
+}
+
+func TestHangingDeletionDoesNotKeepOthersFromBeingDisabled(t *testing.T) {
+	e := newEnv(t)
+	sam := e.guest("sam", 0, core.ActionDelete)
+	kim := e.guest("kim", 5*time.Second, core.ActionDisable)
+	var once sync.Once
+	server := &hooked{Jellyfin: e.client}
+	server.deleteUser = func(ctx context.Context, _ string) error {
+		once.Do(func() { e.clock.Advance(10 * time.Second) }) // Kim expires meanwhile.
+		<-ctx.Done()
+		return ctx.Err()
+	}
+	r := New(server, e.clock, Options{})
+	r.removeLimit = 100 * time.Millisecond
+	stop := startRun(t, r)
+	for limit := time.Now().Add(5 * time.Second); !e.disabled(kim); time.Sleep(5 * time.Millisecond) {
+		if time.Now().After(limit) {
+			t.Fatal("the user who expired during the deletion still has access")
+		}
+	}
+	if err := stop(); err != nil {
+		t.Error(err)
+	}
+	if !e.disabled(sam) {
+		t.Error("the user whose deletion hangs has access")
 	}
 }

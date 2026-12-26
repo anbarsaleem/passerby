@@ -1,10 +1,12 @@
 package reaper
 
 import (
+	"bytes"
 	"context"
 	"encoding/json"
 	"errors"
 	"fmt"
+	"log/slog"
 	"strings"
 	"sync"
 	"testing"
@@ -383,4 +385,75 @@ func TestSlowUserDoesNotHoldUpTheOthers(t *testing.T) {
 	if res := e.pass(New(server, e.clock, Options{})); len(res.Disabled) != others+1 {
 		t.Errorf("got %+v", res)
 	}
+}
+
+func TestUnreadableUserDoesNotStopTheOthers(t *testing.T) {
+	e := newEnv(t)
+	broken := e.guest("broken", 0, core.ActionDelete)
+	e.guest("sam", 0, core.ActionDelete)
+	before := e.policy(broken)
+	var logged bytes.Buffer
+	server := &hooked{Jellyfin: e.client}
+	server.listUsers = func(ctx context.Context) ([]core.User, error) {
+		users, err := e.client.ListUsers(ctx)
+		for i := range users {
+			if users[i].ID == broken {
+				users[i].Policy = core.Policy{} // As the client reports it.
+			}
+		}
+		return users, err
+	}
+	r := New(server, e.clock, Options{Log: slog.New(slog.NewTextHandler(&logged, nil))})
+	removed := "sam"
+	for range 3 {
+		res := e.pass(r)
+		e.want(res, removed, "", "", "")
+		if len(res.Malformed) != 1 || res.Malformed[0].ID != broken {
+			t.Errorf("malformed: %+v", res.Malformed)
+		}
+		removed = ""
+	}
+	if e.policy(broken) != before || e.count("GET", "/Users/"+broken) != 0 {
+		t.Error("the unreadable user was touched")
+	}
+	if n := strings.Count(logged.String(), "unreadable policy"); n != 1 {
+		t.Errorf("logged %d times:\n%s", n, logged.String())
+	}
+}
+
+func TestRemovalsHaveATimeLimitTogether(t *testing.T) {
+	e := newEnv(t)
+	var names []string
+	for i := range 2 * workers { // More than can even be started.
+		names = append(names, fmt.Sprintf("guest%d", i))
+		e.guest(names[i], time.Duration(i-100)*time.Second, core.ActionDelete)
+	}
+	all := strings.Join(names, " ")
+	hang := true
+	server := &hooked{Jellyfin: e.client}
+	server.deleteUser = func(ctx context.Context, id string) error {
+		if hang {
+			<-ctx.Done()
+			return ctx.Err()
+		}
+		return e.client.DeleteUser(ctx, id)
+	}
+	r := New(server, e.clock, Options{})
+	r.removeLimit = 100 * time.Millisecond
+	for range 2 { // In the second pass they are disabled already.
+		began := time.Now()
+		res := e.pass(r)
+		if took := time.Since(began); took > 3*time.Second {
+			t.Errorf("the pass took %v", took)
+		}
+		e.want(res, "", all, all, "")
+		for _, f := range res.Failed {
+			if !errors.Is(f.Err, errOutOfTime) {
+				t.Errorf("%s: %v", f.Name, f.Err)
+			}
+		}
+	}
+	hang = false
+	r.removeLimit = removeLimit
+	e.want(e.pass(r), all, "", "", "")
 }

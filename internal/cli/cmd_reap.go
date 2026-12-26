@@ -42,7 +42,7 @@ func reapCommands(deps *Deps) []*cobra.Command {
 				return err
 			}
 			if n := len(res.Failed); n > 0 {
-				return fmt.Errorf("could not end the access of %d expired user(s)", n)
+				return fmt.Errorf("could not finish with %d expired user(s)", n)
 			}
 			return printErr
 		},
@@ -77,7 +77,7 @@ func printReap(w io.Writer, res reaper.Result, dryRun bool) error {
 		line("skipped", s.User, s.Reason)
 	}
 	for _, u := range res.Malformed {
-		line("left alone", u, "its marker is malformed")
+		line("left alone", u, "its marker is malformed or its policy cannot be read")
 	}
 	fmt.Fprintf(&b, "%d %s, %d %s, %d failed, %d skipped, %d malformed\n", len(res.Removed), removed,
 		len(res.Disabled), disabled, len(res.Failed), len(res.Skipped), len(res.Malformed))

@@ -54,10 +54,10 @@ func (r *Reaper) report(current map[string]problem, complete bool) {
 func (r *Reaper) reportResult(res Result, complete bool) {
 	current := map[string]problem{}
 	for _, u := range res.Malformed {
-		current["malformed "+u.ID] = problem{text: "user has a malformed marker and is left alone", user: &u}
+		current["malformed "+u.ID] = problem{text: "user has a malformed marker or an unreadable policy and is left alone", user: &u}
 	}
 	for _, f := range res.Failed {
-		current["failed "+f.ID] = problem{text: "cannot end the access of expired user, will keep trying", user: &f.User, err: f.Err}
+		current["failed "+f.ID] = problem{text: "cannot finish with expired user, will keep trying", user: &f.User, err: f.Err}
 	}
 	for _, s := range res.Skipped {
 		if s.Reason == errAdmin.Error() {
