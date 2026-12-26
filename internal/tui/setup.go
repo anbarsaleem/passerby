@@ -352,6 +352,7 @@ func (s *setup) answered(value any) tea.Cmd {
 			return nil
 		}
 		s.pending = value.pending
+		s.u.jobs.codeShown()
 		flow, pending := s.flow, value.pending
 		return s.signIn(func(ctx context.Context) (app.SignedIn, error) { return flow.FinishQuickConnect(ctx, pending) })
 	case signInEnded:

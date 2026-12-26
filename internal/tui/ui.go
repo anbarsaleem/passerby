@@ -405,8 +405,10 @@ type jobs struct {
 	mu      sync.Mutex
 	group   sync.WaitGroup
 	signIns int
-	tasks   []*task
-	notes   []string
+	// openCode is true from showing a code until a request waits for its approval.
+	openCode bool
+	tasks    []*task
+	notes    []string
 }
 
 // begin returns false if it is too late to start.
@@ -427,6 +429,7 @@ func (j *jobs) done() { j.group.Done() }
 func (j *jobs) signIn(work func() (app.SignedIn, error)) (app.SignedIn, error) {
 	j.mu.Lock()
 	j.signIns++
+	j.openCode = false
 	j.mu.Unlock()
 	result, err := work()
 	j.mu.Lock()
@@ -463,6 +466,12 @@ func (j *jobs) signingIn() bool {
 	return j.signIns > 0
 }
 
+func (j *jobs) codeShown() {
+	j.mu.Lock()
+	defer j.mu.Unlock()
+	j.openCode = true
+}
+
 func (j *jobs) leftovers() []string {
 	j.mu.Lock()
 	defer j.mu.Unlock()
@@ -471,6 +480,9 @@ func (j *jobs) leftovers() []string {
 		if text := t.leftover(); text != "" {
 			notes = append(notes, text)
 		}
+	}
+	if j.openCode {
+		notes = append(notes, app.ErrCodeStillOpen.Error())
 	}
 	if j.signIns > 0 {
 		return append(notes, "a sign-in was interrupted before it could be undone: "+

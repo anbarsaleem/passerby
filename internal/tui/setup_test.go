@@ -458,3 +458,25 @@ func TestAnOpenCodeIsNamed(t *testing.T) {
 		t.Errorf("notes: %q", notes)
 	}
 }
+
+// TestQuittingAsTheCodeAppears: the request that waits for the approval may not
+// have started yet, and then never does.
+func TestQuittingAsTheCodeAppears(t *testing.T) {
+	d := newDriver(t)
+	d.open(80, 24)
+	d.toMethods()
+	s, _ := d.u.top().(*setup)
+	pending, err := s.flow.StartQuickConnect(t.Context())
+	if err != nil {
+		t.Fatal(err)
+	}
+	s.step = stepCode
+	wait := s.answered(codeReady{pending, nil})
+	d.see("In plain text: " + pending.Code)
+	d.press("ctrl+c")
+	d.exec(wait)
+	d.untilEnd()
+	if notes := d.u.jobs.leftovers(); len(notes) != 1 || !strings.Contains(notes[0], "do not approve the Quick Connect code") {
+		t.Errorf("notes: %q", notes)
+	}
+}
