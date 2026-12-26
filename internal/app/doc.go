@@ -1,7 +1,7 @@
 // Package app holds the operations that the command line and the terminal UI
 // share, so that both follow the same rules.
 //
-// Planned API:
+// Connect reaches a saved server. Planned API for the rest:
 //
 //	type Service struct{ ... }
 //	func New(server core.Jellyfin, clock core.Clock) *Service
