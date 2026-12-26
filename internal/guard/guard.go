@@ -44,8 +44,10 @@ type Options struct {
 	Listen string
 	// Trusted are the proxies whose word on the client's address is taken.
 	Trusted []netip.Prefix
-	Clock   core.Clock
-	Log     *slog.Logger
+	// Grants says who may play without a token what they have started with one.
+	Grants Grants
+	Clock  core.Clock
+	Log    *slog.Logger
 }
 
 // Guard is an http.Handler. It is safe for concurrent use.
@@ -59,10 +61,19 @@ type Guard struct {
 	transport *http.Transport
 	proxy     *httputil.ReverseProxy
 	log       *limitedLog
+	clock     core.Clock
 
 	callers   *cache[caller]
 	items     *cache[item]
+	places    *places // Shared by both caches.
 	playlists *limiter
+	learning  *limiter
+	watcher   *watcher
+	grants    *grants
+	owners    *owners
+	grantMode Grants
+	own       []netip.Addr
+	noGrant   noGrantLog
 	untrusted sync.Once // For the warning about a proxy.
 }
 
@@ -89,7 +100,6 @@ func New(opts Options) (*Guard, error) {
 			return nil, errors.New("the path in the server's address is not usable")
 		}
 	}
-	checks := newLimiter(maxChecks, maxChecksEach) // Shared by both caches.
 	g := &Guard{
 		listen:    opts.Listen,
 		server:    &url.URL{Scheme: server.Scheme, Host: server.Host},
@@ -99,10 +109,18 @@ func New(opts Options) (*Guard, error) {
 		id:        rand.Text(),
 		transport: transport,
 		log:       newLimitedLog(opts.Log, opts.Clock),
-		callers:   newCache[caller](opts.Clock, checks),
-		items:     newCache[item](opts.Clock, checks),
+		clock:     opts.Clock,
+		callers:   newCache[caller](opts.Clock),
+		items:     newCache[item](opts.Clock),
+		places:    newPlaces(opts.Clock),
 		playlists: newLimiter(maxPlaylistsAtOnce, maxPlaylistsEach),
+		learning:  newLimiter(maxLearnAtOnce, maxLearnEach),
+		grants:    newGrants(opts.Clock),
+		owners:    newOwners(opts.Clock),
+		grantMode: opts.Grants,
+		own:       ownAddrs(),
 	}
+	g.watcher = newWatcher(g)
 	g.proxy = &httputil.ReverseProxy{
 		Rewrite:       g.rewrite,
 		Transport:     transport,
@@ -110,6 +128,8 @@ func New(opts Options) (*Guard, error) {
 		BufferPool:    &bufferPool{},
 		ErrorLog:      log.New(io.Discard, "", 0), // It could contain addresses with a token.
 		ErrorHandler:  g.serverFailed,
+
+		ModifyResponse: g.learn,
 	}
 	return g, nil
 }
@@ -122,15 +142,24 @@ func (g *Guard) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 		w.Header().Set("Connection", "close")
 	}
 	g.noticeProxy(r)
-	if no := g.check(w, r); no != nil {
+	p, no := g.check(w, r)
+	if no != nil {
 		g.refuse(w, r, no)
 		return
 	}
 	// Otherwise net/http makes up these two when Jellyfin has not sent them.
 	w.Header()["Content-Type"], w.Header()["Date"] = nil, nil
-	// A running answer is found here if it ever has to be cut before its end, for
-	// example because the user has expired: cancel the context of r.
-	g.proxy.ServeHTTP(w, r)
+	ctx := context.WithValue(r.Context(), passKey{}, p)
+	if p.c.valid {
+		if p.grant != nil {
+			defer g.grants.use(p.grant)()
+		}
+		var cancel context.CancelFunc
+		ctx, cancel = context.WithCancel(ctx)
+		defer cancel()
+		defer g.watcher.add(p.who, p.c, &running{http.NewResponseController(w), cancel})()
+	}
+	g.proxy.ServeHTTP(w, r.WithContext(ctx))
 }
 
 func (g *Guard) rewrite(p *httputil.ProxyRequest) {
@@ -140,6 +169,9 @@ func (g *Guard) rewrite(p *httputil.ProxyRequest) {
 	p.Out.Host = p.In.Host
 	g.setForwarded(p.Out.Header, p.In)
 	p.Out.Header.Set(loopHeader, g.id)
+	if known, _ := p.In.Context().Value(passKey{}).(*pass); known != nil && known.lesson != nothing {
+		p.Out.Header.Del("Accept-Encoding") // So that learn can read the answer.
+	}
 }
 
 func (g *Guard) refuse(w http.ResponseWriter, r *http.Request, no *refusal) {

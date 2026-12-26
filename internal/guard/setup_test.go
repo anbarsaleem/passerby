@@ -12,6 +12,7 @@ import (
 	"net/url"
 	"strings"
 	"sync"
+	"sync/atomic"
 	"testing"
 	"time"
 
@@ -26,18 +27,22 @@ var start = time.Date(2030, 1, 2, 3, 0, 0, 0, time.UTC)
 // env is a guard before a fake server. What the model takes for media is answered
 // by the test, as the fake knows few of these routes; the fake answers the rest.
 type env struct {
-	t     testing.TB
-	fake  *fakejellyfin.Server
-	front *httptest.Server // The fake server with media.
-	guard *Guard
-	url   string
-	clock *fakeclock.Clock
-	log   *syncBuffer
+	t      testing.TB
+	fake   *fakejellyfin.Server
+	front  *httptest.Server // The fake server with media.
+	toFake http.Handler
+	guard  *Guard
+	url    string
+	clock  *fakeclock.Clock
+	timers *timers
+	log    *syncBuffer
 
 	films, film, film2, hidden, channel string
 	admin, sam, guest                   core.Secret
 	guestID, samID, adminID             string
 	key                                 core.Secret
+
+	handling atomic.Int32 // Requests that the guard still works on.
 
 	mu       sync.Mutex
 	arrived  []*http.Request // Only what the guard passed on, not its checks.
@@ -49,11 +54,13 @@ type env struct {
 type options struct {
 	base    string // Such as /jellyfin.
 	trusted string
+	grants  Grants
 }
 
 func newEnv(t testing.TB, o options) *env {
 	t.Helper()
 	e := &env{t: t, fake: fakejellyfin.New(t), clock: fakeclock.New(start), log: &syncBuffer{}}
+	e.timers = &timers{Clock: e.clock, due: make(map[*noted]time.Time)}
 	e.films = e.fake.AddLibrary("Films", "movies")
 	e.film, e.film2 = e.fake.AddItem(e.films, "Film"), e.fake.AddItem(e.films, "Film 2")
 	e.hidden = e.fake.AddItem(e.fake.AddLibrary("Private", "movies"), "Secret film")
@@ -66,6 +73,7 @@ func newEnv(t testing.TB, o options) *env {
 		}
 		p.SetBool(core.FieldEnableAllFolders, false)
 		p.SetBool(core.FieldEnableLiveTvAccess, false)
+		p.SetBool(core.FieldEnableContentDownloading, false)
 		if err := p.SetList(core.FieldEnabledFolders, []string{e.films}); err != nil {
 			t.Error(err)
 		}
@@ -82,6 +90,7 @@ func newEnv(t testing.TB, o options) *env {
 		p.Out.URL.Path = strings.TrimPrefix(p.In.URL.Path, o.base)
 		p.Out.URL.RawPath = ""
 	}, ErrorHandler: func(http.ResponseWriter, *http.Request, error) { panic(http.ErrAbortHandler) }}
+	e.toFake = toFake
 	e.front = httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		check := r.Header.Get("User-Agent") == "jellyttl"
 		e.mu.Lock()
@@ -111,15 +120,21 @@ func newEnv(t testing.TB, o options) *env {
 		t.Fatal(err)
 	}
 	e.guard, err = New(Options{
-		Server: e.front.URL + o.base, Trusted: trusted, Clock: e.clock, Log: slog.New(slog.NewTextHandler(e.log, nil)),
+		Server: e.front.URL + o.base, Trusted: trusted, Grants: o.grants, Clock: e.timers, Log: slog.New(slog.NewTextHandler(e.log, nil)),
 	})
 	if err != nil {
 		t.Fatal(err)
 	}
 	server := httptest.NewUnstartedServer(e.guard)
 	server.Config = e.guard.newServer(t.Context())
+	server.Config.Handler = http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		e.handling.Add(1)
+		defer e.handling.Add(-1)
+		e.guard.ServeHTTP(w, r)
+	})
 	server.Start()
 	t.Cleanup(server.Close)
+	t.Cleanup(server.CloseClientConnections) // Close would wait for running answers.
 	t.Cleanup(e.guard.transport.CloseIdleConnections)
 	e.url = server.URL
 	t.Cleanup(func() {
@@ -202,6 +217,15 @@ func (e *env) requests() (arrived, checks []*http.Request) {
 	return append([]*http.Request(nil), e.arrived...), append([]*http.Request(nil), e.checks...)
 }
 
+func (e *env) eventually(what string, ok func() bool) {
+	e.t.Helper()
+	for deadline := time.Now().Add(5 * time.Second); !ok(); time.Sleep(time.Millisecond) {
+		if time.Now().After(deadline) {
+			e.t.Fatalf("this does not happen: %s", what)
+		}
+	}
+}
+
 func (e *env) forget() {
 	e.mu.Lock()
 	defer e.mu.Unlock()
@@ -229,4 +253,46 @@ func (b *syncBuffer) String() string {
 	b.mu.Lock()
 	defer b.mu.Unlock()
 	return b.b.String()
+}
+
+// timers notes when the guard's timers are due.
+type timers struct {
+	*fakeclock.Clock
+	mu  sync.Mutex
+	due map[*noted]time.Time
+}
+
+type noted struct {
+	core.Timer
+	all *timers
+}
+
+func (c *timers) NewTimer(d time.Duration) core.Timer {
+	t := &noted{c.Clock.NewTimer(d), c}
+	t.note(d)
+	return t
+}
+
+func (t *noted) Reset(d time.Duration) bool {
+	active := t.Timer.Reset(d)
+	t.note(d)
+	return active
+}
+
+func (t *noted) note(d time.Duration) {
+	t.all.mu.Lock()
+	defer t.all.mu.Unlock()
+	t.all.due[t] = t.all.Now().Add(d)
+}
+
+// within counts the timers that go off in the next time d.
+func (c *timers) within(d time.Duration) (n int) {
+	c.mu.Lock()
+	defer c.mu.Unlock()
+	for _, due := range c.due {
+		if now := c.Now(); due.After(now) && !due.After(now.Add(d)) {
+			n++
+		}
+	}
+	return n
 }

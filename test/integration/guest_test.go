@@ -233,7 +233,11 @@ func TestLibraryLimit(t *testing.T) {
 			x := *x
 			x.t = t
 			g, token := x.signedInGuest("limited", "--library", library)
-			if names := s.itemNames(t, token, "/UserViews"); !slices.Equal(names, []string{"Movies"}) {
+			names := s.itemNames(t, token, "/UserViews")
+			// Not a library: everyone sees it while there is a public playlist, and a
+			// deleted one, such as that of another test, can come back with a scan.
+			names = slices.DeleteFunc(names, func(name string) bool { return name == "Playlists" })
+			if !slices.Equal(names, []string{"Movies"}) {
 				t.Errorf("libraries = %q", names)
 			}
 			if names := s.itemNames(t, token, "/Items?recursive=true&includeItemTypes=Movie,Series,Season,Episode"); len(names) != 1 {

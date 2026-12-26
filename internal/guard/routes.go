@@ -11,9 +11,12 @@ const (
 	signedIn         // In a place for media, but not in our list.
 	power            // Needs an admin.
 	notGuests        // Not for temporary users.
+	download         // Temporary users need the permission and may only take what they see.
 	otherUser        // Temporary users may only ask for themselves.
 	newPlaylist      // Temporary users may not make it public.
 	oldPlaylist
+	playbackInfo // Open, but the answer says what belongs to a title.
+	openLive     // The same for a live stream.
 )
 
 // route is one line of the table. In a pattern, {item} and {source} are IDs that
@@ -24,26 +27,44 @@ type route struct {
 	pattern string
 }
 
+// grantable is false for addresses that need a sign-in from Jellyfin's side
+// anyway, and for those that cannot be tied to a title.
+func (r route) grantable() bool {
+	switch r.pattern {
+	case "/Videos/{item}/stream", "/Videos/{item}/stream.*", "/Audio/{item}/stream", "/Audio/{item}/stream.*",
+		"/Videos/{item}/{source}/Subtitles/*/*", "/Videos/{item}/{source}/Subtitles/*/*/*", "/Videos/{item}/{source}/Attachments/*",
+		livePart, liveFile:
+		return true
+	}
+	return false
+}
+
+const (
+	livePart  = "/Videos/{item}/hls/*/*"
+	liveFile  = "/LiveTv/LiveStreamFiles/*/*"
+	liveParts = "/Videos/{item}/live.m3u8" // The playlist that names them.
+)
+
 const reading = "GET HEAD"
 
 // routes were read from the controllers of Jellyfin 12.4. The first match counts.
 var routes = []route{
-	// Served without a sign-in.
+	// Jellyfin serves these without a sign-in.
 	{media, reading, "/Videos/{item}/stream"},
 	{media, reading, "/Videos/{item}/stream.*"},
 	{media, reading, "/Audio/{item}/stream"},
 	{media, reading, "/Audio/{item}/stream.*"},
-	{media, reading, "/Videos/{item}/hls/*/*"}, // Also stream.m3u8, which needs one.
+	{media, reading, livePart}, // Also stream.m3u8, which needs one.
 	{media, reading, "/Audio/{item}/hls/*/*"},
 	{media, reading, "/Videos/{item}/{source}/Subtitles/*/*"}, // Also subtitles.m3u8, which needs one.
 	{media, reading, "/Videos/{item}/{source}/Subtitles/*/*/*"},
 	{media, reading, "/Videos/{item}/{source}/Attachments/*"},
 	{live, reading, "/LiveTv/LiveRecordings/*/stream"},
-	{live, reading, "/LiveTv/LiveStreamFiles/*/*"},
+	{live, reading, liveFile},
 	// These need a sign-in, but Jellyfin does not apply library limits to all.
 	{media, reading, "/Videos/{item}/master.m3u8"},
 	{media, reading, "/Videos/{item}/main.m3u8"},
-	{media, reading, "/Videos/{item}/live.m3u8"},
+	{media, reading, liveParts},
 	{media, reading, "/Videos/{item}/hls1/*/*"},
 	{media, reading, "/Videos/{item}/Trickplay/*/*"},
 	{media, reading, "/Audio/{item}/master.m3u8"},
@@ -54,8 +75,8 @@ var routes = []route{
 	{power, "", "/System/Restart"},
 	{power, "", "/System/Shutdown"},
 
-	{notGuests, "", "/Items/*/File"},
-	{notGuests, "", "/Items/*/Download"},
+	{download, "", "/Items/{item}/File"},
+	{download, "", "/Items/{item}/Download"},
 	{notGuests, "", "/Items/*/Refresh"},
 	{notGuests, "", "/Library/Refresh"},
 	{notGuests, "", "/Library/Series/*"},
@@ -69,6 +90,8 @@ var routes = []route{
 	{open, "", "/Users/Me"},
 	{open, "", "/Users/Public"},
 	{otherUser, reading, "/Users/*"},
+	{playbackInfo, "GET HEAD POST", "/Items/{item}/PlaybackInfo"},
+	{openLive, "POST", "/LiveStreams/Open"},
 	{newPlaylist, "POST", "/Playlists"},
 	{oldPlaylist, "POST", "/Playlists/*"},
 

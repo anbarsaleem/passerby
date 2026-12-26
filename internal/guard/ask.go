@@ -28,8 +28,20 @@ type caller struct {
 	admin  bool
 	guest  bool
 	liveTV bool
+	// downloads is the permission of the policy. Only guests are held to it here.
+	downloads bool
 	// expires is zero for everyone but a guest whose marker can be read.
 	expires time.Time
+	asked   time.Time
+}
+
+// user tells users apart. An API key counts as one of its own.
+func (c caller) user(token string) string {
+	if c.key {
+		key := keyOf(token)
+		return string(key[:])
+	}
+	return c.id
 }
 
 func (c caller) approved() bool { return c.valid }
@@ -51,19 +63,49 @@ type credential struct {
 	from  netip.Addr // Some users may only sign in from the local network.
 }
 
+func callerKey(c credential) cacheKey { return keyOf(c.token, c.from.String()) }
+
 func (g *Guard) caller(ctx context.Context, c credential) (caller, error) {
-	return g.callers.get(ctx, keyOf(c.token, c.from.String()), c.from, func(ctx context.Context) (caller, error) {
-		return g.askCaller(ctx, c)
-	})
+	e, err := g.callers.begin(ctx, callerKey(c), time.Time{}, func() (func(), bool) { return g.places.take(c) },
+		func(ctx context.Context) (caller, error) { return g.askCaller(ctx, c) })
+	if err != nil {
+		return caller{}, err
+	}
+	return e.wait(ctx)
 }
 
 func (g *Guard) item(ctx context.Context, c credential, id string) (item, error) {
-	return g.items.get(ctx, keyOf(c.token, c.from.String(), id), c.from, func(ctx context.Context) (item, error) {
-		return g.askItem(ctx, c, id)
-	})
+	e, err := g.beginItem(ctx, c, id)
+	if err != nil {
+		return item{}, err
+	}
+	return e.wait(ctx)
+}
+
+// prepareItem asks without waiting, so that the answer is there sooner. The answer
+// alone permits nothing. A made-up token must not cost Jellyfin two questions.
+func (g *Guard) prepareItem(ctx context.Context, c credential, id string) {
+	if _, known := g.places.userOf(c.token); known {
+		_, _ = g.beginItem(ctx, c, id)
+	}
+}
+
+func (g *Guard) beginItem(ctx context.Context, c credential, id string) (*entry[item], error) {
+	return g.items.begin(ctx, keyOf(c.token, c.from.String(), id), time.Time{}, func() (func(), bool) { return g.places.take(c) },
+		func(ctx context.Context) (item, error) { return g.askItem(ctx, c, id) })
 }
 
 func (g *Guard) askCaller(ctx context.Context, c credential) (caller, error) {
+	asked := g.clock.Now()
+	who, err := g.whoIs(ctx, c)
+	who.asked = asked
+	if err == nil {
+		g.places.learn(c.token, who)
+	}
+	return who, err
+}
+
+func (g *Guard) whoIs(ctx context.Context, c credential) (caller, error) {
 	var user struct {
 		ID     string `json:"Id"`
 		Policy core.Policy
@@ -87,11 +129,13 @@ func (g *Guard) askCaller(ctx context.Context, c credential) (caller, error) {
 	admin, adminErr := user.Policy.IsAdministrator()
 	found, markerErr := marker.Lookup(user.Policy)
 	liveTV, liveErr := user.Policy.Bool(core.FieldEnableLiveTvAccess)
+	downloads, downloadsErr := user.Policy.Bool(core.FieldEnableContentDownloading)
 	who := caller{
-		valid:  true,
-		id:     id,
-		admin:  adminErr == nil && admin,
-		liveTV: adminErr == nil && admin || liveErr == nil && liveTV,
+		valid:     true,
+		id:        id,
+		admin:     adminErr == nil && admin,
+		downloads: downloadsErr == nil && downloads,
+		liveTV:    adminErr == nil && admin || liveErr == nil && liveTV,
 		// A damaged marker or an unreadable policy could be a guest's.
 		guest: adminErr != nil || markerErr != nil || !admin && found.State != core.MarkerNone,
 	}

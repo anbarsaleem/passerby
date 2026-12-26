@@ -3,7 +3,6 @@ package guard
 import (
 	"context"
 	"crypto/sha256"
-	"net/netip"
 	"strings"
 	"sync"
 	"time"
@@ -28,7 +27,6 @@ type answer interface{ approved() bool }
 // the same at the same time. Failures are not remembered.
 type cache[V answer] struct {
 	clock core.Clock
-	limit *limiter
 	mu    sync.Mutex
 	known map[cacheKey]*entry[V]
 }
@@ -37,46 +35,53 @@ type entry[V answer] struct {
 	done    chan struct{} // Closed when the rest is set.
 	value   V
 	err     error
+	asked   time.Time // Set from the start.
 	expires time.Time
 }
 
-func newCache[V answer](clock core.Clock, limit *limiter) *cache[V] {
-	return &cache[V]{clock: clock, limit: limit, known: make(map[cacheKey]*entry[V])}
+func newCache[V answer](clock core.Clock) *cache[V] {
+	return &cache[V]{clock: clock, known: make(map[cacheKey]*entry[V])}
 }
 
-// get calls ask in the background, because others may wait for the answer when
-// this caller has gone. ask must limit its own time. It fails with errBusy if too
-// many questions are open, and must not call get itself.
-func (c *cache[V]) get(ctx context.Context, key cacheKey, from netip.Addr, ask func(context.Context) (V, error)) (V, error) {
+// begin calls ask in the background, unless the answer is known or on its way and
+// no older than since. Others may wait for the answer when this caller has gone,
+// so ask must limit its own time. It must not call begin itself. If take gives no
+// place, begin fails with errBusy.
+func (c *cache[V]) begin(
+	ctx context.Context, key cacheKey, since time.Time, take func() (func(), bool), ask func(context.Context) (V, error),
+) (*entry[V], error) {
 	c.mu.Lock()
+	defer c.mu.Unlock()
 	e := c.known[key]
-	if e == nil || e.finished() && !c.clock.Now().Before(e.expires) {
-		release, ok := c.limit.take(from)
-		if !ok {
-			c.mu.Unlock()
-			var none V
-			return none, errBusy
-		}
-		e = &entry[V]{done: make(chan struct{})}
-		c.makeRoom()
-		c.known[key] = e
-		asked := c.clock.Now() // Whatever happens after this may be missing from the answer.
-		go func() {
-			value, err := ask(context.WithoutCancel(ctx))
-			release()
-			c.mu.Lock()
-			defer c.mu.Unlock()
-			e.value, e.err, e.expires = value, err, asked.Add(refusalAge)
-			if err == nil && value.approved() {
-				e.expires = asked.Add(approvalAge)
-			}
-			if err != nil && c.known[key] == e {
-				delete(c.known, key)
-			}
-			close(e.done)
-		}()
+	if e != nil && !e.asked.Before(since) && (!e.finished() || c.clock.Now().Before(e.expires)) {
+		return e, nil
 	}
-	c.mu.Unlock()
+	release, ok := take()
+	if !ok {
+		return nil, errBusy
+	}
+	asked := c.clock.Now() // Whatever happens after this may be missing from the answer.
+	e = &entry[V]{done: make(chan struct{}), asked: asked}
+	c.makeRoom()
+	c.known[key] = e
+	go func() {
+		value, err := ask(context.WithoutCancel(ctx))
+		release()
+		c.mu.Lock()
+		defer c.mu.Unlock()
+		e.value, e.err, e.expires = value, err, asked.Add(refusalAge)
+		if err == nil && value.approved() {
+			e.expires = asked.Add(approvalAge)
+		}
+		if err != nil && c.known[key] == e {
+			delete(c.known, key)
+		}
+		close(e.done)
+	}()
+	return e, nil
+}
+
+func (e *entry[V]) wait(ctx context.Context) (V, error) {
 	select {
 	case <-e.done:
 		return e.value, e.err

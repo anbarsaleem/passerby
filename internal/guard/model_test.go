@@ -16,6 +16,8 @@ type content struct {
 	route string
 	ids   []string // Of the items it would come from.
 	live  bool     // It comes from an open live stream.
+
+	admins bool // It is what the admin of FuzzGuard plays.
 }
 
 // openContent lists the routes of Jellyfin that serve media without a sign-in.
@@ -132,6 +134,7 @@ func model(method, uri, base string, patterns []string) *content {
 			default:
 				matches = false
 			}
+			c.admins = c.admins || i > 2 && len(want) > 3 && want[2] == "hls" && strings.HasPrefix(strings.ToLower(segments[i]), other)
 		}
 		if !matches {
 			continue
@@ -140,12 +143,16 @@ func model(method, uri, base string, patterns []string) *content {
 			return c
 		}
 		values := modelQuery(query)
+		if s := strings.Trim(strings.ToLower(first(values["playsessionid"])), " "); !c.fixed() && (s == "admins" || s == "hidden") {
+			c.admins = true
+		}
 		if params := first(values["params"]); params != "" {
 			for i, v := range strings.Split(params, ";") {
 				if i == 2 && v != "" {
 					c.ids = append(c.ids, modelID(v))
 				}
 				c.live = c.live || i == 22 && v != ""
+				c.admins = c.admins || i == 20 && (strings.EqualFold(v, "admins") || strings.EqualFold(v, "hidden"))
 			}
 		}
 		for _, name := range []string{"itemid", "mediasourceid"} {
