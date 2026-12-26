@@ -322,8 +322,8 @@ End all sign-ins of a temporary user, given by name or ID. The account, its
 password and its expiry stay, so the user can sign in again. This also helps when
 Jellyfin refuses a sign-in because too many devices are signed in.
 
-The user is disabled for a moment. If this is killed just then, the user stays
-disabled: "jellyttl unlock" finishes the job.
+The user has no access for a few seconds. If this is killed just then, it stays
+so: run "jellyttl unlock", and then this again.
 
 Usage:
   jellyttl sign-out USER [flags]

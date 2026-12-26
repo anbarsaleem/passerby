@@ -350,8 +350,8 @@ func (u userCLI) signOut() *cobra.Command {
 		Long: "End all sign-ins of a temporary user, given by name or ID. The account, its\n" +
 			"password and its expiry stay, so the user can sign in again. This also helps when\n" +
 			"Jellyfin refuses a sign-in because too many devices are signed in.\n\n" +
-			"The user is disabled for a moment. If this is killed just then, the user stays\n" +
-			"disabled: \"jellyttl unlock\" finishes the job.",
+			"The user has no access for a few seconds. If this is killed just then, it stays\n" +
+			"so: run \"jellyttl unlock\", and then this again.",
 		Args: usageArgs(cobra.ExactArgs(1)),
 		RunE: func(cmd *cobra.Command, args []string) error {
 			if err := u.canConfirm(yes); err != nil {

@@ -93,6 +93,7 @@ func (s *Service) Unlock(ctx context.Context, user string, byHand bool) (Unlocke
 	next := u.Policy
 	next.SetBool(core.FieldIsDisabled, false)
 	next.SetInt(core.FieldInvalidLoginAttemptCount, 0) // Else the next wrong password locks it again.
+	reopen(&next)
 	if err := s.client.SetPolicy(ctx, u.ID, next); err != nil {
 		return Unlocked{}, unsure(u, err)
 	}

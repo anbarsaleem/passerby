@@ -44,6 +44,66 @@ func TestSignOut(t *testing.T) {
 	}
 }
 
+// beforeWrite runs f before the nth change of a policy from now on.
+func (e *env) beforeWrite(n int, f func()) {
+	if n > 1 {
+		next := f
+		f = func() { e.beforeWrite(n-1, next) }
+	}
+	e.fake.Before("POST", "/Users/*/Policy", f)
+}
+
+// TestSignOutRevokesLateSignIns: the server revokes the tokens before it stores
+// "disabled", so a sign-in that is under way can get one that survives.
+func TestSignOutRevokesLateSignIns(t *testing.T) {
+	const schedule = `[{"DayOfWeek":"Monday","StartHour":8,"EndHour":17.5}]`
+	e := newEnv(t)
+	id := e.addGuest(t, "sam", time.Hour)
+	e.fake.EditPolicy(id, func(p *core.Policy) { p.SetRaw(schedulesField, []byte(schedule)) })
+	before := e.user(t, id)
+	e.beforeWrite(2, func() {
+		e.fake.AddSession(id, "phone")
+		e.beforeWrite(1, func() { // Enabled for a moment, and still nobody gets in.
+			if u := e.user(t, id); !isClosed(u.Policy) {
+				t.Error("the guest could sign in between the two steps")
+			}
+		})
+	})
+	if _, err := e.SignOut(t.Context(), id); err != nil {
+		t.Fatal(err)
+	}
+	if e.sessionsOf(id) != 0 || !samePolicy(before, e.user(t, id)) {
+		t.Errorf("%d sessions are left, or the policy was changed", e.sessionsOf(id))
+	}
+}
+
+// TestKilledWhileClosed: a guest without any allowed time is treated as disabled.
+func TestKilledWhileClosed(t *testing.T) {
+	e := newEnv(t)
+	id := e.addGuest(t, "sam", time.Hour)
+	before := e.user(t, id)
+	closed := func(p *core.Policy) { p.SetRaw(schedulesField, closedSchedule) }
+	e.fake.EditPolicy(id, closed)
+	if g, err := e.Show(t.Context(), id); err != nil || !g.Disabled {
+		t.Errorf("shown as %+v, %v", g, err)
+	}
+	if _, err := e.SignOut(t.Context(), id); err == nil || !strings.Contains(err.Error(), "unlock it first") {
+		t.Errorf("sign-out: %v", err)
+	}
+	if r, err := e.Unlock(t.Context(), id, true); err != nil || r.Guest.Disabled || !samePolicy(before, e.user(t, id)) {
+		t.Errorf("unlock: %+v, %v", r, err)
+	}
+
+	e.fake.EditPolicy(id, closed)
+	if r, err := e.Extend(t.Context(), id, ttlOf("1h")); err != nil || !r.StillDisabled || !r.Guest.Disabled {
+		t.Errorf("extend: %+v, %v", r, err)
+	}
+	e.fake.EditPolicy(id, func(p *core.Policy) { mark(p, start.Add(-time.Hour)) })
+	if r, err := e.Extend(t.Context(), id, ttlOf("1h")); err != nil || !r.Enabled || r.Guest.Disabled {
+		t.Errorf("extend after the end: %+v, %v", r, err)
+	}
+}
+
 func TestSignOutRefuses(t *testing.T) {
 	disabled := setBool(core.FieldIsDisabled, true)
 	for name, c := range map[string]struct {
@@ -104,7 +164,7 @@ func TestSignOutInterruptedAnywhere(t *testing.T) {
 	}
 	steps, _ := f.state()
 	for at := range steps {
-		for _, mode := range []string{"refused", "broken", "lost", "garbage", "ctrl-c before", "ctrl-c after"} {
+		for _, mode := range []string{"refused", "broken", "lost", "garbage", "swallowed", "swallows all", "ctrl-c before", "ctrl-c after"} {
 			e, f, id, other := setup(t)
 			before, otherBefore := e.user(t, id), e.user(t, other)
 			ctx, cancel := context.WithCancel(t.Context())
@@ -115,8 +175,10 @@ func TestSignOutInterruptedAnywhere(t *testing.T) {
 
 			after := e.user(t, id)
 			off, _ := after.Policy.IsDisabled()
+			off = off || isClosed(after.Policy)
+			told := strings.HasPrefix(mode, "swallow") || err != nil && strings.Contains(err.Error(), "jellyttl unlock "+id)
 			switch {
-			case off && (err == nil || !strings.Contains(err.Error(), "jellyttl unlock "+id) || errors.Is(err, context.Canceled)):
+			case off && (err == nil || !told || errors.Is(err, context.Canceled)):
 				t.Errorf("step %d, %s: the guest is disabled, and the error is %v", at, mode, err)
 			case off:
 				if _, err := e.Unlock(t.Context(), id, true); err != nil {
@@ -125,6 +187,8 @@ func TestSignOutInterruptedAnywhere(t *testing.T) {
 				if e.sessionsOf(id) != 0 {
 					t.Errorf("step %d, %s: disabled with sessions", at, mode)
 				}
+			case err != nil && e.sessionsOf(id) == 0 && !strings.Contains(err.Error(), "sign"):
+				t.Errorf("step %d, %s: %v", at, mode, err)
 			case err == nil && e.sessionsOf(id) != 0:
 				t.Errorf("step %d, %s: success, but the guest is signed in", at, mode)
 			}
@@ -147,7 +211,7 @@ func TestSignOutWhenOthersInterfere(t *testing.T) {
 	}{
 		"time over": {func(e *env, id string) { e.fake.EditPolicy(id, func(p *core.Policy) { mark(p, start) }) }, true, "its time ran out"},
 		"no marker": {func(e *env, id string) { e.fake.EditPolicy(id, func(p *core.Policy) { _ = marker.Remove(p) }) }, true, "left as it is"},
-		"enabled":   {func(e *env, id string) { e.fake.EditPolicy(id, setBool(core.FieldIsDisabled, false)) }, false, ""},
+		"enabled":   {func(e *env, id string) { e.fake.EditPolicy(id, setBool(core.FieldIsDisabled, false)) }, false, "may still be signed in"},
 		"extended": {func(e *env, id string) {
 			e.fake.EditPolicy(id, func(p *core.Policy) { mark(p, start.Add(2*time.Hour)) })
 		},
@@ -180,10 +244,8 @@ func TestSignOutWhenOthersInterfere(t *testing.T) {
 	// Disabled by someone else right after it was enabled: that must stay.
 	e = newEnv(t)
 	id = e.addGuest(t, "sam", time.Hour)
-	e.fake.Before("POST", "/Users/*/Policy", func() {
-		e.fake.Before("POST", "/Users/*/Policy", func() {
-			e.fake.Before("GET", "/Users/"+id, func() { e.fake.EditPolicy(id, setBool(core.FieldIsDisabled, true)) })
-		})
+	e.beforeWrite(4, func() {
+		e.fake.Before("GET", "/Users/"+id, func() { e.fake.EditPolicy(id, setBool(core.FieldIsDisabled, true)) })
 	})
 	_, err := e.SignOut(t.Context(), id)
 	if off, _ := e.user(t, id).Policy.IsDisabled(); !off || err == nil || !strings.Contains(err.Error(), "disabled again") {

@@ -55,6 +55,7 @@ func (s *Service) Extend(ctx context.Context, user string, limit TimeLimit) (Ext
 	if err != nil {
 		return Extended{}, err
 	}
+	disabled = disabled || isClosed(u.Policy)
 	now = s.clock.Now()
 	result := Extended{Previous: m.Expires, Enabled: disabled && m.Expired(now), Warnings: warnings}
 	result.StillDisabled = disabled && !result.Enabled
@@ -65,6 +66,7 @@ func (s *Service) Extend(ctx context.Context, user string, limit TimeLimit) (Ext
 	next.SetBool(core.FieldIsDisabled, result.StillDisabled)
 	if result.Enabled {
 		next.SetInt(core.FieldInvalidLoginAttemptCount, 0) // Else the next wrong password could lock the user.
+		reopen(&next)
 	}
 	if err := marker.Set(&next, m); err != nil {
 		return Extended{}, err

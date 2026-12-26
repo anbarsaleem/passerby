@@ -247,7 +247,7 @@ func TestSigningOut(t *testing.T) {
 	}
 	open()
 	d.press("y")
-	d.see("Done. All devices are signed out.")
+	d.hurry("the end", func() bool { return strings.Contains(d.flat(), "Done. All devices are signed out.") })
 	d.see("These devices were signed out: - Living room")
 	if sam, all := sessions(); sam != 0 || all != 1 || d.isDisabled(id) {
 		t.Errorf("%d of %d sessions, disabled %v", sam, all, d.isDisabled(id))
@@ -256,7 +256,7 @@ func TestSigningOut(t *testing.T) {
 		t.Error(err)
 	}
 	d.press("enter")
-	d.see("> sam 1h active")
+	d.see("> sam 59m")
 
 	// It fails halfway.
 	open()
@@ -266,7 +266,7 @@ func TestSigningOut(t *testing.T) {
 		}
 	})
 	d.press("y")
-	d.hurry("the end", func() bool { return strings.Contains(d.flat(), "unlock it if it is disabled") })
+	d.hurry("the end", func() bool { return strings.Contains(d.flat(), "Unlock it if it is disabled, then sign it out again") })
 	d.seeNot("Nothing was changed")
 	d.seeNot("jellyttl unlock")
 	d.press("enter")
@@ -283,7 +283,19 @@ func TestSigningOut(t *testing.T) {
 
 	// The same with plain questions.
 	d.fake.AddSession(id, "Kitchen")
+	ended := make(chan struct{})
+	go func() {
+		for {
+			select {
+			case <-ended:
+				return
+			case <-time.After(10 * time.Millisecond):
+				d.clock.Advance(100 * time.Millisecond)
+			}
+		}
+	}()
 	text, err := d.plain(t.Context(), "o", "1", "no", "o", "1", "yes", "q")
+	close(ended)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -307,7 +319,7 @@ func TestCancellingASignOutFinishesIt(t *testing.T) {
 	d.press("esc")
 	d.see("so jellyttl finishes it")
 	release()
-	d.see("Done. All devices are signed out.")
+	d.hurry("the end", func() bool { return strings.Contains(d.flat(), "Done. All devices are signed out.") })
 	if d.isDisabled(id) {
 		t.Error("the guest was left disabled")
 	}

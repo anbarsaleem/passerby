@@ -55,6 +55,9 @@ func newFront(t *testing.T, fake *fakejellyfin.Server) *front {
 		if f.count == f.at {
 			mode = f.mode
 		}
+		if f.mode == "swallows all" && f.at >= 0 && f.count >= f.at {
+			mode = "swallowed"
+		}
 		f.count++
 		cancel := f.cancel
 		f.mu.Unlock()
@@ -73,6 +76,12 @@ func newFront(t *testing.T, fake *fakejellyfin.Server) *front {
 		case "garbage":
 			carryOut()
 			_, _ = w.Write([]byte(`{"Id":7}`))
+		case "swallowed": // Like a broken proxy: a good answer for a change that was not made.
+			if r.Method == http.MethodGet {
+				proxy.ServeHTTP(w, r)
+				return
+			}
+			w.WriteHeader(http.StatusNoContent)
 		case "ctrl-c before":
 			cancel()
 			panic(http.ErrAbortHandler)

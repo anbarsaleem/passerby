@@ -343,7 +343,7 @@ func (s *guestAction) view(width, height int) string {
 	case working:
 		switch {
 		case s.cancelled && s.kind == signingOut:
-			p.text("Stopping halfway would leave the user disabled, so jellyttl finishes it if it has begun.")
+			p.text("Stopping halfway would leave the user without access, so jellyttl finishes it if it has begun.")
 		case s.cancelled:
 			p.text("Cancelling. Waiting for the server, to know whether the user was changed.")
 		case s.kind == extending:

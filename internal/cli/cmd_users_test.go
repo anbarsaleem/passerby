@@ -278,6 +278,13 @@ func TestSignOutAsksFirst(t *testing.T) {
 		!strings.Contains(said, "needs the password") || strings.Contains(said, "\x1b") {
 		t.Errorf("prompt: %q", said)
 	}
+	clock, _ := e.deps.Clock.(*fakeclock.Clock)
+	go func() { // Two sign-outs that work, and one that tries three times.
+		for range 4 {
+			clock.WaitForTimers(t, 1)
+			clock.Advance(time.Second)
+		}
+	}()
 	if code := e.run(t.Context(), "yes\n", "sign-out", "sam"); code != ExitOK || signedIn() != 0 || !strings.Contains(e.out.String(), "The password still works.") {
 		t.Errorf("yes: code %d, %d sessions, %s", code, signedIn(), e.out.String())
 	}
@@ -293,13 +300,6 @@ func TestSignOutAsksFirst(t *testing.T) {
 			e.fake.Fail("GET", "/Users/*", 502)
 		}
 	})
-	clock, _ := e.deps.Clock.(*fakeclock.Clock)
-	go func() {
-		for range 2 {
-			clock.WaitForTimers(t, 1)
-			clock.Advance(time.Second)
-		}
-	}()
 	if code := e.run(t.Context(), "", "sign-out", "sam", "--yes"); code != ExitFailure || !strings.Contains(e.err.String(), "jellyttl unlock "+id) {
 		t.Errorf("interrupted: code %d, %s", code, e.err.String())
 	}

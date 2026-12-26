@@ -264,6 +264,15 @@ func (p *Policy) SetList(f ListField, items []string) error {
 	return nil
 }
 
+// Raw returns a field that has no type here, as the server sent it.
+func (p Policy) Raw(name string) (json.RawMessage, bool) {
+	raw, ok := p.fields[name]
+	return bytes.Clone(raw), ok
+}
+
+// SetRaw sets such a field. The value must be valid JSON.
+func (p *Policy) SetRaw(name string, value json.RawMessage) { p.set(name, bytes.Clone(value)) }
+
 func (p *Policy) set(name string, value json.RawMessage) {
 	fields := maps.Clone(p.fields)
 	if fields == nil {

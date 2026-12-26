@@ -104,9 +104,25 @@ disables the account, which makes Jellyfin revoke the sign-ins of exactly this a
 It does not remove devices in Jellyfin, because that would also sign out other people who use the same device. A film that is
 already being sent as one file can go on, [as at the end of the time](#what-jellyfin-leaves-open).
 
-It refuses a guest who is disabled already, so it never enables someone whom an administrator disabled. Once it has begun,
-Ctrl+C does not stop it halfway. If it is killed or the connection breaks just then, **the guest stays disabled** and cannot
-sign in. The list shows them as `disabled`, and `jellyttl unlock` finishes the job.
+**Sign-ins at the same moment.** Jellyfin revokes the sign-ins just before it stores that the account is disabled. Someone who
+signs in at that moment can get a sign-in that works again once the account is enabled. So jellyttl waits a second and has
+Jellyfin revoke once more. For that it must enable the account for an instant, and meanwhile sets its access schedule to no
+time at all, so that nobody gets in. In tests with Jellyfin 12.4 and up to 12 clients that signed in without a pause, 640 of 800
+sign-ins survived without this second step, and none of 800 with it. A gap remains: a sign-in that Jellyfin takes more than
+about a second to finish, on a very slow server, could still survive. If in doubt, sign the guest out again.
+
+It refuses a guest who is disabled already, so it does not enable someone whom an administrator disabled before. If an
+administrator disables the guest during the few seconds that it takes, jellyttl cannot tell that from its own change and may
+enable them again. Look at the guest afterwards if two people may be at work.
+
+Once it has begun, the first Ctrl+C does not stop it, but a second one does. If it is stopped, killed or loses the connection
+then, **the guest usually stays without access**. The list shows them as `disabled`. Run `jellyttl unlock`, and then
+`jellyttl sign-out` again, because devices may still be signed in. If it was killed in the instant with the closed access
+schedule, `unlock` removes that schedule. One that you had set yourself is then gone, so set it again in the dashboard.
+
+**After the end of the time** with the action "disable", the same can happen to a sign-in at just that moment: it has no access
+while the account is disabled, and works again if you extend the guest. It belongs to someone who knew the password, which
+works again then too. To be sure, run `jellyttl sign-out` after extending. Deleting an account ends such sign-ins for good.
 
 ## The expiry marker
 

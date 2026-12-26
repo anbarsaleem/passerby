@@ -129,7 +129,7 @@ func (t *task) leftover() string {
 	case t.kind == creating:
 		return "it is not known whether " + t.user() + " was created: look for it in the Jellyfin dashboard and delete it if nobody else made it"
 	case t.kind == signingOut:
-		return "it is not known whether " + t.user() + " was signed out: open jellyttl again, and unlock the user if it is disabled"
+		return "it is not known whether " + t.user() + " was signed out: open jellyttl again, unlock the user if it is disabled, and sign it out again"
 	}
 	return "it is not known whether " + t.user() + " was changed: open jellyttl again and look at the list"
 }
