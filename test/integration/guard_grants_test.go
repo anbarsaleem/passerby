@@ -245,6 +245,91 @@ func isCut(t *testing.T, name string, body io.Reader) {
 	}
 }
 
+func socket(address string, token core.Secret) http.Header {
+	h := client(address, token)
+	h.Set("Connection", "Upgrade")
+	h.Set("Upgrade", "websocket")
+	h.Set("Sec-WebSocket-Version", "13")
+	h.Set("Sec-WebSocket-Key", base64.StdEncoding.EncodeToString(make([]byte, 16)))
+	return h
+}
+
+// TestGuardForeignSessions has an admin convert an episode that the guest may not
+// see. For its play session, Jellyfin sends the episode whatever is asked for.
+func TestGuardForeignSessions(t *testing.T) {
+	s := Start(t)
+	s.longFilm(t) // To tell the film from the episode.
+	x := startGuard(t, s)
+	_, guest := s.addGuardUser(t, "guarded thief", true)
+	size := func(base, path string, header http.Header) (int, int64) {
+		t.Helper()
+		req, _ := http.NewRequest("GET", base+path, nil)
+		req.Header = header
+		resp, err := http.DefaultTransport.RoundTrip(req)
+		if err != nil {
+			t.Fatal(err)
+		}
+		_ = resp.Body.Close()
+		return resp.StatusCode, resp.ContentLength
+	}
+	session := func(id string, token core.Secret, address string) string {
+		t.Helper()
+		var info struct{ PlaySessionID string }
+		if err := json.Unmarshal(x.want(200, "GET", "/Items/"+id+"/PlaybackInfo", client(address, token)), &info); err != nil || info.PlaySessionID == "" {
+			t.Fatalf("no play session: %v", err)
+		}
+		return info.PlaySessionID
+	}
+	convert := func(id, session string, token core.Secret, address string) {
+		t.Helper()
+		path := "/Videos/" + id + "/master.m3u8?mediaSourceId=" + id + "&deviceId=" + session + "&playSessionId=" + session +
+			"&videoCodec=h264&audioCodec=aac&videoBitrate=300000&maxWidth=160&segmentLength=3"
+		for range 2 {
+			path = x.follow(path, x.want(200, "GET", path, client(address, token)))[0]
+		}
+		x.want(200, "GET", path, client(address, token))
+	}
+	film := "/Videos/" + s.Movie + "/stream?static=true&playSessionId="
+	own := session(s.Movie, guest, home)
+	for name, id := range map[string]string{"chosen by the player": "victim123", "made by Jellyfin": session(s.Episode, s.AdminToken, elsewhere)} {
+		convert(s.Episode, id, s.AdminToken, elsewhere)
+		for _, id := range []string{id, strings.ToUpper(id)} {
+			if status, n := size(s.URL, film+id, http.Header{}); status != 200 || n <= 0 || n >= 1<<30 {
+				t.Errorf("%s: Jellyfin itself sends %d bytes with status %d, not the episode", name, n, status)
+			}
+			x.want(401, "GET", film+id, client(home, nobody))
+			x.want(403, "GET", film+id, client(home, guest))
+			x.want(401, "GET", film+id, client(home, nobody)) // Trying has not helped.
+		}
+	}
+	for _, header := range []http.Header{client(home, nobody), client(home, guest)} {
+		if status, n := size(x.url, film+own, header); status != 200 || n != 1<<30 {
+			t.Errorf("the guest's own session: status %d, %d bytes", status, n)
+		}
+	}
+}
+
+func TestGuardUpgrades(t *testing.T) {
+	s := Start(t)
+	x := startGuard(t, s)
+	_, guest := s.addGuardUser(t, "guarded upgrader", true)
+	info := "/Items/" + s.Movie + "/PlaybackInfo"
+	// Without a token, the guard leaves these to Jellyfin.
+	for _, path := range []string{info, "/LiveStreams/Open", "/socket"} {
+		if status, _ := x.send("GET", path, socket(home, nobody)); status != 401 && status != 403 && status != 405 {
+			t.Errorf("%s without a token: status %d", path, status)
+		}
+	}
+	_ = x.open(info, socket(home, guest)).Close()
+	x.clock.Advance(2 * time.Hour)
+	for _, path := range []string{info, "/LiveStreams/Open", "/socket", "/System/Info/Public"} {
+		x.want(401, "GET", path, socket(home, guest))
+	}
+	if status := s.Call(t, guest, "GET", "/Users/Me", nil, nil); status != 200 {
+		t.Errorf("Jellyfin still knows the guest: status %d", status)
+	}
+}
+
 func TestGuardCutsRunningFilms(t *testing.T) {
 	s := Start(t)
 	s.longFilm(t)
@@ -261,14 +346,6 @@ func TestGuardCutsRunningFilms(t *testing.T) {
 		t.Fatalf("setting the end: status %d", status)
 	}
 	film := "/Videos/" + s.Movie + "/stream?static=true"
-	socket := func(address string, token core.Secret) http.Header {
-		h := client(address, token)
-		h.Set("Connection", "Upgrade")
-		h.Set("Upgrade", "websocket")
-		h.Set("Sec-WebSocket-Version", "13")
-		h.Set("Sec-WebSocket-Key", base64.StdEncoding.EncodeToString(make([]byte, 16)))
-		return h
-	}
 	x.want(200, "GET", "/Items/"+s.Movie+"/PlaybackInfo", client(home, guest))
 	late := map[string]io.Reader{
 		"with a token": x.open(film, client(home, guest)), "through the grant": x.open(film, client(home, nobody)),
