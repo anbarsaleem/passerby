@@ -45,10 +45,15 @@ checked=0
 # check_published FILE LABEL
 check_published() {
 	checked=$((checked + 1))
+	label=$(printf '%s' "$2" | tr '\001-\037\177' '?')
+	printf '%s\n' "$2" >"$tmp/name"
+	if has_match "$tmp/name"; then
+		label="published file number $checked (name withheld)"
+	fi
 	prepare "$1" "$tmp/content"
-	check_file "$tmp/content" "$2"
+	check_file "$tmp/content" "$label"
 	if has_path "$tmp/content"; then
-		say "$2: has a path of the machine that built it"
+		say "$label: has a path of the machine that built it"
 		found=1
 	fi
 }

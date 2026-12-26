@@ -1,7 +1,8 @@
 # Change log
 
-What matters to users of jellyttl, newest first. The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and
-the version numbers follow [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
+What matters to users of jellyttl, newest first. The format follows
+[Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and the version numbers follow
+[Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
 ## [1.0.0]
 
@@ -9,13 +10,13 @@ The first release.
 
 ### Added
 
-- Temporary, view-only Jellyfin users with an end time, limited to the libraries you pick. Optional permissions for downloads, live
-  TV, SyncPlay, transcoding, access from outside, and changing their own settings.
+- Temporary, view-only Jellyfin users with an end time, limited to the libraries you pick. Optional permissions for
+  downloads, live TV, SyncPlay, transcoding, access from outside, and changing their own settings.
 - An interactive interface in the terminal, and one with plain questions and answers for screen readers.
 - Commands for the same, with JSON output for scripts.
 - Sign-in as an administrator with Quick Connect, a password or an API key, for more than one server.
-- `jellyttl serve`, which signs out and removes users when their time is over, with a health check and notices to Discord or Slack,
-  and `jellyttl reap` for a scheduler.
+- `jellyttl serve`, which signs out and removes users when their time is over, with a health check and notices to Discord or
+  Slack, and `jellyttl reap` for a scheduler.
 - The guard, an optional proxy in front of Jellyfin that asks for a sign-in for media.
 - Programs for Linux, macOS and Windows on amd64 and arm64, and a container image.
 

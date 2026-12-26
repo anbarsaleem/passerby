@@ -1,13 +1,14 @@
 # Contributing
 
-Thank you for helping. For more than a small fix, please open an issue first, so that nobody works for nothing. Problems with security go
-to the [private form](SECURITY.md). Everyone here follows the [code of conduct](CODE_OF_CONDUCT.md).
+Thank you for helping. For more than a small fix, please open an issue first, so that nobody works for nothing. Problems
+with security go to the [private form](SECURITY.md). Everyone here follows the [code of conduct](CODE_OF_CONDUCT.md).
 
 [docs/architecture.md](docs/architecture.md) shows how the code is organised and which rules must not be broken.
 
 ## Set up
 
-You need git, make and the Go version named in `go.mod`. Go downloads that version by itself if yours is a little older. Turn on the git hooks once per clone:
+You need git, make and the Go version named in `go.mod`. Go downloads that version by itself if yours is a little older.
+Turn on the git hooks once per clone:
 
 ```sh
 git config core.hooksPath .githooks
@@ -24,18 +25,21 @@ go install github.com/zricethezav/gitleaks/v8@v8.30.1   # optional, used by the 
 
 ## Check your change
 
-`make check` runs the linter, the tests, the vulnerability check and the licence check. CI runs the same checks. The race detector
-needs a C compiler. `make build` writes `./jellyttl`.
+`make check` runs the linter, the tests, the vulnerability check and the licence check. CI runs the same checks. The race
+detector needs a C compiler. `make build` writes `./jellyttl`.
 
 - If you change a command or its help text, run `make commands-doc`, which writes `docs/commands.md`.
-- If you change a screen on purpose, run `go test ./internal/tui -update` and look at the difference in `internal/tui/testdata`.
+- If you change a screen on purpose, run `go test ./internal/tui -update` and look at the difference in
+  `internal/tui/testdata`.
 - If users will notice the change, add a line to `CHANGELOG.md`.
-- To try the build of a release: `make release-tools` once, then `make snapshot`. It writes to `dist/` and publishes nothing.
+- To try the build of a release: `make release-tools` once, then `make snapshot`. It writes to `dist/` and publishes
+  nothing.
 
 ### Tests with a real Jellyfin
 
-The tests in `test/integration` set up a **new, empty** Jellyfin, change it a lot and restart it. They refuse a server that is already
-set up or that is not on your own computer. CI runs them for each pull request. To run them yourself with Docker and ffmpeg:
+The tests in `test/integration` set up a **new, empty** Jellyfin, change it a lot and restart it. They refuse a server that
+is already set up or that is not on your own computer. CI runs them for each pull request. To run them yourself with Docker
+and ffmpeg:
 
 ```sh
 mkdir -p "media/movies/Test Pattern (2020)" "media/shows/Test Show (2020)/Season 01"
@@ -48,8 +52,8 @@ JELLYTTL_TEST_URL=http://127.0.0.1:18096 go test -tags integration -count 1 ./te
 docker rm -f jellyttl-test
 ```
 
-Do this in a folder outside the repository, or delete `media` afterwards. Start with a new container each time. If the server
-sees the media at another path than `/media`, name that path in `JELLYTTL_TEST_MEDIA`.
+Do this in a folder outside the repository, or delete `media` afterwards. Start with a new container each time. If the
+server sees the media at another path than `/media`, name that path in `JELLYTTL_TEST_MEDIA`.
 
 ## Keep private details out
 
@@ -57,9 +61,9 @@ This project deals with home servers, so it is easy to paste a real address into
 
 - In code, tests and docs use `jellyfin.example.com`, the documentation ranges `192.0.2.0/24`, `198.51.100.0/24`,
   `203.0.113.0/24` and `2001:db8::/32`, and made-up names.
-- You can give the hooks a list of strings that must never be committed: your domain, addresses, host names, real name.
-  Put one per line in `~/.config/jellyttl-dev/private-strings`, or point `JELLYTTL_PRIVATE_STRINGS` at a file.
-  Save it as UTF-8. Blank lines and lines starting with `#` are ignored. Keep the file outside the repository.
+- You can give the hooks a list of strings that must never be committed: your domain, addresses, host names, real name. Put
+  one per line in `~/.config/jellyttl-dev/private-strings`, or point `JELLYTTL_PRIVATE_STRINGS` at a file. Save it as UTF-8.
+  Blank lines and lines starting with `#` are ignored. Keep the file outside the repository.
 
 With a list in place, a commit is blocked if a listed string is in added content, a file name, the commit message or your
 name, if an email is not a `users.noreply.github.com` address, or if the timezone is not UTC (commit with `TZ=UTC`). The
@@ -86,9 +90,10 @@ The checks match text regardless of ASCII case. They cannot see inside compresse
 
 ## Texts
 
-Plain and short, for someone who runs Jellyfin at home but does not write programs. Say what happens and what to do next. No em dashes.
+Plain and short, for someone who runs Jellyfin at home but does not write programs. Say what happens and what to do next. No
+em dashes.
 
 ## Licence of your contribution
 
-jellyttl is under the [MIT licence](LICENSE). By sending a change you agree that it is published under the same licence, and you say that you
-have the right to do so. There is nothing to sign.
+jellyttl is under the [MIT licence](LICENSE). By sending a change you agree that it is published under the same licence, and
+you say that you have the right to do so. There is nothing to sign.

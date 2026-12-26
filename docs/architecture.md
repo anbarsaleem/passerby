@@ -71,8 +71,8 @@ Steps 4 and 5 read the account again right before they change it.
 
 ## Rules that must not be broken
 
-- **Never disable or delete an account without a valid marker, or an administrator.** Read it again right before the change. If something cannot be
-  read, do nothing.
+- **Never disable or delete an account without a valid marker, or an administrator.** Read it again right before the change.
+  If something cannot be read, do nothing.
 - **Never show a password before the server has proven that it stored the limits.**
 - **Never give a guest a permission that uses a field from `alwaysOff`** in `internal/policy`.
 - **Always change the policy that the server returned**, with unknown fields kept. Writing a policy replaces all of it.

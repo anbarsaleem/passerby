@@ -21,15 +21,15 @@ What jellyttl protects, how, and where that ends. To report a problem, see [SECU
 
 Not protected:
 
-- From an administrator of your Jellyfin server, or from someone who controls the computer that jellyttl runs on. Both can do
-  everything.
+- From an administrator of your Jellyfin server, or from someone who controls the computer that jellyttl runs on. Both can
+  do everything.
 - From guests who record what they watch or pass on their password.
 - From what Jellyfin leaves open to every user, [see below](#what-jellyfin-leaves-open).
 
 ## Your sign-in
 
-jellyttl needs the rights of an administrator, as only those can make and remove accounts. With Quick Connect or a password it keeps the
-**token** that Jellyfin gives it, never the password. An **API key** is kept as it is, and does not expire.
+jellyttl needs the rights of an administrator, as only those can make and remove accounts. With Quick Connect or a password
+it keeps the **token** that Jellyfin gives it, never the password. An **API key** is kept as it is, and does not expire.
 
 | System | Folder |
 | --- | --- |
@@ -37,32 +37,34 @@ jellyttl needs the rights of an administrator, as only those can make and remove
 | macOS | `~/Library/Application Support/jellyttl` |
 | Windows | `%AppData%\jellyttl` |
 
-`JELLYTTL_CONFIG_DIR` chooses another folder. `config.json` has the servers and nothing secret. `credentials.json` has the tokens and
-keys. They are not encrypted, so a backup of the folder contains them.
+`JELLYTTL_CONFIG_DIR` chooses another folder. `config.json` has the servers and nothing secret. `credentials.json` has the
+tokens and keys. They are not encrypted, so a backup of the folder contains them.
 
-On Linux and macOS, the folder has mode 0700 and the files 0600. If others can read them, or the owner is another user, jellyttl refuses
-to use them and says how to repair it. The same goes for the file of an API key or a webhook address, except that a container
-platform may mount it read-only and owned by root. On Windows, jellyttl relies on the access rules of the `AppData` folder and does not
-check them, and it does not check key files either.
+On Linux and macOS, the folder has mode 0700 and the files 0600. If others can read the tokens, or they belong to another
+user, jellyttl refuses to use them and says how to repair it. The same goes for the file of an API key or a webhook address,
+except that a container platform may mount it read-only and owned by root. On Windows, jellyttl relies on the access rules
+of the `AppData` folder and does not check them, and it does not check key files either.
 
-Tokens, keys and passwords are never taken from the command line or from an environment variable, where other programs could see them, and never
-appear in logs or errors. The one password that is shown is the new guest's, once.
+Tokens, keys and passwords are never taken from the command line or from an environment variable, where other programs could
+see them, and never appear in logs or errors. The one password that is shown is the new guest's, once.
 
-- **The right server.** jellyttl remembers the server's ID when you add it. Each time, it asks for the ID first, and does not send
-  the token if it is another one. The ID is public, so this protects from a mix-up, and HTTPS protects from an attacker.
-- **Plain HTTP** works only after you allow it, and only to private addresses. Without permission it works only to the same computer.
+- **The right server.** jellyttl remembers the server's ID when you add it. Each time, it asks for the ID first, and does
+  not send the token if it is another one. The ID is public, so this protects from a mix-up, and HTTPS protects from an
+  attacker.
+- **Plain HTTP** works only after you allow it, and only to private addresses. Without permission it works only to the same
+  computer.
 - **Redirects** to another address are not followed.
 
-**Are you an administrator?** jellyttl looks at the account of the token, and also asks for something that Jellyfin gives only to
-administrators (`/Auth/Providers`). Only the second works for API keys. It does so when it connects and again before it creates, extends or
-revokes.
+**Are you an administrator?** jellyttl looks at the account of the token, and also asks for something that Jellyfin gives
+only to administrators (`/Auth/Providers`). Only the second works for API keys. It does so when it connects and again before
+it creates, extends or revokes.
 
 `jellyttl server remove` signs the token out. An API key works until you delete it in Jellyfin's dashboard.
 
 ## How a guest is limited
 
-A new Jellyfin account can at first see everything and download. Jellyfin offers no way to create a limited one, so jellyttl works in
-this order:
+A new Jellyfin account can at first see everything and download. Jellyfin offers no way to create a limited one, so jellyttl
+works in this order:
 
 1. Create the account with a random password of 22 letters, about 95 bits, that nobody has seen yet.
 2. Set the permissions and the end time together.
@@ -71,28 +73,30 @@ this order:
 
 If a step fails, jellyttl deletes the account, or disables it if that does not work, and tells you if neither did.
 
-No option can give a guest administrator rights, deletion of media, or control of other people's devices. After 10 wrong passwords in a row,
-Jellyfin disables the account. Someone who knows a guest's name could do that on purpose, so guests are hidden from the sign-in
-screen.
+No option can give a guest administrator rights, deletion of media, or control of other people's devices. After 10 wrong
+passwords in a row, Jellyfin disables the account, and only an administrator can enable it again in Jellyfin's dashboard.
+Someone who knows a guest's name could do that on purpose, so guests are hidden from the sign-in screen.
 
 ## The expiry marker
 
-The end time is not in a file of jellyttl but in the account itself, on the server. So every copy of jellyttl sees the same, and nothing is
-lost with your computer. Jellyfin has no field for it, so jellyttl adds an entry to the account's blocked tags, a part of Jellyfin's
-parental controls:
+The end time is not in a file of jellyttl but in the account itself, on the server. So every copy of jellyttl sees the same,
+and nothing is lost with your computer. Jellyfin has no field for it, so jellyttl adds an entry to the account's blocked
+tags, a part of Jellyfin's parental controls:
 
 ```text
 jellyttl.v1.exp=1893855840.act=delete.by=0123456789abcdef0123456789abcdef
 ```
 
-`exp` is the end in seconds since 1970, `act` is what happens then, and `by` is the ID of the administrator who made the guest, or empty with an API
-key. None of your media has such a tag, so nothing is hidden because of it.
+`exp` is the end in seconds since 1970, `act` is what happens then, and `by` is the ID of the administrator who made the
+guest, or empty with an API key. None of your media has such a tag, so nothing is hidden because of it.
 
-**Guests cannot change it.** Blocked tags belong to the account's policy, which only administrators can write. That is also so for a
-guest who may change their own settings: Jellyfin ignores a policy that they send along. The tests try this with a real server.
+**Guests cannot change it.** Blocked tags belong to the account's policy, which only administrators can write. That is also
+so for a guest who may change their own settings: Jellyfin ignores a policy that they send along. The tests try this with a
+real server.
 
-**Administrators can.** Who removes the entry in Jellyfin's dashboard makes the account permanent, and jellyttl then leaves it alone. If the entry is damaged
-or there are two of them, jellyttl does not guess: it never removes that account, and shows it as `DAMAGED` so that you can look.
+**Administrators can.** Who removes the entry in Jellyfin's dashboard makes the account permanent, and jellyttl then leaves
+it alone. If the entry is damaged or there are two of them, jellyttl does not guess: it never removes that account, and
+shows it as `DAMAGED` so that you can look.
 
 ## The end of a guest's time
 
@@ -102,24 +106,25 @@ or there are two of them, jellyttl does not guess: it never removes that account
 2. disables the account, which makes Jellyfin reject all its sign-ins,
 3. deletes the account, unless you chose to keep it disabled.
 
-All guests that are due are disabled before the first one is deleted, so that a slow server does not give anyone extra time. Right before
-each change, jellyttl reads the account again. It goes on only if the marker is valid, the time is over and the account is not an administrator.
-If someone has extended the time in between, the guest stays.
+All guests that are due are disabled before the first one is deleted, so that a slow server does not give anyone extra time.
+Right before each change, jellyttl reads the account again. It goes on only if the marker is valid, the time is over and the
+account is not an administrator. If someone has extended the time in between, the guest stays.
 
-**If the service is down, nobody is removed.** Jellyfin does not know about the end time. When the service is back, its first look removes
-everyone who is due. To notice it, save its [health address](commands.md#jellyttl-server-set-health): jellyttl then refuses to create guests
-while the service is not healthy, and the terminal interface shows its state. The service can also report trouble to
-[Discord or Slack](../examples/README.md#notices), but it cannot report that it is not running.
+**If the service is down, nobody is removed.** Jellyfin does not know about the end time. When the service is back, its
+first look removes everyone who is due. To notice it, save its [health address](commands.md#jellyttl-server-set-health):
+jellyttl then refuses to create guests while the service is not healthy, and the terminal interface shows its state. The
+service can also report trouble to [Discord or Slack](../examples/README.md#notices), but it cannot report that it is not
+running.
 
-**The clock.** `serve` and `reap` compare their clock with the time in the server's answers. From 1 minute of difference they warn. From
-5 minutes they change nobody until the clocks agree, as a wrong clock could remove guests too early. If the answers have no
-time, because a proxy removes it, they warn and go on. `create` and `extend` use the clock of the computer you run them on and do not
-compare it.
+**The clock.** `serve` and `reap` compare their clock with the time in the server's answers. From 1 minute of difference
+they warn. From 5 minutes they change nobody until the clocks agree, as a wrong clock could remove guests too early. If the
+answers have no time, because a proxy removes it, they warn and go on. `create` and `extend` use the clock of the computer
+you run them on and do not compare it.
 
 ## What Jellyfin leaves open
 
-Some things work in Jellyfin 12.4 for every user, whatever their permissions, or even without a sign-in. The [guard](guard.md) can close
-most of them. It protects only connections that go through it.
+Some things work in Jellyfin 12.4 for every user, whatever their permissions, or even without a sign-in. The
+[guard](guard.md) can close most of them. It protects only connections that go through it.
 
 | What is possible | For whom | With the guard |
 | --- | --- | --- |
@@ -137,7 +142,9 @@ most of them. It protects only connections that go through it.
 | Store display settings | users | open |
 | Control other people's sessions (Jellyfin 10.11 only) | users | open |
 
-The tests [guest_test.go](../test/integration/guest_test.go) and [zz_restart_test.go](../test/integration/zz_restart_test.go) keep watch
-over this list with a real server. `TestGuestCanStill` fails when Jellyfin closes one of the gaps.
+The tests [guest_test.go](../test/integration/guest_test.go) and
+[zz_restart_test.go](../test/integration/zz_restart_test.go) keep watch over this list with a real server.
+`TestGuestCanStill` fails when Jellyfin closes one of the gaps.
 
-Programs next to Jellyfin have accounts of their own, which jellyttl does not know. See [Known limits](../README.md#known-limits).
+Programs next to Jellyfin have accounts of their own, which jellyttl does not know. See
+[Known limits](../README.md#known-limits).
