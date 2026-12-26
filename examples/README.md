@@ -21,7 +21,9 @@ curl -s https://jellyfin.example.com/System/Info/Public   # the value of "Id"
 Put the address and the ID into `JELLYTTL_URL` and `JELLYTTL_SERVER_ID` in the file you use, before the first start. With the
 placeholder left in place, nothing is removed and the log says that the ID is wrong.
 
-The clocks of this machine and the server must agree. From 5 minutes of difference no user is changed.
+The clocks of this machine and the server must agree. From 5 minutes of difference no user is changed. If the
+server's answers carry no Date header, as behind a proxy that removes it, the clocks cannot be compared: jellyttl warns but goes on
+removing users, because otherwise guests would keep their access for good.
 
 ## Container
 
@@ -94,7 +96,9 @@ Errors go to standard error, which cron can mail. If a user could not be removed
 
 ## Notices
 
-`jellyttl serve` can post to a Discord or Slack webhook when users are not being removed, or when the clocks disagree or cannot be
-compared. Put the webhook's address in a file, with the same owner and mode as the key, and name the file in
-`JELLYTTL_WEBHOOK_URL_FILE` or `--webhook-url-file`. A problem is reported at most once per hour, and again after a day if it
-lasts. The news that it is over comes at once.
+`jellyttl serve` can post to a Discord or Slack webhook when users are not being removed, when the clocks disagree or cannot be
+compared, or when health checks cannot be answered. Put the webhook's address in a file, with the same owner and mode as the key,
+and name the file in `JELLYTTL_WEBHOOK_URL_FILE` or `--webhook-url-file`.
+
+A lasting problem is reported again after a day, and one that has been gone for 5 minutes is reported as over. A problem that
+keeps coming and going causes at most three messages per hour, because it must then be gone for an hour before it counts as over.
