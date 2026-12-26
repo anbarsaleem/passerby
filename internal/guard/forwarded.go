@@ -60,12 +60,18 @@ func isPrivate(a netip.Addr) bool {
 
 // clientAddr is the last address that a trusted proxy vouches for.
 func (g *Guard) clientAddr(r *http.Request) netip.Addr {
-	peer := peerAddr(r)
-	if !g.trusts(peer) {
-		return peer
+	client, _, _ := g.namedClient(r)
+	return client
+}
+
+// namedClient also says whether a trusted proxy named the client, and whether the
+// client itself claims to speak for someone else.
+func (g *Guard) namedClient(r *http.Request) (client netip.Addr, named, more bool) {
+	client = peerAddr(r)
+	if !g.trusts(client) {
+		return client, false, r.Header["X-Forwarded-For"] != nil
 	}
 	hops := strings.Split(strings.Join(r.Header["X-Forwarded-For"], ","), ",")
-	client := peer
 	for i := len(hops) - 1; i >= 0; i-- {
 		hop, ok := parseHop(strings.TrimSpace(hops[i]))
 		if !ok {
@@ -73,10 +79,10 @@ func (g *Guard) clientAddr(r *http.Request) netip.Addr {
 		}
 		client = hop
 		if !g.trusts(hop) {
-			break
+			return client, true, i > 0
 		}
 	}
-	return client
+	return client, false, false
 }
 
 func peerAddr(r *http.Request) netip.Addr {
