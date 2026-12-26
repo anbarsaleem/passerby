@@ -109,7 +109,42 @@ func (p *Policy) UnmarshalJSON(data []byte) error {
 	if fields == nil {
 		return errors.New("policy is null")
 	}
+	if err := checkDuplicates(data); err != nil {
+		return err
+	}
 	p.fields = fields
+	return nil
+}
+
+// checkDuplicates rejects a JSON object that has a key twice, including keys that
+// differ only in case, which the server treats as the same. A decoder keeps just
+// one of them, so jellyttl could take an administrator for an ordinary user.
+func checkDuplicates(object []byte) error {
+	dec := json.NewDecoder(bytes.NewReader(object))
+	if _, err := dec.Token(); err != nil { // The opening brace.
+		return err
+	}
+	seen := make(map[string]bool)
+	for dec.More() {
+		token, err := dec.Token()
+		if err != nil {
+			return err
+		}
+		name, ok := token.(string)
+		if !ok {
+			return errors.New("policy has a key that is not a string")
+		}
+		// Both conversions are needed to fold letters such as the long s.
+		folded := strings.ToLower(strings.ToUpper(name))
+		if seen[folded] {
+			return fmt.Errorf("%w: %q appears more than once", ErrPolicyField, name)
+		}
+		seen[folded] = true
+		var skipped json.RawMessage
+		if err := dec.Decode(&skipped); err != nil {
+			return err
+		}
+	}
 	return nil
 }
 

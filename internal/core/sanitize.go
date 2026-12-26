@@ -14,10 +14,11 @@ const (
 
 // SanitizeText makes text from a server or another person safe to show on one
 // line of a terminal. It removes ANSI escape sequences, control characters and
-// invisible formatting characters, including those that reorder text. Line
+// invisible characters, including those that reorder text. Line
 // breaks and tabs become spaces. Long text is cut and ends in "…".
 //
-// It is for display only. Never use the result to identify or compare anything.
+// It is for display only. Different names can give the same result, so never use
+// it to identify or compare anything, and show an ID where a person must choose.
 func SanitizeText(s string) string { return SanitizeTextLimit(s, maxTextRunes) }
 
 // SanitizeTextLimit is SanitizeText with a limit in characters, for text such as
@@ -58,14 +59,16 @@ func SanitizeTextLimit(s string, limit int) string {
 	return strings.TrimSpace(string(out))
 }
 
-// printable reports whether r may be shown. Format characters are invisible and
-// can reorder or hide text, except the two joiners, which some scripts and emoji
-// need.
+// printable reports whether r may be shown. It drops everything that has no
+// visible form, because such characters can hide in a name or reorder it. That
+// includes joiners and variation selectors, so some emoji appear as their parts.
 func printable(r rune) bool {
-	if r == '\u200c' || r == '\u200d' {
-		return true
+	switch r {
+	case '\u2800', '\U00016fe4', '\U0001d159': // Blank, but not classed as ignorable.
+		return false
 	}
-	return !unicode.In(r, unicode.Cc, unicode.Cf, unicode.Co, unicode.Cs)
+	return !unicode.In(r, unicode.Cc, unicode.Cf, unicode.Co, unicode.Cs,
+		unicode.Other_Default_Ignorable_Code_Point, unicode.Variation_Selector)
 }
 
 // maxSequence is far longer than any real title or link sequence. Without a

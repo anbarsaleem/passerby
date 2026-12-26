@@ -154,3 +154,22 @@ func TestPolicyRejectsBadInput(t *testing.T) {
 		t.Errorf("Marshal(User{}) = %s, %v", out, err)
 	}
 }
+
+func TestPolicyRejectsDuplicates(t *testing.T) {
+	for _, s := range []string{
+		`{"IsAdministrator":true,"IsAdministrator":false}`,
+		`{"IsAdministrator":true,"x":{"a":[1]},"isadministrator":false}`,
+		`{"IsAdministrator":true,"I\u0073Administrator":false}`,
+		"{\"IsAdministrator\":true,\"I\u017fAdministrator\":false}",
+	} {
+		if _, err := ParsePolicy([]byte(s)); !errors.Is(err, ErrPolicyField) {
+			t.Errorf("%s: err = %v", s, err)
+		}
+		var u struct{ Policy Policy }
+		if err := json.Unmarshal([]byte(`{"Policy":`+s+`}`), &u); !errors.Is(err, ErrPolicyField) {
+			t.Errorf("nested %s: err = %v", s, err)
+		}
+	}
+	// The same key in different objects is fine.
+	mustPolicy(t, `{"a":{"x":1,"y":[{"x":2}]},"b":{"x":1},"x":{}}`)
+}

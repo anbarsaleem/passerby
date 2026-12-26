@@ -11,7 +11,11 @@ func TestSanitizeText(t *testing.T) {
 	tests := map[string]struct{ in, want string }{
 		"plain":                {"alex's TV", "alex's TV"},
 		"other scripts":        {"Zoë 日本語 שלום", "Zoë 日本語 שלום"},
-		"emoji joiner":         {"👩\u200d💻", "👩\u200d💻"},
+		"emoji parts":          {"👩\u200d💻 ❤\ufe0f", "👩💻 ❤"},
+		"joiners":              {"al\u200dex\u200c", "alex"},
+		"ignorable":            {"a\u034fl\u115f\u1160e\u17b4\uffa0x\u3164", "alex"},
+		"variation selectors":  {"a\ufe00l\U000e0100ex\u180b", "alex"},
+		"blank symbols":        {"al\u2800e\U0001d159x", "alex"},
 		"colour":               {"\x1b[1;31mred\x1b[0m", "red"},
 		"cursor":               {"a\x1b[2J\x1b[Hb", "ab"},
 		"title, bell":          {"\x1b]0;evil\x07ok", "ok"},
@@ -58,7 +62,8 @@ func FuzzSanitizeText(f *testing.F) {
 			t.Errorf("%d characters", n)
 		}
 		for _, r := range got {
-			if unicode.IsControl(r) || unicode.Is(unicode.Bidi_Control, r) {
+			if unicode.IsControl(r) || unicode.In(r, unicode.Bidi_Control, unicode.Join_Control,
+				unicode.Other_Default_Ignorable_Code_Point, unicode.Variation_Selector) {
 				t.Errorf("%U in %q", r, got)
 			}
 		}
