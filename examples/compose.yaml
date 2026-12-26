@@ -1,0 +1,34 @@
+# See README.md in this folder for the key file.
+services:
+  jellyttl:
+    # Build the image first: docker build -t jellyttl:local .
+    image: jellyttl:local
+    restart: unless-stopped
+    environment:
+      JELLYTTL_URL: https://jellyfin.example.com
+      JELLYTTL_API_KEY_FILE: /run/secrets/jellyfin-api-key
+      # The log of the first start shows the ID. No other server is trusted then.
+      # JELLYTTL_SERVER_ID: 0123456789abcdef0123456789abcdef
+      # For an address such as http://jellyfin:8096 on a private network.
+      # JELLYTTL_ALLOW_HTTP: "true"
+      # JELLYTTL_WEBHOOK_URL_FILE: /run/secrets/webhook-url
+      # Inside the container only, unless the port is published below.
+      JELLYTTL_HEALTH_LISTEN: 0.0.0.0:8098
+    ports:
+      # Lets "jellyttl create" on this machine check that the service runs. Save the
+      # address with: jellyttl server add ... --health-url http://127.0.0.1:8098/healthz
+      - 127.0.0.1:8098:8098
+    secrets:
+      - jellyfin-api-key
+      # - webhook-url
+    read_only: true
+    cap_drop: [ALL]
+    security_opt: ["no-new-privileges:true"]
+    mem_limit: 128m
+    pids_limit: 64
+
+secrets:
+  jellyfin-api-key:
+    file: ./secrets/jellyfin-api-key
+  # webhook-url:
+  #   file: ./secrets/webhook-url
