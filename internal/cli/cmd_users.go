@@ -337,6 +337,7 @@ func (u userCLI) confirmRevoke(ctx context.Context, g app.Guest) error {
 	if _, err := fmt.Fprint(u.Err, b.String()); err != nil {
 		return err
 	}
+	dropTyped(u.In)
 	answer := make(chan string, 1)
 	in := bufio.NewReader(u.In)
 	go func() { // Reading cannot be cancelled, so Ctrl+C leaves it behind.

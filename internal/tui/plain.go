@@ -23,6 +23,8 @@ var ErrNoMoreInput = errors.New("the input has ended")
 // Prompter asks questions in a terminal, one line at a time.
 type Prompter interface {
 	Line(ctx context.Context, label string) (string, error)
+	// Fresh is Line without what was typed before the question, if possible.
+	Fresh(ctx context.Context, label string) (string, error)
 	// Secret does not show what is typed.
 	Secret(ctx context.Context, label string) (core.Secret, error)
 }
@@ -110,7 +112,7 @@ func (p plain) choose(ctx context.Context, question string, options []string) (i
 }
 
 func (p plain) yes(ctx context.Context, question string) (bool, error) {
-	answer, err := p.ask.Line(ctx, question+" Type yes or no: ")
+	answer, err := p.ask.Fresh(ctx, question+" Type yes or no: ")
 	answer = strings.ToLower(answer)
 	return answer == "y" || answer == "yes", err
 }

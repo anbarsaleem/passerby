@@ -21,7 +21,8 @@ func tuiCommands(deps *Deps) []*cobra.Command {
 		Short: "Open the interactive interface",
 		Long: "Open the interactive interface, as \"jellyttl\" without arguments does.\n\n" +
 			"With --accessible, or if ACCESSIBLE=1 is set, it uses plain questions and answers\n" +
-			"that work with a screen reader.",
+			"that work with a screen reader. A yes or no must then be typed after its question.\n" +
+			"All other answers are read in order, also if they were typed or sent ahead.",
 		Args: usageArgs(cobra.NoArgs),
 		RunE: func(cmd *cobra.Command, _ []string) error {
 			return openTUI(cmd.Context(), deps, server, accessible)
@@ -78,6 +79,11 @@ type prompter struct{ deps *Deps }
 
 func (p prompter) Line(ctx context.Context, label string) (string, error) {
 	line, err := promptLine(ctx, p.deps, label)
+	return line, inputEnded(err)
+}
+
+func (p prompter) Fresh(ctx context.Context, label string) (string, error) {
+	line, err := promptFresh(ctx, p.deps, label)
 	return line, inputEnded(err)
 }
 

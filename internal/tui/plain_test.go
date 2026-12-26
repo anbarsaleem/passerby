@@ -43,6 +43,8 @@ func (s *script) Line(ctx context.Context, label string) (string, error) {
 	return next, ctx.Err()
 }
 
+func (s *script) Fresh(ctx context.Context, label string) (string, error) { return s.Line(ctx, label) }
+
 func (s *script) Secret(ctx context.Context, label string) (core.Secret, error) {
 	line, err := s.Line(ctx, label)
 	return core.NewSecret(line), err
