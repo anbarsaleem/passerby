@@ -82,7 +82,8 @@ step 2. From then on, the account has its limits and its end time, and is remove
 
 jellyttl never gives a guest the permissions for administration, for deleting media or for controlling other people's
 devices. Jellyfin does not apply such limits everywhere, [see below](#what-jellyfin-leaves-open): guests can start library
-scans and send commands to sessions of API keys, and with Jellyfin 10.11 to all sessions.
+scans and send commands to sessions of API keys, and with Jellyfin 10.11 to all sessions. They can also change what is their
+own, such as favourites, played marks and playlists.
 
 After about 10 wrong passwords in a row, Jellyfin disables the account and refuses all its sign-ins. Someone who knows a
 guest's name could do that on purpose, so guests are hidden from the sign-in screen. `jellyttl unlock` enables the account again

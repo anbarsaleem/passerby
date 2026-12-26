@@ -33,7 +33,7 @@ jellyttl is an unofficial tool that works with Jellyfin. It is not made, approve
 
 | | |
 | --- | --- |
-| **Can** | Browse and play films, shows and music, in all libraries or only those you pick. Be signed in on 2 devices at once. |
+| **Can** | Browse and play films, shows and music, in all libraries or only those you pick. Keep their own favourites, played marks and playlists. Be signed in on 2 devices at once. |
 | **Can, if you allow it** | Download files, watch live TV, watch in sync with others (SyncPlay), change their own name, password and settings. |
 | **Cannot** | Change the server's settings, change or delete media, make accounts, give themselves more time, control other people's devices (with Jellyfin 12.4). |
 

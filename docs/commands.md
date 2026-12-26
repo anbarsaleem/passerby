@@ -8,8 +8,8 @@ Commands end with status 0 if they worked, 1 if they failed, 2 if they were type
 ## jellyttl
 
 ```text
-jellyttl creates Jellyfin users that can watch but not change anything, and
-removes them when their time runs out.
+jellyttl creates Jellyfin users that are for watching, not for managing the
+server, and removes them when their time runs out.
 
 Run it without arguments in a terminal for the interactive interface.
 

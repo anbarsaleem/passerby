@@ -1,7 +1,8 @@
  jellyttl  Help
 ────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────
 
-  jellyttl gives someone a Jellyfin account that can watch but not change anything, and that ends by itself.
+  jellyttl gives someone a Jellyfin account that is for watching, not for managing the server, and that ends by
+  itself.
 
   The background service
   Users are only removed while jellyttl's background service runs. Without it, nobody is removed, even when their time
@@ -29,11 +30,10 @@
 
   Good to know
   - Only users that jellyttl created are listed. It never touches other accounts.
+  - Guests can still change what is their own, such as favourites, played marks and playlists.
   - The list refreshes every 15 seconds.
   - Everything here also works as a command, see "jellyttl help".
   - "jellyttl tui --accessible" uses plain questions and answers, for screen readers.
-
-
 
 
 ────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────

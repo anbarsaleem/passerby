@@ -31,6 +31,9 @@ func TestGuestCanWatch(t *testing.T) {
 	if status, file := s.fetch(t, token, "/Videos/"+s.Movie+"/stream?static=true"); status != http.StatusOK || !isMP4(file) {
 		t.Errorf("direct play: status %d, %d bytes", status, len(file))
 	}
+	for _, own := range []string{"/UserFavoriteItems/", "/UserPlayedItems/"} {
+		s.expect(t, token, http.MethodPost, own+s.Movie, nil, http.StatusOK)
+	}
 	stream := s.openHLS(t, token, g.ID)
 	for i, segment := range stream.segments {
 		if status, data := s.anonymous(t, http.MethodGet, segment); status != http.StatusOK || !isTransportStream(data) {

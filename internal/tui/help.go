@@ -38,7 +38,7 @@ func (s *help) view(width, height int) string {
 }
 
 func helpText(p *page) {
-	p.text("jellyttl gives someone a Jellyfin account that can watch but not change anything, and that ends by itself.")
+	p.text("jellyttl gives someone a Jellyfin account that is for watching, not for managing the server, and that ends by itself.")
 	p.gap()
 	p.styled(bold, "The background service")
 	serviceHelp(p)
@@ -61,6 +61,7 @@ func helpText(p *page) {
 	p.gap()
 	p.styled(bold, "Good to know")
 	p.item("-", "Only users that jellyttl created are listed. It never touches other accounts.")
+	p.item("-", "Guests can still change what is their own, such as favourites, played marks and playlists.")
 	p.item("-", "The list refreshes every 15 seconds.")
 	p.item("-", "Everything here also works as a command, see \"jellyttl help\".")
 	p.item("-", "\"jellyttl tui --accessible\" uses plain questions and answers, for screen readers.")

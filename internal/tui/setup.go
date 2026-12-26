@@ -450,7 +450,7 @@ func (s *setup) view(width, _ int) string {
 			break
 		}
 		if len(s.u.opts.Store.Servers()) == 0 {
-			p.text("Welcome! jellyttl creates Jellyfin users that can only watch, and removes them when their time runs out. " +
+			p.text("Welcome! jellyttl creates Jellyfin users that are for watching, not for managing the server, and removes them when their time runs out. " +
 				"First, tell it where your Jellyfin server is.")
 		} else {
 			p.text("Tell jellyttl where the Jellyfin server is.")

@@ -273,7 +273,7 @@ func (p plain) deps() app.SignInDeps {
 // addServer returns the name of the new server.
 func (p plain) addServer(ctx context.Context) (string, error) {
 	if len(p.opts.Store.Servers()) == 0 {
-		if err := p.say("Welcome! jellyttl creates Jellyfin users that can only watch, and removes them when their time runs out. " +
+		if err := p.say("Welcome! jellyttl creates Jellyfin users that are for watching, not for managing the server, and removes them when their time runs out. " +
 			"First, tell it where your Jellyfin server is."); err != nil {
 			return "", err
 		}

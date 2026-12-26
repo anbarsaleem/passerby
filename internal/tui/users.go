@@ -293,7 +293,7 @@ func (s *users) view(width, height int) string {
 	if len(s.guests) == 0 {
 		top.styled(bold, "There are no temporary users yet.")
 		top.gap()
-		top.text("Press n to create one. You choose how long it lasts, and it can watch but not change anything.")
+		top.text("Press n to create one. You choose how long it lasts. It is for watching, not for managing the server.")
 		top.gap()
 		top.text("Other Jellyfin accounts are never shown here, and jellyttl never changes them.")
 		return top.String()

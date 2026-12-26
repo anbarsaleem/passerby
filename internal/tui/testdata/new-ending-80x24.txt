@@ -4,7 +4,7 @@
   What should happen to the account when the time is over? The guest is signed
   out in both cases.
 
-  > Delete the account. Nothing of it is left on the server.
+  > Delete the account. Its public playlists and activity log entries stay.
     Disable the account. It stays, but nobody can sign in with it.
 
 
