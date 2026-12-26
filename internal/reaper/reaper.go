@@ -5,6 +5,7 @@ import (
 	"errors"
 	"fmt"
 	"log/slog"
+	"math/rand/v2"
 	"slices"
 	"strings"
 	"sync"
@@ -325,6 +326,8 @@ func (r *Reaper) disable(ctx context.Context, t *task) {
 var errOutOfTime = errors.New("the user is disabled, but the removal ran out of time and is left for the next pass")
 
 func (r *Reaper) removeAll(ctx context.Context, tasks []*task) {
+	// In a fixed order, a few that always hang could keep the rest from their turn.
+	rand.Shuffle(len(tasks), func(i, j int) { tasks[i], tasks[j] = tasks[j], tasks[i] }) //nolint:gosec // G404: not a secret.
 	deadline := time.Now().Add(r.removeLimit)
 	phase, cancel := context.WithDeadline(ctx, deadline)
 	defer cancel()

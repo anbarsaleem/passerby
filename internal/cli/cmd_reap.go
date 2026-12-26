@@ -22,7 +22,7 @@ func reapCommands(deps *Deps) []*cobra.Command {
 		Short: "Remove expired users once, then exit",
 		Long: "Ends the access of every user whose time has run out, then exits. Run it from\n" +
 			"cron if you do not use the background service. It fails if any user could not\n" +
-			"be dealt with; the next run tries again.",
+			"be dealt with, or has an expiry that cannot be read; the next run tries again.",
 		Args: usageArgs(cobra.NoArgs),
 		RunE: func(cmd *cobra.Command, _ []string) error {
 			store, err := config.Open(deps.Getenv)
@@ -43,6 +43,9 @@ func reapCommands(deps *Deps) []*cobra.Command {
 			}
 			if n := len(res.Failed); n > 0 {
 				return fmt.Errorf("could not finish with %d expired user(s)", n)
+			}
+			if n := len(res.Malformed); n > 0 { // They may be guests who never expire.
+				return fmt.Errorf("%d user(s) need a look in the dashboard: they may be temporary, but their expiry cannot be read", n)
 			}
 			return printErr
 		},

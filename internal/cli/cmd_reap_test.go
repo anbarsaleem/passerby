@@ -95,6 +95,20 @@ func TestReapFailsIfAUserCouldNotBeDealtWith(t *testing.T) {
 	}
 }
 
+func TestReapFailsIfAnExpiryCannotBeRead(t *testing.T) {
+	fake, run := reapSetup(t)
+	id := fake.AddUser("sam", "pw", false)
+	fake.EditPolicy(id, func(p *core.Policy) {
+		if err := p.SetList(core.FieldBlockedTags, []string{"jellyttl.v1.damaged"}); err != nil {
+			t.Error(err)
+		}
+	})
+	code, out, errOut := run("reap")
+	if code != ExitFailure || !strings.Contains(out, "left alone sam ("+id+")") || !strings.Contains(errOut, "1 user(s) need a look") {
+		t.Errorf("code %d, out %q, err %q", code, out, errOut)
+	}
+}
+
 func TestReapErrors(t *testing.T) {
 	fake, run := reapSetup(t)
 	if code, _, errOut := run("reap", "--server", "other"); code != ExitFailure || !strings.Contains(errOut, "other") {

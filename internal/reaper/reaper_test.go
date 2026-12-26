@@ -175,19 +175,34 @@ func TestChangeDuringThePassWins(t *testing.T) {
 
 func TestExtensionWhileOthersAreBeingDeletedWins(t *testing.T) {
 	e := newEnv(t)
-	for i := range 2 * workers {
-		e.guest(fmt.Sprintf("guest%d", i), -time.Hour, core.ActionDelete)
+	const guests = 2*workers + 1 // Some still wait when the first deletion runs.
+	for i := range guests {
+		e.guest(fmt.Sprintf("guest%d", i), 0, core.ActionDelete)
 	}
-	last := e.guest("last", 0, core.ActionDelete)
-	var once sync.Once
+	var mu sync.Mutex
+	reads := map[string]int{}
+	extended := ""
 	server := &hooked{Jellyfin: e.client}
+	server.getUser = func(ctx context.Context, id string) (core.User, error) {
+		mu.Lock()
+		reads[id]++
+		mu.Unlock()
+		return e.client.GetUser(ctx, id)
+	}
 	server.deleteUser = func(ctx context.Context, id string) error {
-		once.Do(func() { e.mark(last, time.Hour, core.ActionDelete) })
+		mu.Lock()
+		for other, n := range reads {
+			if extended == "" && n == 1 { // Disabled, but not read again for the removal.
+				extended = other
+				e.mark(other, time.Hour, core.ActionDelete)
+			}
+		}
+		mu.Unlock()
 		return e.client.DeleteUser(ctx, id)
 	}
 	res := e.pass(New(server, e.clock, Options{}))
-	if !e.exists(last) || len(res.Removed) != 2*workers || len(res.Skipped) != 1 {
-		t.Errorf("got %+v", res)
+	if !e.exists(extended) || len(res.Removed) != guests-1 || len(res.Skipped) != 1 {
+		t.Errorf("extended %q, got %+v", extended, res)
 	}
 }
 
@@ -456,4 +471,30 @@ func TestRemovalsHaveATimeLimitTogether(t *testing.T) {
 	hang = false
 	r.removeLimit = removeLimit
 	e.want(e.pass(r), all, "", "", "")
+}
+
+func TestHangingRemovalsDoNotStarveTheOthers(t *testing.T) {
+	e := newEnv(t)
+	stuck := map[string]bool{}
+	for i := range workers { // They expired first and take every worker.
+		stuck[e.guest(fmt.Sprintf("stuck%d", i), time.Duration(i-100)*time.Second, core.ActionDelete)] = true
+	}
+	sam := e.guest("sam", 0, core.ActionDelete)
+	server := &hooked{Jellyfin: e.client}
+	server.deleteUser = func(ctx context.Context, id string) error {
+		if stuck[id] {
+			<-ctx.Done()
+			return ctx.Err()
+		}
+		return e.client.DeleteUser(ctx, id)
+	}
+	r := New(server, e.clock, Options{})
+	r.removeLimit = 100 * time.Millisecond
+	for range 50 {
+		e.pass(r)
+		if _, ok := e.fake.User(sam); !ok {
+			return
+		}
+	}
+	t.Error("sam never got their turn")
 }
