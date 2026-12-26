@@ -29,6 +29,8 @@ type request struct {
 	sensitive bool
 	// creates makes do return core.ErrOutcomeUnknown where it applies.
 	creates bool
+	// header, if set, receives the headers of a successful answer.
+	header *http.Header
 }
 
 func (c *Client) do(ctx context.Context, r request) (err error) {
@@ -68,6 +70,9 @@ func (c *Client) do(ctx context.Context, r request) (err error) {
 	// A login page of a proxy also answers 200, so a write must get its exact status.
 	if resp.StatusCode != want {
 		return fmt.Errorf("%w: unexpected HTTP status %d", core.ErrUnavailable, resp.StatusCode)
+	}
+	if r.header != nil {
+		*r.header = resp.Header
 	}
 	if r.out == nil {
 		return nil

@@ -1,0 +1,46 @@
+[Unit]
+Description=Remove temporary Jellyfin users when they expire
+After=network-online.target time-sync.target
+Wants=network-online.target
+
+[Service]
+ExecStart=/usr/local/bin/jellyttl serve
+Restart=on-failure
+RestartSec=30
+# Needs systemd 250 or newer, for %d.
+DynamicUser=yes
+# systemd reads the file as root and shows it to this service only.
+LoadCredential=jellyfin-api-key:/etc/jellyttl/jellyfin-api-key
+Environment=JELLYTTL_API_KEY_FILE=%d/jellyfin-api-key
+Environment=JELLYTTL_URL=https://jellyfin.example.com
+# Required: no other server is trusted. README.md shows how to find the ID.
+Environment=JELLYTTL_SERVER_ID=PUT_THE_SERVER_ID_HERE
+#Environment=JELLYTTL_ALLOW_HTTP=true
+#LoadCredential=webhook-url:/etc/jellyttl/webhook-url
+#Environment=JELLYTTL_WEBHOOK_URL_FILE=%d/webhook-url
+
+CapabilityBoundingSet=
+LockPersonality=yes
+MemoryDenyWriteExecute=yes
+NoNewPrivileges=yes
+PrivateDevices=yes
+PrivateTmp=yes
+ProtectClock=yes
+ProtectControlGroups=yes
+ProtectHome=yes
+ProtectHostname=yes
+ProtectKernelLogs=yes
+ProtectKernelModules=yes
+ProtectKernelTunables=yes
+ProtectProc=invisible
+ProtectSystem=strict
+RestrictAddressFamilies=AF_INET AF_INET6 AF_UNIX
+RestrictNamespaces=yes
+RestrictRealtime=yes
+SystemCallArchitectures=native
+SystemCallFilter=@system-service
+SystemCallErrorNumber=EPERM
+UMask=0077
+
+[Install]
+WantedBy=multi-user.target

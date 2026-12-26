@@ -14,3 +14,7 @@ updates:
     groups:
       actions:
         patterns: ["*"]
+  - package-ecosystem: docker # The base image, which is pinned by digest.
+    directory: /
+    schedule:
+      interval: weekly
