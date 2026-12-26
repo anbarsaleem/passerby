@@ -239,3 +239,24 @@ func TestOwnerLimits(t *testing.T) {
 		t.Errorf("%d names after a long pause", len(o.byName))
 	}
 }
+
+// TestTwoUsersCannotFillTheOwners: names that both have used move to the list of
+// the other one when the first forgets them.
+func TestTwoUsersCannotFillTheOwners(t *testing.T) {
+	o := newOwners(fakeclock.New(start))
+	for i := range 20 * maxOwnedEach {
+		first, second := "a", "b"
+		if i/maxOwnedEach%2 == 1 {
+			first, second = second, first
+		}
+		o.start(fmt.Sprint(i), first, []string{"x"})
+		o.start(fmt.Sprint(i), second, []string{"x"})
+	}
+	if a, b := len(o.byUser["a"]), len(o.byUser["b"]); a > maxOwnedEach || b > maxOwnedEach || a+b != len(o.byName) {
+		t.Errorf("%d and %d of %d names", a, b, len(o.byName))
+	}
+	o.own("new", "victim")
+	if o.allows("new", "a") {
+		t.Error("the victim's session is not remembered")
+	}
+}

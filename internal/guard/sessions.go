@@ -154,18 +154,23 @@ func (o *owners) add(name, user string) *owned {
 // says about others stays, or that user could make the guard forget it.
 func (o *owners) leave(e *owned) {
 	o.remove(e)
-	e.sure = slices.DeleteFunc(e.sure, func(user string) bool { return user == e.user })
-	e.uses = slices.DeleteFunc(e.uses, func(u use) bool { return u.user == e.user })
-	switch {
-	case len(e.sure) > 0:
-		e.user = e.sure[0]
-	case len(e.uses) > 0:
-		e.user = e.uses[0].user
-	default:
-		return
+	for {
+		e.sure = slices.DeleteFunc(e.sure, func(user string) bool { return user == e.user })
+		e.uses = slices.DeleteFunc(e.uses, func(u use) bool { return u.user == e.user })
+		switch {
+		case len(e.sure) > 0:
+			e.user = e.sure[0]
+		case len(e.uses) > 0:
+			e.user = e.uses[0].user
+		default:
+			return
+		}
+		if len(o.byUser[e.user]) < maxOwnedEach { // Or users could fill each other's lists.
+			o.byName[e.name] = e
+			o.byUser[e.user] = append(o.byUser[e.user], e)
+			return
+		}
 	}
-	o.byName[e.name] = e
-	o.byUser[e.user] = append(o.byUser[e.user], e)
 }
 
 func (o *owners) remove(e *owned) {
