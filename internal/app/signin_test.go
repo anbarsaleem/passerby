@@ -116,8 +116,10 @@ func (e *signInEnv) quickConnect(ctx context.Context, flow *SignInFlow, user str
 	}
 	e.fake.ApproveQuickConnect(pending.Code, user)
 	wait := e.finish(ctx, flow, pending)
-	e.clock.WaitForTimers(e.t, 1)
-	e.clock.Advance(quickConnectPoll)
+	if ctx.Err() == nil { // Otherwise it stops without waiting for a timer.
+		e.clock.WaitForTimers(e.t, 1)
+		e.clock.Advance(quickConnectPoll)
+	}
 	return wait()
 }
 
