@@ -115,7 +115,8 @@ real server.
 
 **Administrators can.** Who removes the entry in Jellyfin's dashboard makes the account permanent, and jellyttl then leaves
 it alone. If the entry is damaged or there are two of them, jellyttl does not guess: it never removes that account, and
-shows it as `DAMAGED` so that you can look.
+shows it as `DAMAGED` so that you can look. The same goes for a guest whom someone made an administrator: it is shown as
+`ADMINISTRATOR` and never removed.
 
 ## The end of a guest's time
 

@@ -420,7 +420,7 @@ func statusText(g app.Guest) string {
 		on   bool
 		text string
 	}{
-		{g.Damaged, "DAMAGED"}, {g.Unreadable, "UNREADABLE"}, {g.Administrator, "ADMIN"}, {g.Overdue, "OVERDUE"},
+		{g.Damaged, "DAMAGED"}, {g.Unreadable, "UNREADABLE"}, {g.Administrator, "ADMINISTRATOR"}, {g.Overdue, "OVERDUE"},
 		{g.Locked, "locked"}, {g.Disabled && !g.Locked, "disabled"},
 	} {
 		if f.on {

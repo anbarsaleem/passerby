@@ -54,9 +54,9 @@ func helpText(p *page) {
 		{"disabled", "The account exists but cannot sign in."},
 		{"DAMAGED", "The note that says when the account ends cannot be trusted. jellyttl leaves the account alone, so check it yourself."},
 		{"UNREADABLE", "The account's settings cannot be read. jellyttl leaves it alone, so check it yourself."},
-		{"ADMIN", "Someone made this user an administrator. jellyttl leaves it alone, so check it yourself."},
+		{"ADMINISTRATOR", "Someone made this user an administrator. jellyttl leaves it alone, so check it yourself."},
 	} {
-		p.item(cell(x[0], 11), x[1])
+		p.item(cell(x[0], 14), x[1])
 	}
 	p.gap()
 	p.styled(bold, "Good to know")
