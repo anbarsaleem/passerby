@@ -174,8 +174,21 @@ func TestServerAddWithQuickConnect(t *testing.T) {
 	wait = e.start(ctx, strings.NewReader(""), false, nil, "server", "login", "home")
 	e.clock.WaitForTimers(t, 1)
 	cancel()
-	e.want(wait(), ExitInterrupted, "", "interrupted")
+	r := wait()
+	e.want(r, ExitInterrupted, "", "interrupted")
+	e.want(r, ExitInterrupted, "", "do not approve the Quick Connect code any more")
+	if strings.Contains(r.err, "sign-out") {
+		t.Errorf("there was nothing to sign out: %q", r.err)
+	}
 	e.want(e.run("", "whoami"), ExitOK, "user token", "")
+
+	ctx, cancel = context.WithCancel(t.Context())
+	defer cancel()
+	wait = e.start(ctx, strings.NewReader(""), false, nil, "server", "login", "home")
+	e.clock.WaitForTimers(t, 1)
+	e.fake.Fail("GET", "/QuickConnect/Connect", http.StatusServiceUnavailable)
+	cancel()
+	e.want(wait(), ExitInterrupted, "", "may still be signed in")
 }
 
 func TestServerAddWhenQuickConnectIsOff(t *testing.T) {
