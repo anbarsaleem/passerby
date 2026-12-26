@@ -354,6 +354,9 @@ func (s *newUser) viewOutcome(p *page) {
 
 func (s *newUser) viewCard(width, height int) string {
 	top, bottom := &page{width: width}, &page{width: width}
+	if s.cancelled {
+		top.styled(warned, "It was too late to cancel: the user exists. To remove it, press x in the list.")
+	}
 	top.styled(good.Bold(true), "Done. Send this to your guest:")
 	top.gap()
 	for _, line := range cardLines(s.u.opts.Clock, s.created) {

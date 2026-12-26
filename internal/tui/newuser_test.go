@@ -432,6 +432,22 @@ func TestQuittingAsTheUserIsReady(t *testing.T) {
 	}
 }
 
+func TestCancellingTooLateStillShowsTheCard(t *testing.T) {
+	d := newDriver(t)
+	d.openList()
+	d.toReview("sam")
+	d.press("y")
+	task := d.newUser().task
+	for limit := time.Now().Add(10 * time.Second); !task.isOver(); time.Sleep(time.Millisecond) {
+		if time.Now().After(limit) {
+			t.Fatal("the creation does not end")
+		}
+	}
+	d.press("esc")
+	d.see("It was too late to cancel: the user exists.")
+	d.see("Password:")
+}
+
 func (t *task) isOver() bool {
 	t.mu.Lock()
 	defer t.mu.Unlock()
