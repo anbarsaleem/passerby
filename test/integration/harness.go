@@ -81,9 +81,6 @@ func Start(t testing.TB) *Server {
 	return shared.server
 }
 
-// is1011 is true for Jellyfin 10.11, where a few answers differ from 12.4.
-func (s *Server) is1011() bool { return strings.HasPrefix(s.Version, "10.11.") }
-
 // Call sends in as JSON, unless it is nil, and returns the status. A successful
 // answer is decoded into out, unless that is nil. The token may be empty.
 func (s *Server) Call(t testing.TB, token core.Secret, method, path string, in, out any) int {

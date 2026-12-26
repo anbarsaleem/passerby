@@ -18,6 +18,9 @@ import (
 type object = map[string]any
 
 // expect sends a request and compares the status.
+// is1011 is true for Jellyfin 10.11, where a few answers differ from 12.4.
+func (s *Server) is1011() bool { return strings.HasPrefix(s.Version, "10.11.") }
+
 func (s *Server) expect(t *testing.T, token core.Secret, method, path string, in any, want ...int) {
 	t.Helper()
 	if got := s.Call(t, token, method, path, in, nil); !slices.Contains(want, got) {
