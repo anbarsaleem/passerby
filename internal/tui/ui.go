@@ -406,9 +406,10 @@ type jobs struct {
 	mu      sync.Mutex
 	group   sync.WaitGroup
 	signIns int
-	// shownUntil is when a code expires that no request waits for yet, openUntil
-	// when one does that was left without an approval.
+	// shownUntil is when the code in use expires, openUntil when one does that was
+	// left, perhaps without an approval.
 	shownUntil, openUntil time.Time
+	signedIn              bool // Since the last code was shown.
 	tasks                 []*task
 	notes                 []string
 }
@@ -432,19 +433,20 @@ func (j *jobs) done() { j.group.Done() }
 func (j *jobs) signIn(codeUntil time.Time, work func() (app.SignedIn, error)) (app.SignedIn, error) {
 	j.mu.Lock()
 	j.signIns++
-	if !codeUntil.IsZero() {
-		j.shownUntil = time.Time{}
-	}
 	j.mu.Unlock()
 	result, err := work()
 	j.mu.Lock()
 	defer j.mu.Unlock()
 	j.signIns--
-	switch {
-	case err == nil, errors.Is(err, app.ErrQuickConnectExpired):
-		j.openUntil = time.Time{}
-	case leavesCode(err):
-		j.openUntil = codeUntil
+	j.signedIn = j.signedIn || err == nil
+	if !codeUntil.IsZero() {
+		j.shownUntil = time.Time{}
+		switch {
+		case errors.Is(err, app.ErrQuickConnectExpired): // The earlier one was older.
+			j.openUntil = time.Time{}
+		case leavesCode(err), errors.Is(err, app.ErrMayBeSignedIn) && j.ctx.Err() == nil: // Or its own note says so.
+			j.openUntil = codeUntil
+		}
 	}
 	if j.ctx.Err() != nil && leavesToken(err) {
 		j.notes = append(j.notes, core.SanitizeTextLimit(err.Error(), maxErrorText))
@@ -480,7 +482,7 @@ func (j *jobs) signingIn() bool {
 func (j *jobs) codeShown(expires time.Time) {
 	j.mu.Lock()
 	defer j.mu.Unlock()
-	j.shownUntil = expires
+	j.shownUntil, j.signedIn = expires, false
 }
 
 func (j *jobs) leftovers() []string {
@@ -493,7 +495,11 @@ func (j *jobs) leftovers() []string {
 		}
 	}
 	if now := j.clock.Now(); now.Before(j.shownUntil) || now.Before(j.openUntil) {
-		notes = append(notes, app.ErrCodeStillOpen.Error())
+		if j.signedIn { // The new device is the right one.
+			notes = append(notes, "an earlier Quick Connect code still works for some minutes: do not approve it any more")
+		} else {
+			notes = append(notes, app.ErrCodeStillOpen.Error())
+		}
 	}
 	if j.signIns > 0 {
 		return append(notes, "a sign-in was interrupted before it could be undone: "+
