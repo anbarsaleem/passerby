@@ -10,7 +10,7 @@ import (
 	"github.com/anbarsaleem/jellyttl/internal/core"
 )
 
-// ListUsers implements core.UserAPI. One unreadable user fails the whole list.
+// ListUsers implements core.UserAPI.
 func (c *Client) ListUsers(ctx context.Context) ([]core.User, error) {
 	var out []wireUser
 	err := c.do(ctx, request{method: http.MethodGet, path: "/Users", out: &out})
@@ -23,8 +23,8 @@ func (c *Client) ListUsers(ctx context.Context) ([]core.User, error) {
 	users := make([]core.User, 0, len(out))
 	for _, w := range out {
 		user, err := w.user()
-		if err != nil {
-			return nil, fmt.Errorf("list users: %w%s", err, c.suffix("user ID "+w.ID, false))
+		if err != nil && !errors.Is(err, core.ErrPolicyField) {
+			return nil, fmt.Errorf("list users: %w", err)
 		}
 		users = append(users, user)
 	}
