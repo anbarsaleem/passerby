@@ -17,6 +17,12 @@ const newUser = `{"IsAdministrator":true,"IsHidden":false,"IsDisabled":true,"Ena
 "EnableContentDeletionFromFolders":["ab"],"SyncPlayAccess":"CreateAndJoinGroups","BlockedTags":["x"],
 "AuthenticationProviderId":"auth","PasswordResetProviderId":"reset","Future":{"a": 1.50}}`
 
+var (
+	libA       = strings.Repeat("ab", 16)
+	libADashed = "ABABABAB-ABAB-ABAB-ABAB-ABABABABABAB"
+	libB       = strings.Repeat("cd", 16)
+)
+
 func parse(t testing.TB, s string) core.Policy {
 	t.Helper()
 	p, err := core.ParsePolicy([]byte(s))
@@ -94,11 +100,11 @@ func TestAllowAndDeny(t *testing.T) {
 }
 
 func TestLibrariesAndLimits(t *testing.T) {
-	p := apply(t, Options{LibraryIDs: []string{"AB-12", "cd", "ab12"}, MaxSessions: 100, MaxBitrate: 8_000_000})
+	p := apply(t, Options{LibraryIDs: []string{libADashed, libB, libA}, MaxSessions: 100, MaxBitrate: 8_000_000})
 	all, _ := p.Bool(core.FieldEnableAllFolders)
 	channels, _ := p.Bool(core.FieldEnableAllChannels)
 	ids, _ := p.List(core.FieldEnabledFolders)
-	if all || channels || !slices.Equal(ids, []string{"AB-12", "cd"}) {
+	if all || channels || !slices.Equal(ids, []string{libADashed, libB}) {
 		t.Errorf("all %v, channels %v, ids %q", all, channels, ids)
 	}
 	sessions, _ := p.Int(core.FieldMaxActiveSessions)
@@ -113,6 +119,10 @@ func TestApplyRefuses(t *testing.T) {
 		`unknown preset "x": use watch`: {Preset: "x"},
 		`unknown permission "admin": use downloads, livetv, syncplay, transcoding, remote, preferences`: {Allow: []string{"admin"}},
 		`unknown permission "Remote"`: {Deny: []string{"Remote"}},
+		`list of libraries is empty`:  {LibraryIDs: []string{}},
+		`invalid library ID "abc"`:    {LibraryIDs: []string{"abc"}},
+		`invalid library ID "a-"`:     {LibraryIDs: []string{"a-"}},
+		`32 hex digits`:               {LibraryIDs: []string{libA + "0"}},
 		`library ID is empty`:         {LibraryIDs: []string{""}},
 		`invalid library ID "-"`:      {LibraryIDs: []string{"-"}},
 		`invalid library ID "a,b"`:    {LibraryIDs: []string{"a,b"}},
@@ -135,6 +145,21 @@ func TestApplyRefuses(t *testing.T) {
 	} {
 		if _, err := Apply(parse(t, base), Options{}); !errors.Is(err, core.ErrPolicyField) {
 			t.Errorf("%s: %v", base, err)
+		}
+	}
+}
+
+func TestBlockListsRefuseLibraryLimit(t *testing.T) {
+	for _, field := range []string{"BlockedMediaFolders", "BlockedChannels"} {
+		for value, ok := range map[string]bool{`null`: true, `[]`: true, `["x"]`: false, `"x"`: false} {
+			base := parse(t, strings.Replace(newUser, "{", `{"`+field+`":`+value+`,`, 1))
+			_, err := Apply(base, Options{LibraryIDs: []string{libA}})
+			if (err == nil) != ok || (!ok && !errors.Is(err, core.ErrPolicyField)) {
+				t.Errorf("%s = %s: %v", field, value, err)
+			}
+			if _, err := Apply(base, Options{}); err != nil {
+				t.Errorf("%s = %s with every library: %v", field, value, err)
+			}
 		}
 	}
 }
@@ -165,7 +190,7 @@ func TestPropertyNothingForbidden(t *testing.T) {
 		"MaxActiveSessions", "isadministrator", "EnableContentdeletion", "Future"}, forbidden...)
 	values := []any{true, true, false, nil, "true", 1, []string{"ab"}, map[string]any{"x": true}}
 	names := []string{"downloads", "livetv", "syncplay", "transcoding", "remote", "preferences", "admin", "deletion"}
-	libs := []string{"ab", "c-d", "0123", "zz", ""}
+	libs := []string{libA, libADashed, libB, "zz", ""}
 
 	seed := rand.Uint64()
 	r := rand.New(rand.NewPCG(seed, 0))
@@ -236,7 +261,7 @@ func TestDescribe(t *testing.T) {
 	if got := values(apply(t, Options{})); got != "no|no|yes|all|no|no|no|no|no|yes|yes|no|2|no limit|yes" {
 		t.Errorf("preset: %s", got)
 	}
-	got := values(apply(t, Options{Allow: []string{"syncplay"}, LibraryIDs: []string{"ab"}, MaxBitrate: 1_500_000}))
+	got := values(apply(t, Options{Allow: []string{"syncplay"}, LibraryIDs: []string{libA}, MaxBitrate: 1_500_000}))
 	if got != "no|no|yes|1 selected|no|no|no|no|create and join|yes|yes|no|2|1.5 Mbit/s|yes" {
 		t.Errorf("options: %s", got)
 	}
@@ -253,10 +278,10 @@ func TestDescribe(t *testing.T) {
 }
 
 func TestCompare(t *testing.T) {
-	sent := apply(t, Options{LibraryIDs: []string{"AB-12", "cd"}})
+	sent := apply(t, Options{LibraryIDs: []string{libADashed, libB}})
 	got := sent.Clone()
 	// The server may reorder and rewrite IDs, and may add fields.
-	if err := got.SetList(core.FieldEnabledFolders, []string{"cd", "ab12"}); err != nil {
+	if err := got.SetList(core.FieldEnabledFolders, []string{libB, libA}); err != nil {
 		t.Fatal(err)
 	}
 	got.SetText("New", "x")

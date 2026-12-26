@@ -106,7 +106,8 @@ type Options struct {
 	// Allow and Deny hold permission names. Deny wins.
 	Allow []string
 	Deny  []string
-	// LibraryIDs limits the user to these libraries. Empty means every library.
+	// LibraryIDs limits the user to these libraries. Nil means every library, and
+	// an empty list that is not nil is an error.
 	LibraryIDs []string
 	// MaxSessions is 1 to MaxSessionsLimit, or 0 for the preset's value.
 	MaxSessions int
@@ -134,6 +135,11 @@ func Apply(base core.Policy, opts Options) (core.Policy, error) {
 	libraries, err := checkLibraries(opts.LibraryIDs)
 	if err != nil {
 		return core.Policy{}, err
+	}
+	if len(libraries) > 0 {
+		if err := checkBlockLists(base); err != nil {
+			return core.Policy{}, err
+		}
 	}
 	sessions := opts.MaxSessions
 	if sessions == 0 {
@@ -249,10 +255,31 @@ func checkNames(lists ...[]string) error {
 	return nil
 }
 
-var hexDigits = regexp.MustCompile(`^[0-9a-f]+$`)
+var hexDigits = regexp.MustCompile(`^[0-9a-f]{32}$`)
+
+// checkBlockLists refuses a base with old block lists. They can make the server
+// ignore EnabledFolders, and it does not let a policy update clear them.
+func checkBlockLists(base core.Policy) error {
+	for _, f := range []core.ListField{"BlockedMediaFolders", "BlockedChannels"} {
+		if !base.Has(string(f)) {
+			continue
+		}
+		items, err := base.List(f)
+		if err != nil {
+			return err
+		}
+		if len(items) > 0 {
+			return fmt.Errorf("%w: cannot limit libraries while %s is set", core.ErrPolicyField, f)
+		}
+	}
+	return nil
+}
 
 // checkLibraries also drops repeated IDs.
 func checkLibraries(ids []string) ([]string, error) {
+	if ids != nil && len(ids) == 0 {
+		return nil, errors.New("the list of libraries is empty")
+	}
 	var list []string
 	seen := make(map[string]bool)
 	for _, id := range ids {
@@ -261,7 +288,7 @@ func checkLibraries(ids []string) ([]string, error) {
 		}
 		key := normalID(id)
 		if !hexDigits.MatchString(key) {
-			return nil, fmt.Errorf("invalid library ID %q: use only hex digits and dashes", id)
+			return nil, fmt.Errorf("invalid library ID %q: it must be 32 hex digits, with or without dashes", id)
 		}
 		if !seen[key] {
 			seen[key] = true
