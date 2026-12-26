@@ -377,6 +377,35 @@ func TestWebSocketNeedsAValidSignIn(t *testing.T) {
 	}
 }
 
+// TestUpgradeAvoidsNoCheck: with Upgrade, Jellyfin may open a WebSocket at any address.
+func TestUpgradeAvoidsNoCheck(t *testing.T) {
+	e := newWatchEnv(t)
+	routes := []string{"/Items/" + e.film + "/PlaybackInfo", "/LiveStreams/Open", "/socket", "/System/Info/Public", "/web/", "/Items/" + e.film + "/Images/Primary"}
+	e.answer(endless, nil)
+	var players []*player
+	for _, path := range routes {
+		if status, _ := e.send("GET", path, upgrade(at(home, core.NewSecret("0123"))), ""); status != 401 {
+			t.Errorf("%s with a made-up token: status %d", path, status)
+		}
+		for _, method := range []string{"POST", "HEAD", "OPTIONS"} {
+			if status, _ := e.send(method, path, upgrade(at(home, e.guest)), ""); status != 400 {
+				t.Errorf("%s %s: status %d", method, path, status)
+			}
+		}
+		players = append(players, e.start(path, upgrade(at(home, e.guest))))
+	}
+	e.wantRunning(len(players))
+	e.clock.Advance(time.Hour)
+	for _, p := range players {
+		p.isCut()
+	}
+	for _, path := range routes {
+		if status, _ := e.send("GET", path, upgrade(at(home, e.guest)), ""); status != 401 {
+			t.Errorf("%s of an expired guest: status %d", path, status)
+		}
+	}
+}
+
 // TestRaces mixes starting, leaving, signing out, extending and new sign-ins.
 // Whoever is valid must never be cut, and everyone else must be.
 func TestRaces(t *testing.T) {

@@ -62,14 +62,15 @@ func (g *Guard) check(w http.ResponseWriter, r *http.Request) (*pass, *refusal) 
 		return &pass{}, nil // A browser asks this without a token, and Jellyfin never sends content for it.
 	}
 	to, ids := findRoute(r.Method, at.segments)
-	webSocket := r.Header["Upgrade"] != nil // Someone has to own it.
+	webSocket := r.Header["Upgrade"] != nil // Someone has to own it. plainRequest has made sure of GET.
 	if to.kind == open && !webSocket {
 		return &pass{}, nil
 	}
 
 	query, ok := parameters(at.query)
 	token, state := findToken(r.Header, query)
-	if to.kind == playbackInfo || to.kind == openLive {
+	learns := to.kind == playbackInfo || to.kind == openLive
+	if learns && !webSocket {
 		if !ok || state != oneToken {
 			return &pass{}, nil // Jellyfin decides alone, and nobody gets a grant.
 		}
@@ -81,8 +82,8 @@ func (g *Guard) check(w http.ResponseWriter, r *http.Request) (*pass, *refusal) 
 	switch state {
 	case oneToken:
 	case noToken:
-		if to.kind == open {
-			return &pass{}, nil
+		if to.kind == open || learns {
+			return &pass{}, nil // Jellyfin itself refuses these.
 		}
 		return g.checkGrant(r, at, to, ids, query)
 	case badToken:
