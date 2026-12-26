@@ -368,6 +368,22 @@ func TestDefaultListPath(t *testing.T) {
 	r.blocked(out, err, "notes.txt", teapotLine)
 }
 
+func TestListWithoutStringsFails(t *testing.T) {
+	for name, list := range map[string]string{"empty": "", "blank lines": " \n\t\r\n", "comments": "\ufeff# one\n  # two\n"} {
+		t.Run(name, func(t *testing.T) {
+			r := newRepo(t)
+			dist := r.release("tool", "x")
+			r.write(r.list, list)
+			out, err := r.commit("--allow-empty")
+			r.blocked(out, err, "has no strings")
+			out, err = r.history()
+			r.blocked(out, err, "has no strings")
+			out, err = r.run("scripts/check-dist.sh", dist)
+			r.blocked(out, err, "has no strings")
+		})
+	}
+}
+
 func TestUnreadableListFails(t *testing.T) {
 	t.Run("directory", func(t *testing.T) {
 		r := newRepo(t)

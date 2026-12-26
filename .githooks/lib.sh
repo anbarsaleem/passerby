@@ -47,6 +47,8 @@ setup() {
 		die "the private string list has NUL bytes, save it as UTF-8 text"
 	fi
 	have_list=1
+	# With nothing to look for, everything would look clean.
+	[ -n "$(patterns)" ] || die "the private string list has no strings in it"
 }
 
 # The list as clean lines: no byte order mark, any style of line ending, no
@@ -56,6 +58,9 @@ list_lines() {
 	sed -e "1s/^$bom//" -e "s/$cr\$//" "$list" | tr '\r' '\n' |
 		sed -e 's/^[[:space:]]*//' -e 's/[[:space:]]*$//'
 }
+
+# The strings to look for, without comments and blank lines.
+patterns() { list_lines | sed -e '/^#/d' -e '/^$/d'; }
 
 # check_identity PREFIX ROLE IDENT: IDENT is "name <email> seconds offset". The
 # rules keep personal addresses and the developer's timezone out of history.
@@ -80,7 +85,7 @@ check_identity() {
 # Patterns go through a pipe so they never show up in a process listing.
 has_match() {
 	[ "$have_list" = 1 ] || return 1
-	list_lines | sed -e '/^#/d' -e '/^$/d' | grep -i -F -q -f - "$1"
+	patterns | grep -i -F -q -f - "$1"
 	case $? in
 	0) return 0 ;;
 	1) return 1 ;;

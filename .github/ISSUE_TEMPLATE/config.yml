@@ -1,0 +1,8 @@
+blank_issues_enabled: false
+contact_links:
+  - name: Security problem
+    url: https://github.com/anbarsaleem/jellyttl/security/advisories/new
+    about: Please report it in private, not as an issue.
+  - name: Problem with Jellyfin itself
+    url: https://jellyfin.org/contact
+    about: jellyttl is unofficial. The Jellyfin project cannot help with it, and this project cannot help with Jellyfin.

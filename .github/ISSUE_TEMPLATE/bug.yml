@@ -1,0 +1,56 @@
+name: Something does not work
+description: jellyttl does something wrong, or not what the documentation says
+labels: [bug]
+body:
+  - type: markdown
+    attributes:
+      value: |
+        **Everyone can read this.** Before you send it, take out addresses, domain names, tokens, passwords, API keys, Quick Connect
+        codes, server IDs and the names of users and servers, also in logs and pictures. Write `jellyfin.example.com` or `sam` instead.
+
+        A security problem? Use the [private form](https://github.com/anbarsaleem/jellyttl/security/advisories/new).
+  - type: textarea
+    id: what
+    attributes:
+      label: What happened, and what did you expect?
+    validations:
+      required: true
+  - type: textarea
+    id: steps
+    attributes:
+      label: How can someone else see it?
+      description: The steps or the command, without private details.
+    validations:
+      required: true
+  - type: textarea
+    id: output
+    attributes:
+      label: Messages or log lines
+      description: Without addresses, tokens and user names.
+      render: text
+  - type: input
+    id: version
+    attributes:
+      label: Version of jellyttl
+      description: The first line of `jellyttl version`.
+    validations:
+      required: true
+  - type: input
+    id: jellyfin
+    attributes:
+      label: Version of Jellyfin
+      description: In the dashboard, or with `jellyttl whoami`, of which only the version is needed.
+    validations:
+      required: true
+  - type: input
+    id: system
+    attributes:
+      label: Your system
+      description: Such as Windows 11, Debian 13 or the container image. For the guard, also the reverse proxy and the player.
+  - type: checkboxes
+    id: private
+    attributes:
+      label: Private details
+      options:
+        - label: I have taken out addresses, tokens and user names.
+          required: true

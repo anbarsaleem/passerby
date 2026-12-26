@@ -8,7 +8,7 @@ DATE    ?= $(shell TZ=UTC git log -1 --date=format-local:%Y-%m-%dT%H:%M:%SZ --fo
 
 LDFLAGS = -s -w -X main.version=$(VERSION) -X main.commit=$(COMMIT) -X main.date=$(DATE)
 
-.PHONY: build test lint vuln licenses check history
+.PHONY: build test lint vuln licenses check history commands-doc check-commands-doc release-tools snapshot check-dist
 
 # -trimpath and CGO_ENABLED=0 keep paths of the build machine out of the binary.
 build:
@@ -37,3 +37,23 @@ check: lint test vuln licenses
 # environment cannot quietly narrow the check.
 history:
 	scripts/check-history.sh $(if $(filter command line,$(origin RANGE)),'$(RANGE)')
+
+commands-doc: build
+	scripts/commands-doc.sh ./jellyttl >docs/commands.md
+
+check-commands-doc: build
+	@scripts/commands-doc.sh ./jellyttl | diff docs/commands.md - || { echo "run: make commands-doc" >&2; exit 1; }
+
+release-tools:
+	go install github.com/goreleaser/goreleaser/v2@v2.20.7
+	go install github.com/CycloneDX/cyclonedx-gomod/cmd/cyclonedx-gomod@v1.12.0
+
+# Builds the files of a release into dist/ and publishes nothing.
+snapshot:
+	goreleaser check
+	goreleaser release --snapshot --clean
+
+# Looks for local paths and private strings in dist/. Needs a private string list,
+# see CONTRIBUTING.md.
+check-dist:
+	scripts/check-dist.sh dist
