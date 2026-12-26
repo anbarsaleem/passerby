@@ -501,3 +501,13 @@ func TestLearnPassesAnswersOn(t *testing.T) {
 		t.Errorf("%d grants", e.guard.grants.total)
 	}
 }
+
+func TestLogHidesAddresses(t *testing.T) {
+	for address, want := range map[string]string{"192.168.44.55": "192.168.44.0/24", "fd00:1:2:3:4:5:6:7": "fd00:1:2::/48"} {
+		e := newGrantEnv(t, PublicGrants)
+		e.play(address, e.guest)
+		if log := e.log.String(); strings.Contains(log, address) || !strings.Contains(log, "network="+want) {
+			t.Errorf("logged %s", log)
+		}
+	}
+}

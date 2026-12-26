@@ -103,8 +103,13 @@ func (g *Guard) logNoGrant(reason string, client netip.Addr) {
 		l.seen = make(map[string]bool)
 	}
 	l.seen[reason] = true
-	g.log.log.Warn("players at this address must send their token with every media request, because the address is not certain; "+
-		"see --guard-grants and --guard-trusted-proxies", "address", client.String(), "reason", reason)
+	bits := 24
+	if client.Is6() {
+		bits = 48
+	}
+	part, _ := client.Prefix(bits) // Not the whole address of a person.
+	g.log.log.Warn("players in this network must send their token with every media request, because the address is not certain; "+
+		"see --guard-grants and --guard-trusted-proxies", "network", part.Masked().String(), "reason", reason)
 }
 
 // passOf is for a request with a token. It also makes the grant for the title, if
