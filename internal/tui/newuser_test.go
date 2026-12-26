@@ -778,9 +778,9 @@ func TestReviewAlwaysShowsWhatMatters(t *testing.T) {
 			}
 			d.press("l")
 			var all strings.Builder
-			for range 100 {
+			for range 10 {
 				all.WriteString(d.flat())
-				d.press("y", "down") // y is no answer here.
+				d.press("y", "space") // y is no answer here.
 			}
 			if s.step != newReview || !strings.Contains(all.String(), "Library 39") {
 				t.Errorf("%s: not all libraries can be seen", name)
