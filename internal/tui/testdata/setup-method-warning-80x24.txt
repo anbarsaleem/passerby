@@ -1,0 +1,24 @@
+ jellyttl  First-time setup
+────────────────────────────────────────────────────────────────────────────────
+
+  Found the Jellyfin server "Living Room", version 11.0.1, at
+  http://127.0.0.1:PORT
+  Warning: jellyttl is tested with Jellyfin 12.4, not with this version
+  (11.0.1). It may not work correctly.
+
+  Problem: This account is not a Jellyfin administrator, and only an
+  administrator can manage users. Sign in with another account.
+
+  How do you want to sign in? You need an administrator of this server.
+
+  > Quick Connect
+      You get a code and approve it in Jellyfin. No password needed here.
+    User name and password
+      The password is used once and not saved.
+    API key
+      A key you made in Jellyfin's dashboard. It does not expire.
+
+
+
+────────────────────────────────────────────────────────────────────────────────
+ up/down choose   enter continue   esc go back   ctrl+c quit

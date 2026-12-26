@@ -1,0 +1,40 @@
+ jellyttl  Temporary users on home
+────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────
+
+  Problem: The server is unavailable. Check that it is running and that the address is right.
+
+  Press r to try again now. jellyttl also tries again by itself every 15 seconds.
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────
+ r refresh   s switch server   a add server   ? help   q quit

@@ -1,0 +1,24 @@
+ jellyttl  Temporary users on home
+────────────────────────────────────────────────────────────────────────────────
+
+  Background service: not set up here, so jellyttl cannot tell whether users
+  are removed in time. Press ? for help.
+
+  There are no temporary users yet.
+
+  Press n to create one. You choose how long it lasts, and it can watch but
+  not change anything.
+
+  Other Jellyfin accounts are never shown here, and jellyttl never changes
+  them.
+
+
+
+
+
+
+
+
+
+────────────────────────────────────────────────────────────────────────────────
+ n new user   r refresh   s switch server   a add server   ? help   q quit

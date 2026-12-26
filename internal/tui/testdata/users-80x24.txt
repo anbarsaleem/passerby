@@ -1,0 +1,24 @@
+ jellyttl  Temporary users on home
+────────────────────────────────────────────────────────────────────────────────
+
+  Background service: healthy, users are removed when their time runs out
+
+    NAME                  TIME LEFT  STATUS             WATCHING NOW
+    old-note              unknown    DAMAGED            -
+    pat                   expired    OVERDUE            -
+  > sam                   3h 20m     active             The Long Documentary …
+    世界からのお客様と…   2d 2h      active             -
+    weekend.guest         9d         disabled           -
+
+
+
+
+
+
+
+
+
+
+────────────────────────────────────────────────────────────────────────────────
+ n new user   e extend   x revoke   enter details   r refresh   s switch server
+ a add server   ? help   q quit

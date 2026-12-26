@@ -1,0 +1,24 @@
+ jellyttl  Switch server
+────────────────────────────────────────────────────────────────────────────────
+
+  Choose the server to open. The default one opens when jellyttl starts.
+
+    cabin                     https://cabin.example.com
+  > home (default)            https://home.example.com
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+────────────────────────────────────────────────────────────────────────────────
+ up/down choose   enter open   d make it the default   a add server
+ esc go back   q quit

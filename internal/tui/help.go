@@ -1,0 +1,66 @@
+package tui
+
+import tea "charm.land/bubbletea/v2"
+
+type help struct {
+	u      *ui
+	scroll scroller
+	height int
+}
+
+func (s *help) title() string  { return "Help" }
+func (s *help) start() tea.Cmd { return nil }
+func (s *help) close()         {}
+
+func (s *help) update(msg tea.Msg) tea.Cmd {
+	key, ok := msg.(tea.KeyPressMsg)
+	if !ok || s.scroll.key(key.String(), max(1, s.height-3)) {
+		return nil
+	}
+	switch key.String() {
+	case "esc", "enter", "?":
+		return s.u.pop()
+	case "q":
+		return s.u.quit()
+	}
+	return nil
+}
+
+func (s *help) keys() []hint {
+	return []hint{{"esc", "back to the list"}, {"up/down", "scroll"}, {"q", "quit"}}
+}
+
+func (s *help) view(width, height int) string {
+	s.height = height
+	p := &page{width: width}
+	helpText(p)
+	return s.scroll.view(p.lines, height)
+}
+
+func helpText(p *page) {
+	p.text("jellyttl gives someone a Jellyfin account that can watch but not change anything, and that ends by itself.")
+	p.gap()
+	p.styled(bold, "The background service")
+	serviceHelp(p)
+	p.gap()
+	p.text("This screen can only check the service if it knows its health address. " +
+		"You can enter that address when you add a server.")
+	p.gap()
+	p.styled(bold, "What the status of a user means")
+	for _, x := range [][2]string{
+		{"active", "The user can sign in and watch until the time runs out."},
+		{"OVERDUE", "The time is over but the account is still there. The background service is probably not running."},
+		{"disabled", "The account exists but cannot sign in."},
+		{"DAMAGED", "The note that says when the account ends cannot be trusted. jellyttl leaves the account alone, so check it yourself."},
+		{"UNREADABLE", "The account's settings cannot be read. jellyttl leaves it alone, so check it yourself."},
+		{"ADMIN", "Someone made this user an administrator. jellyttl leaves it alone, so check it yourself."},
+	} {
+		p.item(cell(x[0], 11), x[1])
+	}
+	p.gap()
+	p.styled(bold, "Good to know")
+	p.item("-", "Only users that jellyttl created are listed. It never touches other accounts.")
+	p.item("-", "The list refreshes every 15 seconds.")
+	p.item("-", "Everything here also works as a command, see \"jellyttl help\".")
+	p.item("-", "\"jellyttl tui --accessible\" uses plain questions and answers, for screen readers.")
+}

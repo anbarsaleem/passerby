@@ -1,0 +1,24 @@
+ jellyttl  Details of sam
+────────────────────────────────────────────────────────────────────────────────
+
+  Name                                   sam
+  ID                                     00000000000000000000000000000003
+  Status                                 active
+  Time left                              3h 20m
+  Expires                                2030-01-02 18:24 CET (UTC+01:00)
+  When the time runs out                 the account is deleted
+  Last activity                          2030-01-02 15:03 CET (UTC+01:00)
+
+  Signed-in devices
+  - Living room, Jellyfin Web, watching The Long Documentary About Rivers
+  - Pixel, Jellyfin Android
+
+  Permissions
+  Administrator                          unknown
+  Account disabled                       unknown
+  Play media                             unknown
+
+  Lines 1 to 16 of 28. Press the down arrow for more.
+
+────────────────────────────────────────────────────────────────────────────────
+ esc back to the list   up/down scroll   c copy the ID   r refresh   q quit
