@@ -47,13 +47,16 @@ ffmpeg -f lavfi -i testsrc2=size=320x180:rate=24 -f lavfi -i sine=frequency=440 
   -c:v libx264 -pix_fmt yuv420p -c:a aac "media/movies/Test Pattern (2020)/Test Pattern (2020).mp4"
 cp media/movies/*/*.mp4 "media/shows/Test Show (2020)/Season 01/Test Show (2020) S01E01.mp4"
 
-docker run -d --name jellyttl-test -p 127.0.0.1:18096:8096 -v "$PWD/media:/media:ro" jellyfin/jellyfin:12.4
-JELLYTTL_TEST_URL=http://127.0.0.1:18096 go test -tags integration -count 1 ./test/integration/...
+docker run -d --name jellyttl-test --network host -v "$PWD/media:$PWD/media:ro" jellyfin/jellyfin:12.4
+JELLYTTL_TEST_URL=http://127.0.0.1:8096 JELLYTTL_TEST_MEDIA="$PWD/media" go test -tags integration -count 1 -v ./test/integration/...
 docker rm -f jellyttl-test
 ```
 
-Do this in a folder outside the repository, or delete `media` afterwards. Start with a new container each time. If the
-server sees the media at another path than `/media`, name that path in `JELLYTTL_TEST_MEDIA`.
+Run this in the repository and delete `media` afterwards. Start with a new container each time.
+
+Some tests of the guard add films and offer the server a TV channel. For that, the server must share your computer's
+network (`--network host`, on Linux) and see the media at the same path as you. While the container runs, the new server can
+be reached from your network. Without these two, the tests are skipped: `-v` shows which.
 
 ## Keep private details out
 
