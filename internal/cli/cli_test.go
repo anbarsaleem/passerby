@@ -38,10 +38,9 @@ func TestExitCodesAndStreams(t *testing.T) {
 		{args: "--bogus", code: ExitUsage, err: "--bogus"},
 		{args: "server bogus", code: ExitUsage, err: `unknown command "bogus"`},
 		{args: "server", code: ExitOK, out: "server"},
-		{args: "create --ttl 3d sam", code: ExitFailure, err: "jellyttl create: not implemented yet"},
 	}
 	for _, name := range []string{
-		"create", "list", "show", "extend", "revoke", "libraries", "presets", "serve", "tui",
+		"serve", "tui",
 	} {
 		tests = append(tests, struct {
 			args     string

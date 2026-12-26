@@ -1,0 +1,248 @@
+package cli
+
+import (
+	"bytes"
+	"context"
+	"encoding/json"
+	"errors"
+	"io"
+	"path/filepath"
+	"strings"
+	"testing"
+	"time"
+
+	"github.com/anbarsaleem/jellyttl/internal/app"
+	"github.com/anbarsaleem/jellyttl/internal/config"
+	"github.com/anbarsaleem/jellyttl/internal/core"
+	"github.com/anbarsaleem/jellyttl/internal/marker"
+	"github.com/anbarsaleem/jellyttl/internal/testutil/fakeclock"
+	"github.com/anbarsaleem/jellyttl/internal/testutil/fakejellyfin"
+)
+
+const hostile = "a\x1b[2Jb\u009b31mc\u202ed\ne"
+
+// usersEnv is a saved server and the streams of one command.
+type usersEnv struct {
+	fake *fakejellyfin.Server
+	deps Deps
+	out  bytes.Buffer
+	err  bytes.Buffer
+	tty  bool
+}
+
+func newUsersEnv(t *testing.T) *usersEnv {
+	t.Helper()
+	e := &usersEnv{fake: fakejellyfin.New(t)}
+	dir := filepath.Join(t.TempDir(), "config")
+	getenv := func(key string) string {
+		if key == "JELLYTTL_CONFIG_DIR" {
+			return dir
+		}
+		return ""
+	}
+	store, err := config.Open(getenv)
+	if err != nil {
+		t.Fatal(err)
+	}
+	admin := e.fake.AddUser("alex", "pw", true)
+	err = store.Save(config.Server{Name: "home", URL: e.fake.URL(), ServerID: e.fake.Info().ID},
+		core.Credential{Kind: core.CredentialUserToken, Token: e.fake.AddSession(admin, "cli").Token})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := store.SetDefault("home"); err != nil {
+		t.Fatal(err)
+	}
+	zone := time.FixedZone("CET", 3600)
+	e.deps = Deps{
+		Out: &e.out, Err: &e.err, Getenv: getenv, Clock: fakeclock.New(time.Date(2030, 1, 1, 12, 0, 0, 0, zone)),
+		IsTerminal: func(any) bool { return e.tty },
+	}
+	return e
+}
+
+func (e *usersEnv) run(ctx context.Context, input string, args ...string) int {
+	e.out.Reset()
+	e.err.Reset()
+	e.deps.In = strings.NewReader(input)
+	return Run(ctx, args, &e.deps)
+}
+
+func (e *usersEnv) guest(t *testing.T, name string) string {
+	t.Helper()
+	id := e.fake.AddUser(name, "pw", false)
+	e.fake.EditPolicy(id, func(p *core.Policy) {
+		if err := marker.Set(p, core.Marker{Expires: e.deps.Clock.Now().Add(time.Hour), Action: core.ActionDelete}); err != nil {
+			panic(err)
+		}
+	})
+	return id
+}
+
+func TestCreateCard(t *testing.T) {
+	e := newUsersEnv(t)
+	if code := e.run(t.Context(), "", "create", "sam", "--until", "2030-01-04 18:00", "--max-sessions", "1"); code != ExitOK {
+		t.Fatalf("code %d: %s", code, e.err.String())
+	}
+	lines := strings.Split(e.out.String(), "\n")
+	if len(lines) != 5 || lines[0] != "Address:   "+e.fake.URL() || lines[1] != "User name: sam" ||
+		!strings.HasPrefix(lines[2], "Password:  ") || lines[3] != "Expires:   2030-01-04 18:00 CET (UTC+01:00)" {
+		t.Fatalf("card: %q", lines)
+	}
+	password := strings.TrimPrefix(lines[2], "Password:  ")
+	if strings.Contains(e.err.String(), password) || !strings.Contains(e.err.String(), "Warning: ") {
+		t.Errorf("messages: %q", e.err.String())
+	}
+	if code := e.run(t.Context(), "", "create", "SAM", "--ttl", "3d"); code != ExitFailure || e.out.Len() != 0 {
+		t.Errorf("taken name: code %d, %q", code, e.out.String())
+	}
+}
+
+func TestUserCommandsPrintCleanJSON(t *testing.T) {
+	e := newUsersEnv(t)
+	e.fake.AddLibrary(hostile, "movies")
+	for _, tc := range []struct{ args, want string }{
+		{"create sam --ttl 1h --dry-run --json", `"dry_run": true`},
+		{"create sam --ttl 1h --json", `"expires_at": "2030-01-01T12:00:00Z"`},
+		{"list --json", `"seconds_left": 3600`},
+		{"show sam --json", `"on_expiry": "delete"`},
+		{"extend sam --ttl 1h --json", `"previous_expires_at": "2030-01-01T12:00:00Z"`},
+		{"revoke sam --yes --json", `"deleted": true`},
+		{"list --json", `[]`},
+		{"libraries --json", `\u001b[2Jb\u009b31mc\u202ed\n`},
+		{"presets --json", `"name": "downloads"`},
+	} {
+		if code := e.run(t.Context(), "", strings.Fields(tc.args)...); code != ExitOK {
+			t.Fatalf("%s: code %d, %s", tc.args, code, e.err.String())
+		}
+		if !json.Valid(e.out.Bytes()) || !strings.Contains(e.out.String(), tc.want) {
+			t.Errorf("%s: %s", tc.args, e.out.String())
+		}
+	}
+}
+
+func TestUserCommandUsage(t *testing.T) {
+	e := newUsersEnv(t)
+	e.guest(t, "kim")
+	for _, args := range []string{
+		"create", "create sam", "create sam --ttl 1h --until 2030-02-01", "create sam --ttl 1x", "create sam --ttl 100d",
+		"create sam --ttl 1h --max-sessions 0", "create sam --ttl 1h --allow admin", "create sam --ttl 1h --on-expiry x",
+		"extend kim", "extend kim --ttl 100d", "revoke kim", "show", "list x", "presets x",
+	} {
+		if code := e.run(t.Context(), "", strings.Fields(args)...); code != ExitUsage || e.out.Len() != 0 {
+			t.Errorf("%s: code %d, out %q, err %q", args, code, e.out.String(), e.err.String())
+		}
+	}
+	for _, r := range e.fake.Requests() {
+		if r.Method != "GET" {
+			t.Errorf("sent %s %s", r.Method, r.Path)
+		}
+	}
+	if code := e.run(t.Context(), "", "list", "--server", "nobody"); code != ExitFailure {
+		t.Errorf("unknown server: code %d", code)
+	}
+}
+
+func TestRevokeAsksFirst(t *testing.T) {
+	e := newUsersEnv(t)
+	e.tty = true
+	id := e.guest(t, "sam")
+	e.fake.AddSession(id, hostile)
+	for _, answer := range []string{"", "\n", "no\n", "yesterday\n"} {
+		if code := e.run(t.Context(), answer, "revoke", "sam"); code != ExitFailure {
+			t.Errorf("%q: code %d", answer, code)
+		}
+		if _, ok := e.fake.User(id); !ok {
+			t.Fatalf("%q deleted the user", answer)
+		}
+	}
+	prompt := e.err.String()
+	if !strings.Contains(prompt, "sam (ID "+id+")") || !strings.Contains(prompt, "  abcd e, Fake Client") || strings.ContainsAny(prompt, "\x1b\u009b\u202e") {
+		t.Errorf("prompt: %q", prompt)
+	}
+
+	// Ctrl+C ends the wait for an answer.
+	ctx, cancel := context.WithCancel(t.Context())
+	in, w := io.Pipe()
+	defer func() { _ = w.Close() }()
+	e.err.Reset()
+	e.deps.In = in
+	time.AfterFunc(50*time.Millisecond, cancel)
+	if code := Run(ctx, []string{"revoke", "sam"}, &e.deps); code != ExitInterrupted {
+		t.Errorf("interrupted: code %d", code)
+	}
+
+	if code := e.run(t.Context(), "yes\n", "revoke", "sam"); code != ExitOK {
+		t.Errorf("code %d: %s", code, e.err.String())
+	}
+	if _, ok := e.fake.User(id); ok {
+		t.Error("the user is still there")
+	}
+}
+
+func TestTextOutputIsSanitized(t *testing.T) {
+	e := newUsersEnv(t)
+	u := userCLI{&e.deps}
+	g := app.Guest{ID: "1", Name: hostile, Damaged: true, Unreadable: true, Sessions: []core.Session{
+		{DeviceName: hostile, Client: hostile, NowPlaying: &core.NowPlaying{Name: hostile}},
+	}}
+	var b strings.Builder
+	u.writeGuest(&b, g)
+	if err := u.printTable([][]string{{g.Name, playing(g), guestStatus(g)}}); err != nil {
+		t.Fatal(err)
+	}
+	text := b.String() + e.out.String()
+	if strings.ContainsAny(text, "\x1b\u009b\u202e") || strings.Count(text, "abcd e") != 6 ||
+		!strings.Contains(text, "DAMAGED") || !strings.Contains(text, "UNREADABLE") || strings.Contains(text, "Expires") {
+		t.Errorf("%q", text)
+	}
+}
+
+type brokenWriter struct{}
+
+func (brokenWriter) Write([]byte) (int, error) { return 0, errors.New("broken pipe") }
+
+func TestCreateSaysWhenThePasswordWasNotShown(t *testing.T) {
+	for _, extra := range []string{"", " --json"} {
+		e := newUsersEnv(t)
+		e.deps.Out = brokenWriter{}
+		code := e.run(t.Context(), "", strings.Fields("create sam --ttl 1h"+extra)...)
+		if code != ExitFailure || !strings.Contains(e.err.String(), "password could not be shown: run \"jellyttl revoke ") ||
+			!strings.Contains(e.err.String(), "create it again") {
+			t.Errorf("%q: code %d: %s", extra, code, e.err.String())
+		}
+	}
+}
+
+func TestBrokenProgressStopsNothing(t *testing.T) {
+	e := newUsersEnv(t)
+	e.deps.Err = brokenWriter{}
+	if code := e.run(t.Context(), "", "create", "sam", "--ttl", "1h", "--json"); code != ExitOK {
+		t.Fatalf("code %d", code)
+	}
+	var created createdJSON
+	if err := json.Unmarshal(e.out.Bytes(), &created); err != nil {
+		t.Fatal(err)
+	}
+	u, _ := e.fake.User(created.User.ID)
+	if on, err := u.Policy.Bool(core.FieldEnableContentDownloading); err != nil || on {
+		t.Errorf("the policy was not set: %v, %v", on, err)
+	}
+
+	e.fake.Fail("POST", "/Users/*/Policy", 502)
+	if code := e.run(t.Context(), "", "create", "kim", "--ttl", "1h"); code != ExitFailure {
+		t.Errorf("code %d", code)
+	}
+	e.fake.AddUser("kim", "pw", false) // Fails the test if the name is still taken.
+}
+
+func TestRevokeWithUnknownSessions(t *testing.T) {
+	for flag, want := range map[string]string{"--yes": "Sessions that ended: unknown", "--json": `"ended_sessions": null`} {
+		e := newUsersEnv(t)
+		e.guest(t, "sam")
+		e.fake.Fail("GET", "/Sessions", 502)
+		if code := e.run(t.Context(), "", "revoke", "sam", "--yes", flag); code != ExitOK || !strings.Contains(e.out.String(), want) {
+			t.Errorf("%s: code %d, %s", flag, code, e.out.String())
+		}
+	}
+}

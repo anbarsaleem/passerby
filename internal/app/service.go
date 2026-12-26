@@ -1,0 +1,134 @@
+package app
+
+import (
+	"context"
+	"errors"
+	"fmt"
+	"strings"
+	"time"
+
+	"github.com/anbarsaleem/jellyttl/internal/config"
+	"github.com/anbarsaleem/jellyttl/internal/core"
+	"github.com/anbarsaleem/jellyttl/internal/marker"
+)
+
+// Service manages the temporary users of one server.
+type Service struct {
+	client core.Jellyfin
+	server config.Server
+	clock  core.Clock
+	// OnProgress, if set, is told what is happening during slow steps.
+	OnProgress func(string)
+}
+
+// New makes a Service.
+func New(conn Connection, clock core.Clock) *Service {
+	return &Service{client: conn.Client, server: conn.Server, clock: clock}
+}
+
+// InputError is a mistake in what the caller asked for, found without the server.
+type InputError struct{ err error }
+
+func (e InputError) Error() string { return e.err.Error() }
+func (e InputError) Unwrap() error { return e.err }
+
+func (s *Service) progress(text string) {
+	if s.OnProgress != nil {
+		s.OnProgress(text)
+	}
+}
+
+func (s *Service) wait(ctx context.Context, d time.Duration) error {
+	timer := s.clock.NewTimer(d)
+	defer timer.Stop()
+	select {
+	case <-timer.C():
+		return nil
+	case <-ctx.Done():
+		return ctx.Err()
+	}
+}
+
+// findUser looks for text as an ID, then as a name. An ID wins, because a guest
+// may have renamed themselves to someone else's.
+func findUser(users []core.User, text string) (core.User, error) {
+	var found []core.User
+	for _, u := range users {
+		if plainID(u.ID) == plainID(text) {
+			return u, nil
+		}
+		if strings.EqualFold(u.Name, text) {
+			found = append(found, u)
+		}
+	}
+	switch len(found) {
+	case 0:
+		return core.User{}, fmt.Errorf("user %q: %w", core.SanitizeText(text), core.ErrNotFound)
+	case 1:
+		return found[0], nil
+	}
+	var labels []string
+	for _, u := range found {
+		labels = append(labels, label(u))
+	}
+	return core.User{}, fmt.Errorf("%q matches more than one user, name one by its ID: %s",
+		core.SanitizeText(text), strings.Join(labels, ", "))
+}
+
+func (s *Service) find(ctx context.Context, text string) (core.User, error) {
+	users, err := s.client.ListUsers(ctx)
+	if err != nil {
+		return core.User{}, err
+	}
+	return findUser(users, text)
+}
+
+// managed returns the marker of a user that jellyttl may change.
+func managed(u core.User) (core.Marker, error) {
+	isAdmin, err := u.Policy.IsAdministrator()
+	if err != nil {
+		return core.Marker{}, fmt.Errorf("%s: %w: %w", label(u), core.ErrNotManaged, err)
+	}
+	if isAdmin {
+		return core.Marker{}, fmt.Errorf("%s is an administrator: %w", label(u), core.ErrNotManaged)
+	}
+	lookup, err := marker.Lookup(u.Policy)
+	if err != nil {
+		return core.Marker{}, fmt.Errorf("%s: %w: %w", label(u), core.ErrNotManaged, err)
+	}
+	m, err := lookup.Managed()
+	if err != nil {
+		return core.Marker{}, fmt.Errorf("%s: %w", label(u), err)
+	}
+	return m, nil
+}
+
+// readManaged reads the user again. Call it right before every change.
+func (s *Service) readManaged(ctx context.Context, id string) (core.User, core.Marker, error) {
+	u, err := s.client.GetUser(ctx, id)
+	if err != nil {
+		return core.User{}, core.Marker{}, err
+	}
+	m, err := managed(u)
+	return u, m, err
+}
+
+// checkMarker requires that u is managed and has exactly the marker want.
+func checkMarker(u core.User, want core.Marker) error {
+	got, err := managed(u)
+	if err != nil {
+		return err
+	}
+	if !got.Expires.Equal(want.Expires) || got.Action != want.Action || got.CreatedBy != want.CreatedBy {
+		return errors.New("the server has another expiry than the one that was set")
+	}
+	return nil
+}
+
+// label names a user in a message.
+func label(u core.User) string {
+	return fmt.Sprintf("%q (ID %s)", core.SanitizeText(u.Name), core.SanitizeText(u.ID))
+}
+
+// plainID removes the differences between the ways to write one ID.
+func plainID(id string) string { return strings.ToLower(strings.ReplaceAll(id, "-", "")) }
