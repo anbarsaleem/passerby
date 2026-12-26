@@ -63,6 +63,7 @@ func TestExpiry(t *testing.T) {
 
 			x.run("reap").succeeds(t)
 			x.ahead(2*time.Hour).run("reap", "--dry-run").succeeds(t)
+			x.wrongClock(2*time.Hour).run("reap").fails(t, "clocks")
 			if !s.alive(t, token) {
 				t.Fatal("the guest lost access too early")
 			}

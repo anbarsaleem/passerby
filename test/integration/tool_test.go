@@ -30,6 +30,8 @@ type tool struct {
 	wire  *wire
 	dir   string
 	clock clock
+	// serverAhead is added to the time that the server reports.
+	serverAhead time.Duration
 }
 
 // clock is ahead of the real time by a fixed amount. Its timers run fast.
@@ -63,11 +65,18 @@ func (x *tool) add(more ...string) []string {
 	return append([]string{"server", "add", "home", "--url", x.wire.url, "--allow-http"}, more...)
 }
 
-// ahead returns the same tool at a later time.
+// ahead returns the same tool at a later time. The server seems to be there too.
 func (x *tool) ahead(d time.Duration) *tool {
-	later := *x
-	later.clock.ahead += d
-	return &later
+	later := x.wrongClock(d)
+	later.serverAhead += d
+	return later
+}
+
+// wrongClock returns the same tool with a clock that differs from the server's.
+func (x *tool) wrongClock(d time.Duration) *tool {
+	wrong := *x
+	wrong.clock.ahead += d
+	return &wrong
 }
 
 type input struct {
@@ -88,6 +97,7 @@ func (x *tool) runWith(in input, args ...string) outcome {
 	x.t.Helper()
 	var out bytes.Buffer
 	errs := &watched{seen: in.seen}
+	x.wire.setAhead(x.serverAhead)
 	if in.ctx == nil {
 		in.ctx = x.t.Context()
 	}
@@ -201,6 +211,7 @@ type wire struct {
 	policies []fields
 	// future is added to every policy the tool reads, like a field of a newer server.
 	future json.RawMessage
+	ahead  time.Duration
 }
 
 type fields = map[string]json.RawMessage
@@ -241,7 +252,22 @@ func newWire(t *testing.T, s *Server) *wire {
 	return w
 }
 
+func (w *wire) setAhead(d time.Duration) {
+	w.mu.Lock()
+	defer w.mu.Unlock()
+	w.ahead = d
+}
+
+func (w *wire) shiftDate(header http.Header) {
+	w.mu.Lock()
+	defer w.mu.Unlock()
+	if date, err := http.ParseTime(header.Get("Date")); err == nil && w.ahead != 0 {
+		header.Set("Date", date.Add(w.ahead).UTC().Format(http.TimeFormat))
+	}
+}
+
 func (w *wire) answer(resp *http.Response) error {
+	w.shiftDate(resp.Header)
 	path := resp.Request.URL.Path
 	signIn := strings.HasPrefix(path, "/Users/AuthenticateBy") || strings.HasPrefix(path, "/Users/AuthenticateWith")
 	if resp.StatusCode != http.StatusOK || !signIn && !strings.HasPrefix(path, "/Users/") {
