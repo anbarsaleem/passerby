@@ -3,11 +3,14 @@
 package config
 
 import (
+	"errors"
+	"io/fs"
 	"os"
 	"path/filepath"
 	"strings"
 	"syscall"
 	"testing"
+	"time"
 
 	"github.com/anbarsaleem/jellyttl/internal/core"
 )
@@ -164,5 +167,50 @@ func TestReadCredentialFile(t *testing.T) {
 	}
 	if _, err := ReadCredentialFile(link, "other"); err == nil {
 		t.Error("an unknown kind was accepted")
+	}
+}
+
+func TestCredentialFileErrorsHideThePath(t *testing.T) {
+	dir := t.TempDir()
+	loose := filepath.Join(dir, "loose-hunter2")
+	must(t, os.WriteFile(loose, []byte(token), 0o600))
+	must(t, os.Chmod(loose, 0o644))
+	big := filepath.Join(dir, "big-hunter2")
+	must(t, os.WriteFile(big, make([]byte, 2*maxToken), 0o600))
+	folder := filepath.Join(dir, "folder-hunter2")
+	must(t, os.Mkdir(folder, 0o700))
+	for _, path := range []string{token, loose, big, folder, token + "\x00"} {
+		_, err := ReadCredentialFile(path, core.CredentialAPIKey)
+		if err == nil {
+			t.Fatalf("%q was accepted", path)
+		}
+		assertNoToken(t, "error", err.Error())
+	}
+	if _, err := ReadCredentialFile(token, core.CredentialAPIKey); !errors.Is(err, fs.ErrNotExist) {
+		t.Errorf("the cause is lost: %v", err)
+	}
+}
+
+func TestPipesDoNotBlock(t *testing.T) {
+	pipe := filepath.Join(t.TempDir(), "pipe")
+	must(t, syscall.Mkfifo(pipe, 0o600))
+	dir, _ := saved(t, "home")
+	must(t, os.Remove(filepath.Join(dir, settingsFile)))
+	must(t, syscall.Mkfifo(filepath.Join(dir, settingsFile), 0o600))
+	for what, open := range map[string]func() error{
+		"folder":          func() error { _, err := Open(envFor(pipe)); return err },
+		"settings":        func() error { _, err := Open(envFor(dir)); return err },
+		"credential file": func() error { _, err := ReadCredentialFile(pipe, core.CredentialAPIKey); return err },
+	} {
+		done := make(chan error, 1)
+		go func() { done <- open() }()
+		select {
+		case err := <-done:
+			if err == nil {
+				t.Errorf("%s: a pipe was accepted", what)
+			}
+		case <-time.After(5 * time.Second):
+			t.Errorf("%s: opening a pipe blocks", what)
+		}
 	}
 }

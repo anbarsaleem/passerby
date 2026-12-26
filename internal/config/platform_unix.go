@@ -9,6 +9,13 @@ import (
 	"syscall"
 )
 
+// openNonblock keeps opening a named pipe from waiting for a writer.
+const openNonblock = syscall.O_NONBLOCK
+
+// openRoot adds "/." so that anything but a folder fails at once, as with
+// O_DIRECTORY, which os.OpenRoot does not set.
+func openRoot(dir string) (*os.Root, error) { return os.OpenRoot(dir + "/.") }
+
 func checkAccess(info os.FileInfo, path string, rule accessRule) error {
 	stat, ok := info.Sys().(*syscall.Stat_t)
 	if !ok {
@@ -26,13 +33,13 @@ func checkMode(info os.FileInfo, owner, self int, path string, rule accessRule) 
 		forbidden, fix, problem = 0o077, "go-rwx", "accessed"
 	}
 	if info.Mode().Perm()&forbidden != 0 {
-		return fmt.Errorf("%s can be %s by other users: run chmod %s %q", path, problem, fix, path)
+		return fmt.Errorf("%s can be %s by other users: run chmod %s on it", path, problem, fix)
 	}
 	return nil
 }
 
 func tryLock(root *os.Root) (unlock func(), busy bool, err error) {
-	f, err := root.OpenFile(lockName, os.O_RDWR|os.O_CREATE, 0o600)
+	f, err := root.OpenFile(lockName, os.O_RDWR|os.O_CREATE|openNonblock, 0o600)
 	if err != nil {
 		return nil, false, err
 	}

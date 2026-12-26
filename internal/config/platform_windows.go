@@ -6,6 +6,11 @@ import (
 	"syscall"
 )
 
+// Windows has no named pipes in ordinary folders.
+const openNonblock = 0
+
+func openRoot(dir string) (*os.Root, error) { return os.OpenRoot(dir) }
+
 // checkAccess does nothing: Windows has no mode bits, and the access list of
 // the user's AppData folder already keeps other users out.
 func checkAccess(os.FileInfo, string, accessRule) error { return nil }

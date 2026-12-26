@@ -18,7 +18,7 @@ func TestSecretOnReadOnlyMount(t *testing.T) {
 		if !ownedByRoot(info) || !onReadOnlyMount(f) || info.Mode().Perm()&0o022 != 0 {
 			continue
 		}
-		if err := checkSecretAccess(f, info, path); err != nil {
+		if err := checkSecretAccess(f, info); err != nil {
 			t.Error(err)
 		}
 		return

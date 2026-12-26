@@ -26,17 +26,26 @@ type settings struct {
 	Servers []Server `json:"servers"`
 }
 
+// savedCredential remembers which address and server the token was saved for.
 type savedCredential struct {
 	core.Credential
-	serverID string
+	url           string
+	serverID      string
+	allowInsecure bool
+}
+
+func (c savedCredential) matches(s Server) bool {
+	return c.url == s.URL && c.serverID == s.ServerID && c.allowInsecure == s.AllowInsecure
 }
 
 // credentialEntry is the only type that holds a token as plain text. Use it for
 // encoding and decoding only.
 type credentialEntry struct {
-	ServerID string              `json:"server_id"`
-	Kind     core.CredentialKind `json:"kind"`
-	Token    string              `json:"token"`
+	URL           string              `json:"url"`
+	ServerID      string              `json:"server_id"`
+	AllowInsecure bool                `json:"allow_insecure,omitempty"`
+	Kind          core.CredentialKind `json:"kind"`
+	Token         string              `json:"token"`
 }
 
 type credentialsContent struct {
@@ -84,7 +93,9 @@ func loadCredentials(root *os.Root) (map[string]savedCredential, error) {
 		if ValidateName(name) != nil || checkCredential(credential) != nil {
 			return nil, damaged(pathOf(root, credentialsFile))
 		}
-		credentials[name] = savedCredential{serverID: entry.ServerID, Credential: credential}
+		credentials[name] = savedCredential{
+			Credential: credential, url: entry.URL, serverID: entry.ServerID, allowInsecure: entry.AllowInsecure,
+		}
 	}
 	return credentials, nil
 }
@@ -92,7 +103,9 @@ func loadCredentials(root *os.Root) (map[string]savedCredential, error) {
 func saveCredentials(root *os.Root, credentials map[string]savedCredential) error {
 	content := credentialsContent{Version: formatVersion, Credentials: map[string]credentialEntry{}}
 	for name, c := range credentials {
-		content.Credentials[name] = credentialEntry{ServerID: c.serverID, Kind: c.Kind, Token: c.Token.Reveal()}
+		content.Credentials[name] = credentialEntry{
+			URL: c.url, ServerID: c.serverID, AllowInsecure: c.allowInsecure, Kind: c.Kind, Token: c.Token.Reveal(),
+		}
 	}
 	return saveJSON(root, credentialsFile, content)
 }

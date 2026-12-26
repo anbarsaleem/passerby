@@ -156,23 +156,22 @@ func (s *Store) Save(server Server, credential core.Credential) error {
 			cfg.sort()
 		}
 		// A crash between the two writes must not leave a token nobody knows about.
-		// An old token cannot reach a new server, see Credential.
+		// An old token cannot reach a new address, see matches.
 		if err := saveSettings(root, *cfg); err != nil {
 			return err
 		}
-		credentials[server.Name] = savedCredential{serverID: server.ServerID, Credential: credential}
+		credentials[server.Name] = savedCredential{
+			Credential: credential, url: server.URL, serverID: server.ServerID, allowInsecure: server.AllowInsecure,
+		}
 		return saveCredentials(root, credentials)
 	})
 }
 
 // Remove forgets a server and its credential. If it was the default, there is
-// no default until one is chosen. It does not sign out on the server.
+// no default until one is chosen. It does not sign out on the server. A leftover
+// credential is deleted even if the server itself is unknown.
 func (s *Store) Remove(name string) error {
 	return s.change(func(root *os.Root, cfg *settings) error {
-		i := cfg.index(name)
-		if i < 0 {
-			return ErrUnknownServer
-		}
 		credentials, err := loadCredentials(root)
 		if err != nil {
 			return err
@@ -183,6 +182,10 @@ func (s *Store) Remove(name string) error {
 				return err
 			}
 		}
+		i := cfg.index(name)
+		if i < 0 {
+			return ErrUnknownServer
+		}
 		cfg.Servers = slices.Delete(cfg.Servers, i, i+1)
 		if cfg.Default == name {
 			cfg.Default = ""
@@ -191,7 +194,9 @@ func (s *Store) Remove(name string) error {
 	})
 }
 
-// Credential reads a server's credential, or returns ErrNoCredential.
+// Credential reads the credential for a server as this Store knows it. It returns
+// ErrNoCredential if another process has since changed the address. Use Load to
+// get a server and its credential together.
 func (s *Store) Credential(name string) (core.Credential, error) {
 	server, err := s.Server(name)
 	if err != nil {
@@ -202,16 +207,62 @@ func (s *Store) Credential(name string) (core.Credential, error) {
 		return core.Credential{}, err
 	}
 	defer closeQuietly(root)
+	return credentialFor(root, server)
+}
+
+func credentialFor(root *os.Root, server Server) (core.Credential, error) {
 	credentials, err := loadCredentials(root)
 	if err != nil {
 		return core.Credential{}, err
 	}
-	saved, ok := credentials[name]
-	// Never send a token to another server than the one that issued it.
-	if !ok || saved.serverID != server.ServerID {
+	// Never send a token to an address it was not saved for.
+	saved, ok := credentials[server.Name]
+	if !ok || !saved.matches(server) {
 		return core.Credential{}, ErrNoCredential
 	}
 	return saved.Credential, nil
+}
+
+// Load reads the newest version of a server and its credential from disk.
+func (s *Store) Load(name string) (Server, core.Credential, error) {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	root, err := openDir(s.dir, ownerOnly)
+	if errors.Is(err, fs.ErrNotExist) {
+		return Server{}, core.Credential{}, ErrUnknownServer
+	}
+	if err != nil {
+		return Server{}, core.Credential{}, err
+	}
+	defer closeQuietly(root)
+
+	server, credential, err := s.loadPair(root, name)
+	if errors.Is(err, ErrNoCredential) {
+		// Another process may be halfway through a save. The lock cannot be taken
+		// in a read-only folder, but nobody saves there either.
+		if unlock, lockErr := acquireLock(root, lockWait); lockErr == nil {
+			defer unlock()
+			server, credential, err = s.loadPair(root, name)
+		}
+	}
+	if err != nil {
+		return Server{}, core.Credential{}, err
+	}
+	return server, credential, nil
+}
+
+func (s *Store) loadPair(root *os.Root, name string) (Server, core.Credential, error) {
+	cfg, err := loadSettings(root)
+	if err != nil {
+		return Server{}, core.Credential{}, err
+	}
+	s.cfg = cfg
+	i := cfg.index(name)
+	if i < 0 {
+		return Server{}, core.Credential{}, ErrUnknownServer
+	}
+	credential, err := credentialFor(root, cfg.Servers[i])
+	return cfg.Servers[i], credential, err
 }
 
 // lockWait is far longer than a save takes.

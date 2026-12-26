@@ -189,15 +189,89 @@ func TestRemoveDeletesCredential(t *testing.T) {
 	}
 }
 
-// A crash between the two writes of Save leaves the new server with the old token.
-func TestCredentialIsTiedToServer(t *testing.T) {
-	dir, _ := saved(t, "home")
-	path := filepath.Join(dir, settingsFile)
-	data, err := os.ReadFile(path)
+// A crash between the two writes of Save leaves new settings with the old token.
+func TestCredentialNeedsMatchingServer(t *testing.T) {
+	for old, changed := range map[string]string{
+		`"server_id": "server-1"`:      `"server_id": "server-2"`,
+		"https://jellyfin.example.com": "http://jellyfin.example.com",
+		`"user_name"`:                  `"allow_insecure": true, "user_name"`,
+	} {
+		dir, _ := saved(t, "home")
+		path := filepath.Join(dir, settingsFile)
+		data, err := os.ReadFile(path)
+		must(t, err)
+		must(t, os.WriteFile(path, bytes.Replace(data, []byte(old), []byte(changed), 1), 0o600))
+		s := open(t, dir)
+		if _, err := s.Credential("home"); !errors.Is(err, ErrNoCredential) {
+			t.Errorf("%s: Credential: %v", changed, err)
+		}
+		if _, c, err := s.Load("home"); !errors.Is(err, ErrNoCredential) || !c.Token.IsEmpty() {
+			t.Errorf("%s: Load: %v", changed, err)
+		}
+	}
+}
+
+func TestStaleStore(t *testing.T) {
+	dir, stale := saved(t, "home")
+	moved := testServer("home")
+	moved.URL = "https://new.example.com"
+	must(t, open(t, dir).Save(moved, testCredential()))
+	if _, err := stale.Credential("home"); !errors.Is(err, ErrNoCredential) {
+		t.Errorf("the new token was given out for the old address: %v", err)
+	}
+	server, c, err := stale.Load("home")
 	must(t, err)
-	must(t, os.WriteFile(path, bytes.ReplaceAll(data, []byte("server-1"), []byte("server-2")), 0o600))
-	if _, err := open(t, dir).Credential("home"); !errors.Is(err, ErrNoCredential) {
+	if server.URL != moved.URL || c.Token.Reveal() != token {
+		t.Errorf("got %+v", server)
+	}
+	if _, err := stale.Credential("home"); err != nil {
+		t.Errorf("Load must refresh the store: %v", err)
+	}
+	if _, _, err := stale.Load("nope"); !errors.Is(err, ErrUnknownServer) {
 		t.Errorf("err = %v", err)
+	}
+}
+
+func TestLoadDuringSaves(t *testing.T) {
+	dir, writer := saved(t, "home")
+	done := make(chan struct{})
+	go func() {
+		defer close(done)
+		for i := range 50 {
+			server := testServer("home")
+			server.URL = fmt.Sprintf("https://s%d.example.com", i)
+			credential := core.Credential{Kind: core.CredentialAPIKey, Token: core.NewSecret(server.URL)}
+			if err := writer.Save(server, credential); err != nil {
+				t.Error(err)
+			}
+		}
+	}()
+	s := open(t, dir)
+	for running := true; running; {
+		select {
+		case <-done:
+			running = false
+		default:
+		}
+		server, c, err := s.Load("home")
+		if err != nil {
+			t.Error(err)
+		} else if c.Kind == core.CredentialAPIKey && c.Token.Reveal() != server.URL {
+			t.Errorf("a token for another address came with %s", server.URL)
+		}
+	}
+}
+
+func TestRemoveAfterSettingsWereMovedAway(t *testing.T) {
+	dir, _ := saved(t, "home", "other")
+	must(t, os.Rename(filepath.Join(dir, settingsFile), filepath.Join(dir, "old.json")))
+	if err := open(t, dir).Remove("home"); !errors.Is(err, ErrUnknownServer) {
+		t.Errorf("err = %v", err)
+	}
+	data, err := os.ReadFile(filepath.Join(dir, credentialsFile))
+	must(t, err)
+	if bytes.Contains(data, []byte(`"home"`)) || !bytes.Contains(data, []byte(`"other"`)) {
+		t.Error("only the removed server's credential must go")
 	}
 }
 
@@ -322,7 +396,7 @@ func TestTokenStaysInCredentialsFile(t *testing.T) {
 }
 
 func TestDamagedAndFutureFiles(t *testing.T) {
-	entry := `{"version":1,"credentials":{"home":{"server_id":"server-1","kind":"%s","token":"%s"}}}`
+	entry := `{"version":1,"credentials":{"home":{"url":"https://jellyfin.example.com","server_id":"server-1","kind":"%s","token":"%s"}}}`
 	server := `{"name":"home","url":"https://jellyfin.example.com","server_id":"s","device_id":"d"}`
 	for _, tt := range []struct{ file, content, want string }{
 		{credentialsFile, "", "damaged"},

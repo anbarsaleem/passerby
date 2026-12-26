@@ -15,7 +15,7 @@ import (
 type Server struct {
 	Name string `json:"name"`
 	URL  string `json:"url"`
-	// ServerID ties the saved credential to one server.
+	// ServerID is public: anyone can ask the server for it.
 	ServerID string `json:"server_id"`
 	// DeviceID identifies this installation to the server, see NewDeviceID.
 	DeviceID      string `json:"device_id"`

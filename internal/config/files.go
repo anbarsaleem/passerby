@@ -27,7 +27,7 @@ const (
 
 // openDir opens the settings folder and checks who can access it.
 func openDir(dir string, rule accessRule) (*os.Root, error) {
-	root, err := os.OpenRoot(dir)
+	root, err := openRoot(dir)
 	if err != nil {
 		return nil, err
 	}
@@ -67,7 +67,7 @@ func openRegular(root *os.Root, name string) (*os.File, os.FileInfo, error) {
 		if !before.Mode().IsRegular() {
 			return nil, nil, fmt.Errorf("%s is a symlink or not a regular file: replace it with a regular file", pathOf(root, name))
 		}
-		f, err := root.Open(name)
+		f, err := root.OpenFile(name, os.O_RDONLY|openNonblock, 0)
 		if err != nil {
 			return nil, nil, err
 		}
