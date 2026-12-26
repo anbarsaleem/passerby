@@ -4,6 +4,7 @@ import (
 	"net/http"
 	"strings"
 	"testing"
+	"time"
 
 	"github.com/anbarsaleem/jellyttl/internal/core"
 )
@@ -53,6 +54,37 @@ func TestMediaRoutes(t *testing.T) {
 			e.want(200, method, at(e.hidden), e.sam)
 		}
 	}
+}
+
+func TestDownloads(t *testing.T) {
+	e := newEnv(t, options{trusted: "127.0.0.1"})
+	e.answer(func(w http.ResponseWriter, _ *http.Request) { _, _ = w.Write([]byte("file")) }, nil)
+	allow := func(on bool) {
+		e.fake.EditPolicy(e.guestID, func(p *core.Policy) { p.SetBool(core.FieldEnableContentDownloading, on) })
+		e.clock.Advance(approvalAge)
+	}
+	each := func(want int, address, item, more string, token core.Secret) {
+		t.Helper()
+		for _, path := range []string{"/Items/" + item + "/File", "/Items/" + item + "/Download", "/items/" + item + "/download/"} {
+			for _, method := range []string{"GET", "HEAD"} {
+				e.wantAt(want, address, method, path+more, token)
+			}
+		}
+	}
+	each(403, home, e.film, "", e.guest)
+	allow(true)
+	each(200, home, e.film, "", e.guest)
+	each(403, home, e.hidden, "", e.guest)
+	each(403, home, e.film, "?itemId="+e.hidden, e.guest)
+	each(400, home, "x", "", e.guest)
+	each(200, home, e.film, "", e.sam)
+	e.wantAt(200, home, "GET", "/Videos/"+e.film+"/stream", e.guest) // This makes a grant,
+	each(401, home, e.film, "", nobody)                              // which is not for downloads.
+	allow(false)
+	each(403, home, e.film, "", e.guest)
+	allow(true)
+	e.clock.Advance(time.Hour)
+	each(401, home, e.film, "", e.guest)
 }
 
 func TestLiveTV(t *testing.T) {
@@ -130,6 +162,7 @@ func TestGuestsMayNot(t *testing.T) {
 	e.answer(func(w http.ResponseWriter, _ *http.Request) { w.WriteHeader(204) }, nil)
 	damaged := e.fake.AddUser("damaged", "pw", false)
 	e.fake.EditPolicy(damaged, func(p *core.Policy) {
+		p.SetBool(core.FieldEnableContentDownloading, false)
 		if err := p.SetList(core.FieldBlockedTags, []string{"jellyttl.v1.oops"}); err != nil {
 			t.Error(err)
 		}

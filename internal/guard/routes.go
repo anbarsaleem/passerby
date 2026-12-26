@@ -11,6 +11,7 @@ const (
 	signedIn         // In a place for media, but not in our list.
 	power            // Needs an admin.
 	notGuests        // Not for temporary users.
+	download         // Temporary users need the permission and may only take what they see.
 	otherUser        // Temporary users may only ask for themselves.
 	newPlaylist      // Temporary users may not make it public.
 	oldPlaylist
@@ -74,8 +75,8 @@ var routes = []route{
 	{power, "", "/System/Restart"},
 	{power, "", "/System/Shutdown"},
 
-	{notGuests, "", "/Items/*/File"},
-	{notGuests, "", "/Items/*/Download"},
+	{download, "", "/Items/{item}/File"},
+	{download, "", "/Items/{item}/Download"},
 	{notGuests, "", "/Items/*/Refresh"},
 	{notGuests, "", "/Library/Refresh"},
 	{notGuests, "", "/Library/Series/*"},

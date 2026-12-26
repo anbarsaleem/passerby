@@ -232,6 +232,18 @@ func TestCutAtTheExactTime(t *testing.T) {
 	sam.plays()
 }
 
+func TestDownloadIsCut(t *testing.T) {
+	e := newWatchEnv(t)
+	e.fake.EditPolicy(e.guestID, func(p *core.Policy) { p.SetBool(core.FieldEnableContentDownloading, true) })
+	guest, sam := e.start("/Items/"+e.film+"/Download", at(home, e.guest)), e.start("/Items/"+e.film+"/Download", at(home, e.sam))
+	e.wantRunning(2)
+	e.clock.WaitForTimers(t, 2)
+	e.clock.Advance(time.Hour)
+	e.wantRunning(1)
+	guest.isCut()
+	sam.plays()
+}
+
 func TestExtendedWhileWatching(t *testing.T) {
 	e := newWatchEnv(t)
 	guest := e.start("/Videos/"+e.film+"/stream", at(home, e.guest))

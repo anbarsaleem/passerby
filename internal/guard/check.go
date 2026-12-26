@@ -139,6 +139,11 @@ func (g *Guard) checkRight(
 		ok = c.admin
 	case notGuests:
 		ok = !c.guest
+	case download:
+		if c.guest && c.downloads {
+			return g.checkMedia(r.Context(), who, c, to, ids, query)
+		}
+		ok = !c.guest
 	case otherUser:
 		id, isID := parseID(at.segments[1])
 		ok = !c.guest || isID && id == c.id

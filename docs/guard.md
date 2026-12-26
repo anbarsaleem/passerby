@@ -37,7 +37,8 @@ For temporary users only:
 
 - None of the addresses above and below once their time is over, even if jellyttl could not remove or disable them. They get status
   401. A damaged marker has no end, but its user keeps the limits of a temporary user.
-- No `/Items/{id}/File` and `/Items/{id}/Download`.
+- No downloads (`/Items/{id}/File` and `/Items/{id}/Download`), unless you have given the user the permission to download. Then only
+  of items that they may see. Jellyfin itself does not look at the permission for `/File`. A running download ends like a film.
 - No library scans and no reports of changed files.
 - No public playlists.
 - No reading of other users' accounts and of the server's settings. `/System/Configuration/encoding` stays open, because the web

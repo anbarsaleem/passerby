@@ -28,6 +28,8 @@ type caller struct {
 	admin  bool
 	guest  bool
 	liveTV bool
+	// downloads is the permission of the policy. Only guests are held to it here.
+	downloads bool
 	// expires is zero for everyone but a guest whose marker can be read.
 	expires time.Time
 	asked   time.Time
@@ -118,11 +120,13 @@ func (g *Guard) whoIs(ctx context.Context, c credential) (caller, error) {
 	admin, adminErr := user.Policy.IsAdministrator()
 	found, markerErr := marker.Lookup(user.Policy)
 	liveTV, liveErr := user.Policy.Bool(core.FieldEnableLiveTvAccess)
+	downloads, downloadsErr := user.Policy.Bool(core.FieldEnableContentDownloading)
 	who := caller{
-		valid:  true,
-		id:     id,
-		admin:  adminErr == nil && admin,
-		liveTV: adminErr == nil && admin || liveErr == nil && liveTV,
+		valid:     true,
+		id:        id,
+		admin:     adminErr == nil && admin,
+		downloads: downloadsErr == nil && downloads,
+		liveTV:    adminErr == nil && admin || liveErr == nil && liveTV,
 		// A damaged marker or an unreadable policy could be a guest's.
 		guest: adminErr != nil || markerErr != nil || !admin && found.State != core.MarkerNone,
 	}

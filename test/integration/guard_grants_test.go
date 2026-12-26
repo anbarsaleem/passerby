@@ -163,6 +163,38 @@ func TestGuardAttachments(t *testing.T) {
 	x.want(401, "GET", address, client(elsewhere, nobody))
 }
 
+func TestGuardDownloads(t *testing.T) {
+	s := Start(t)
+	x := startGuard(t, s)
+	id, guest := s.addGuardUser(t, "guarded loader", true)
+	set := func(on bool) {
+		t.Helper()
+		var user struct{ Policy core.Policy }
+		s.Call(t, s.AdminToken, "GET", "/Users/"+id, nil, &user)
+		user.Policy.SetBool(core.FieldEnableContentDownloading, on)
+		if status := s.Call(t, s.AdminToken, "POST", "/Users/"+id+"/Policy", user.Policy, nil); status != 204 {
+			t.Fatalf("setting the policy: status %d", status)
+		}
+		x.forget()
+	}
+	for _, route := range []string{"/File", "/Download"} {
+		film, hidden := "/Items/"+s.Movie+route, "/Items/"+s.Episode+route
+		set(true)
+		if data := x.want(200, "GET", film, client(home, guest)); !looksLikeMP4(data) {
+			t.Errorf("%s: %d bytes that are no film", route, len(data))
+		}
+		x.want(403, "GET", hidden, client(home, guest))
+		x.want(200, "GET", "/Items/"+s.Movie+"/PlaybackInfo", client(home, guest))
+		x.want(401, "GET", film, client(home, nobody))
+		set(false)
+		x.want(403, "GET", film, client(home, guest))
+	}
+	// Why the guard looks at the permission itself.
+	if status, _, err := s.do(t.Context(), guest, "GET", "/Items/"+s.Movie+"/File", nil); err != nil || status != 200 {
+		t.Errorf("Jellyfin itself sends the file with status %d, %v", status, err)
+	}
+}
+
 // longFilm makes the film's file so long that sending it does not end.
 func (s *Server) longFilm(t *testing.T) {
 	t.Helper()

@@ -111,6 +111,7 @@ func (s *Server) addGuardUser(t *testing.T, name string, guest bool) (id string,
 		t.Fatal(err)
 	}
 	if guest {
+		user.Policy.SetBool(core.FieldEnableContentDownloading, false)
 		expiry := time.Now().Add(time.Hour).Truncate(time.Second)
 		if err := marker.Set(&user.Policy, core.Marker{Expires: expiry, Action: core.ActionDelete}); err != nil {
 			t.Fatal(err)

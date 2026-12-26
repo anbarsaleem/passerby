@@ -71,6 +71,7 @@ func newEnv(t testing.TB, o options) *env {
 		}
 		p.SetBool(core.FieldEnableAllFolders, false)
 		p.SetBool(core.FieldEnableLiveTvAccess, false)
+		p.SetBool(core.FieldEnableContentDownloading, false)
 		if err := p.SetList(core.FieldEnabledFolders, []string{e.films}); err != nil {
 			t.Error(err)
 		}
