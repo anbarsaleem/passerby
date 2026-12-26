@@ -159,6 +159,11 @@ func userScreens() []savedScreen {
 			g.Expires = start.Add(27 * time.Hour)
 			s.extended = app.Extended{Guest: g, Previous: s.guest.Expires, Enabled: true}
 		}),
+		guest("extend-locked", extending, asking, func(s *guestAction) { s.guest.Disabled, s.guest.Locked = true, true }),
+		guest("unlock", unlocking, asking, func(s *guestAction) { s.guest.Disabled, s.guest.Locked = true, true }),
+		guest("unlock-by-hand", unlocking, asking, func(s *guestAction) { s.guest.Disabled, s.guest.Name = true, long }),
+		guest("unlock-refused", unlocking, refused, func(s *guestAction) { s.problem = explainChange(app.CheckUnlock(s.guest)) }),
+		guest("unlock-done", unlocking, done, func(s *guestAction) { s.unlocked = app.Unlocked{Guest: s.guest, WasLocked: true} }),
 		guest("revoke", revoking, asking, nil),
 		guest("revoke-long", revoking, asking, func(s *guestAction) {
 			s.guest.Name = long

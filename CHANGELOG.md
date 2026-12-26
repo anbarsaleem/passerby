@@ -13,6 +13,7 @@ The first release.
 - Temporary, view-only Jellyfin users with an end time, limited to the libraries you pick. Optional permissions for
   downloads, live TV, SyncPlay, transcoding, access from outside, and changing their own settings.
 - An interactive interface in the terminal, and one with plain questions and answers for screen readers.
+- Unlocking a user that Jellyfin has disabled after too many wrong passwords.
 - Commands for the same, with JSON output for scripts.
 - Sign-in as an administrator with Quick Connect, a password or an API key, for more than one server.
 - `jellyttl serve`, which signs out and removes users when their time is over, with a health check and notices to Discord or

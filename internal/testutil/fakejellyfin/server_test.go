@@ -359,6 +359,36 @@ func TestDisable(t *testing.T) {
 	f.send(token, "GET", "/Users/Me", "", 401)
 }
 
+func TestLockout(t *testing.T) {
+	f := setUp(t)
+	token := f.AddSession(f.sam, "tv").Token
+	state := func(count int, disabled bool) {
+		t.Helper()
+		u, _ := f.User(f.sam)
+		n, _ := u.Policy.Int(core.FieldInvalidLoginAttemptCount)
+		if off, _ := u.Policy.IsDisabled(); n != count || off != disabled {
+			t.Errorf("count %d, disabled %v; want %d, %v", n, off, count, disabled)
+		}
+	}
+	f.EditPolicy(f.sam, func(p *core.Policy) { p.SetInt(core.FieldLoginAttemptsBeforeLockout, 3) })
+	f.signIn("sam", "wrong", 401)
+	f.signIn("sam", "wrong", 401)
+	state(2, false)
+	f.signIn("sam", "sam-pw", 200)
+	state(0, false)
+	for range 3 {
+		f.signIn("sam", "wrong", 401)
+	}
+	state(4, true)
+	f.send(token, "GET", "/Users/Me", "", 401)
+	f.signIn("sam", "wrong", 403)
+	state(4, true)
+	f.change(f.sam, 204, func(p *core.Policy) { p.SetBool(core.FieldIsDisabled, false) })
+	f.send(token, "GET", "/Users/Me", "", 200) // A lockout does not revoke tokens.
+	f.signIn("sam", "wrong", 401)
+	state(6, true)
+}
+
 func TestAdminsAreProtected(t *testing.T) {
 	f := setUp(t)
 	demote := func(p *core.Policy) { p.SetBool(core.FieldIsAdministrator, false) }

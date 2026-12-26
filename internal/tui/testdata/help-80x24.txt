@@ -18,7 +18,7 @@
 
   This screen can only check the service if it knows its health address. To
 
-  Lines 1 to 16 of 37. Press the down arrow for more.
+  Lines 1 to 16 of 39. Press the down arrow for more.
 
 ────────────────────────────────────────────────────────────────────────────────
  esc back to the list   up/down scroll   q quit

@@ -20,6 +20,7 @@
   What the status of a user means
   active      The user can sign in and watch until the time runs out.
   OVERDUE     The time is over but the account is still there. The background service is probably not running.
+  locked      Jellyfin disabled the account after too many wrong passwords. You can unlock it with u.
   disabled    The account exists but cannot sign in.
   DAMAGED     The note that says when the account ends cannot be trusted. jellyttl leaves the account alone, so check
               it yourself.
@@ -31,7 +32,6 @@
   - The list refreshes every 15 seconds.
   - Everything here also works as a command, see "jellyttl help".
   - "jellyttl tui --accessible" uses plain questions and answers, for screen readers.
-
 
 
 

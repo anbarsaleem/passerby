@@ -128,7 +128,7 @@ func TestUserCommandUsage(t *testing.T) {
 	for _, args := range []string{
 		"create", "create sam", "create sam --ttl 1h --until 2030-02-01", "create sam --ttl 1x", "create sam --ttl 100d",
 		"create sam --ttl 1h --max-sessions 0", "create sam --ttl 1h --allow admin", "create sam --ttl 1h --on-expiry x",
-		"extend kim", "extend kim --ttl 100d", "revoke kim", "show", "list x", "presets x",
+		"extend kim", "extend kim --ttl 100d", "revoke kim", "unlock kim", "show", "list x", "presets x",
 	} {
 		if code := e.run(t.Context(), "", strings.Fields(args)...); code != ExitUsage || e.out.Len() != 0 {
 			t.Errorf("%s: code %d, out %q, err %q", args, code, e.out.String(), e.err.String())
@@ -178,6 +178,59 @@ func TestRevokeAsksFirst(t *testing.T) {
 	}
 	if _, ok := e.fake.User(id); ok {
 		t.Error("the user is still there")
+	}
+}
+
+func TestUnlockAsksFirst(t *testing.T) {
+	e := newUsersEnv(t)
+	id := e.guest(t, "sam")
+	disabled := func() bool {
+		u, _ := e.fake.User(id)
+		off, err := u.Policy.IsDisabled()
+		return off || err != nil
+	}
+	disable := func(count int) {
+		e.fake.EditPolicy(id, func(p *core.Policy) {
+			p.SetInt(core.FieldLoginAttemptsBeforeLockout, 10)
+			p.SetInt(core.FieldInvalidLoginAttemptCount, count)
+			p.SetBool(core.FieldIsDisabled, true)
+		})
+	}
+	const byLockout, byHand = 11, 0
+	for name, c := range map[string]struct {
+		count       int
+		args, input string
+		tty, ok     bool
+		say         string
+	}{
+		"locked, no":        {byLockout, "", "no\n", true, false, "too many wrong passwords locked this user"},
+		"locked, yes":       {byLockout, "", "yes\n", true, true, "Unlock user sam (ID " + id + ")?"},
+		"locked, --yes":     {byLockout, "--yes", "", false, true, ""},
+		"by hand, no":       {byHand, "", "\n", true, false, "NOT locked by wrong passwords"},
+		"by hand, yes":      {byHand, "", "yes\n", true, true, "NOT locked by wrong passwords"},
+		"by hand, --yes":    {byHand, "--yes", "", false, false, "use --by-hand"},
+		"by hand, by flags": {byHand, "--yes --by-hand", "", false, true, ""},
+		"only --by-hand":    {byHand, "--by-hand", "", false, false, "use --yes"},
+	} {
+		disable(c.count)
+		e.tty = c.tty
+		code := e.run(t.Context(), c.input, append([]string{"unlock", "sam"}, strings.Fields(c.args)...)...)
+		if (code == ExitOK) != c.ok || disabled() == c.ok || !strings.Contains(e.err.String(), c.say) {
+			t.Errorf("%s: code %d, disabled %v, %s", name, code, disabled(), e.err.String())
+		}
+	}
+
+	disable(byLockout)
+	for _, tc := range []struct{ args, want string }{
+		{"list", " locked "}, {"show sam", "locked"}, {"list --json", `"locked": true`}, {"unlock sam --yes --json", `"was_locked": true`},
+	} {
+		if code := e.run(t.Context(), "", strings.Fields(tc.args)...); code != ExitOK || !strings.Contains(e.out.String(), tc.want) {
+			t.Errorf("%s: code %d, %s", tc.args, code, e.out.String())
+		}
+	}
+	disable(byLockout)
+	if code := e.run(t.Context(), "", "extend", "sam", "--ttl", "1h"); code != ExitOK || !strings.Contains(e.err.String(), "still locked") {
+		t.Errorf("extend: code %d, %s", code, e.err.String())
 	}
 }
 

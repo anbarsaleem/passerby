@@ -27,7 +27,7 @@ func exampleGuests() []app.Guest {
 	return []app.Guest{
 		{ID: id(1), Name: "old-note", Damaged: true, Permissions: permissions},
 		{ID: id(2), Name: "pat", Expires: in(-10 * time.Minute), OnExpiry: core.ActionDelete, Overdue: true, Permissions: permissions},
-		{ID: id(3), Name: "sam", Expires: in(3*time.Hour + 20*time.Minute), OnExpiry: core.ActionDelete,
+		{ID: id(3), Name: "sam", Expires: in(3*time.Hour + 20*time.Minute), Left: 200 * time.Minute, OnExpiry: core.ActionDelete,
 			LastActivity: in(-time.Minute), Sessions: []core.Session{tv, phone}, Permissions: permissions},
 		{ID: id(4), Name: "世界からのお客様と長い名前", Expires: in(50 * time.Hour), OnExpiry: core.ActionDisable, Permissions: permissions},
 		{ID: id(5), Name: "weekend.guest", Expires: in(9 * 24 * time.Hour), OnExpiry: core.ActionDisable, Disabled: true, Permissions: permissions},
@@ -164,6 +164,16 @@ func TestGoldenScreens(t *testing.T) {
 		}},
 		{"details", func(d *driver) screen {
 			s := full(d.u)
+			return &details{u: d.u, users: s, id: s.selected, name: "sam"}
+		}},
+		{"users-locked", func(d *driver) screen {
+			s := full(d.u)
+			s.guests[2].Disabled, s.guests[2].Locked, s.guests[2].Sessions = true, true, nil
+			return s
+		}},
+		{"details-locked", func(d *driver) screen {
+			s := full(d.u)
+			s.guests[2].Disabled, s.guests[2].Locked, s.guests[2].Sessions = true, true, nil
 			return &details{u: d.u, users: s, id: s.selected, name: "sam"}
 		}},
 		{"help", func(d *driver) screen { return &help{u: d.u} }},

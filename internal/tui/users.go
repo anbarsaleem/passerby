@@ -239,6 +239,10 @@ func (s *users) key(key string) tea.Cmd {
 		if some {
 			return s.open(newGuestAction(s.u, s.name, revoking, guest))
 		}
+	case "u":
+		if some && app.CheckUnlock(guest) == nil {
+			return s.open(newGuestAction(s.u, s.name, unlocking, guest))
+		}
 	}
 	return nil
 }
@@ -248,7 +252,11 @@ func (s *users) keys() []hint {
 	if !s.loaded.IsZero() {
 		keys = append(keys, hint{"n", "new user"})
 		if len(s.guests) > 0 {
-			keys = append(keys, hint{"e", "extend"}, hint{"x", "revoke"}, hint{"enter", "details"})
+			keys = append(keys, hint{"e", "extend"}, hint{"x", "revoke"})
+			if g, ok := s.guest(s.selected); ok && app.CheckUnlock(g) == nil {
+				keys = append(keys, hint{"u", "unlock"})
+			}
+			keys = append(keys, hint{"enter", "details"})
 		}
 	}
 	keys = append(keys, hint{"r", "refresh"})
@@ -412,7 +420,8 @@ func statusText(g app.Guest) string {
 		on   bool
 		text string
 	}{
-		{g.Damaged, "DAMAGED"}, {g.Unreadable, "UNREADABLE"}, {g.Administrator, "ADMIN"}, {g.Overdue, "OVERDUE"}, {g.Disabled, "disabled"},
+		{g.Damaged, "DAMAGED"}, {g.Unreadable, "UNREADABLE"}, {g.Administrator, "ADMIN"}, {g.Overdue, "OVERDUE"},
+		{g.Locked, "locked"}, {g.Disabled && !g.Locked, "disabled"},
 	} {
 		if f.on {
 			flags = append(flags, f.text)
@@ -435,6 +444,8 @@ func flagHelp(g app.Guest) string {
 		return "someone made this account an administrator, so jellyttl will never remove it. Check the account in Jellyfin's dashboard."
 	case g.Overdue:
 		return "the time is over, but the account has not been removed yet. Check that the background service is running."
+	case g.Locked:
+		return "too many wrong passwords locked this account, so it cannot sign in. You can unlock it."
 	case g.Disabled:
 		return "this account is disabled and cannot sign in."
 	}

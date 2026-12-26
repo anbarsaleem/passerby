@@ -1,0 +1,24 @@
+ jellyttl  Details of sam
+────────────────────────────────────────────────────────────────────────────────
+
+  Note: too many wrong passwords locked this account, so it cannot sign in.
+  You can unlock it.
+
+  Name                                   sam
+  ID                                     00000000000000000000000000000003
+  Status                                 locked
+  Time left                              3h 20m
+  Expires                                2030-01-02 18:24 CET (UTC+01:00)
+  When the time runs out                 the account is deleted
+  Last activity                          2030-01-02 15:03 CET (UTC+01:00)
+
+  Signed-in devices
+  None right now
+
+  Permissions
+
+  Lines 1 to 15 of 30. Press the down arrow for more.
+
+────────────────────────────────────────────────────────────────────────────────
+ esc back to the list   up/down scroll   u unlock   c copy the ID   r refresh
+ q quit

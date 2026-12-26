@@ -31,6 +31,7 @@ Available Commands:
   server      Manage the servers jellyttl knows
   show        Show one temporary user
   tui         Open the interactive interface
+  unlock      Let a temporary user in again after too many wrong passwords
   version     Print the version
   whoami      Show the server and the account in use
 
@@ -328,6 +329,28 @@ Flags:
       --accessible      use plain questions and answers, for screen readers
   -h, --help            help for tui
       --server string   saved server to use instead of the default one
+```
+
+## jellyttl unlock
+
+```text
+Unlock a temporary user, given by name or ID, that Jellyfin has disabled after too
+many wrong passwords. The password and the expiry stay as they are.
+
+jellyttl recognises a lockout by the number of wrong passwords that Jellyfin has
+counted. In rare cases an administrator disabled such a user on purpose, so this
+asks first. With --yes it does not ask, and refuses a user that was disabled for
+another reason unless you add --by-hand.
+
+Usage:
+  jellyttl unlock USER [flags]
+
+Flags:
+      --by-hand         with --yes, also enable a user that was not locked by wrong passwords
+  -h, --help            help for unlock
+      --json            print JSON
+      --server string   saved server to use instead of the default one
+      --yes             do not ask for confirmation
 ```
 
 ## jellyttl version

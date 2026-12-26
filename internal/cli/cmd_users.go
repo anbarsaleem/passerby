@@ -20,7 +20,7 @@ import (
 func userCommands(deps *Deps) []*cobra.Command {
 	u := userCLI{deps}
 	return []*cobra.Command{
-		u.create(), u.list(), u.show(), u.extend(), u.revoke(), u.libraries(), u.presets(),
+		u.create(), u.list(), u.show(), u.extend(), u.unlock(), u.revoke(), u.libraries(), u.presets(),
 	}
 }
 
@@ -255,7 +255,7 @@ func (u userCLI) extend() *cobra.Command {
 				return userInput(err)
 			}
 			if e.StillDisabled {
-				u.warn([]string{"the user is still disabled, because someone disabled it before its time ran out"})
+				u.warn([]string{stillDisabled(e.Guest)})
 			}
 			if flags.json {
 				return u.printJSON(extendedJSON{guestToJSON(e.Guest), jsonTime(e.Previous), e.Enabled, e.StillDisabled})
@@ -273,6 +273,71 @@ func (u userCLI) extend() *cobra.Command {
 	return cmd
 }
 
+func stillDisabled(g app.Guest) string {
+	if g.Locked {
+		return "the user is still locked after too many wrong passwords, see \"jellyttl unlock\""
+	}
+	return "the user is still disabled, because someone disabled it before its time ran out"
+}
+
+func (u userCLI) unlock() *cobra.Command {
+	var (
+		flags       userFlags
+		yes, byHand bool
+	)
+	cmd := &cobra.Command{
+		Use:   "unlock USER",
+		Short: "Let a temporary user in again after too many wrong passwords",
+		Long: "Unlock a temporary user, given by name or ID, that Jellyfin has disabled after too\n" +
+			"many wrong passwords. The password and the expiry stay as they are.\n\n" +
+			"jellyttl recognises a lockout by the number of wrong passwords that Jellyfin has\n" +
+			"counted. In rare cases an administrator disabled such a user on purpose, so this\n" +
+			"asks first. With --yes it does not ask, and refuses a user that was disabled for\n" +
+			"another reason unless you add --by-hand.",
+		Args: usageArgs(cobra.ExactArgs(1)),
+		RunE: func(cmd *cobra.Command, args []string) error {
+			if err := u.canConfirm(yes); err != nil {
+				return err
+			}
+			s, err := u.service(cmd.Context(), flags)
+			if err != nil {
+				return err
+			}
+			user := args[0]
+			if !yes {
+				g, err := s.Show(cmd.Context(), user)
+				if err != nil {
+					return err
+				}
+				if err := app.CheckUnlock(g); err != nil {
+					return err
+				}
+				text := fmt.Sprintf("%s\nUnlock user %s (ID %s)?\n", app.WhyDisabled(g), core.SanitizeText(g.Name), g.ID)
+				if err := u.confirm(cmd.Context(), text); err != nil {
+					return err
+				}
+				user, byHand = g.ID, !g.Locked // Exactly what was confirmed.
+			}
+			r, err := s.Unlock(cmd.Context(), user, byHand)
+			if refused, ok := errors.AsType[app.RefusedError](err); ok && refused.ByHand {
+				return fmt.Errorf("%w: use --by-hand to enable it anyway", err)
+			}
+			if err != nil {
+				return err
+			}
+			if flags.json {
+				return u.printJSON(unlockedJSON{guestToJSON(r.Guest), r.WasLocked})
+			}
+			return u.print(fmt.Sprintf("User %s (ID %s) can sign in again until %s.\n",
+				core.SanitizeText(r.Guest.Name), r.Guest.ID, u.localTime(r.Guest.Expires)))
+		},
+	}
+	flags.add(cmd)
+	cmd.Flags().BoolVar(&yes, "yes", false, "do not ask for confirmation")
+	cmd.Flags().BoolVar(&byHand, "by-hand", false, "with --yes, also enable a user that was not locked by wrong passwords")
+	return cmd
+}
+
 func (u userCLI) revoke() *cobra.Command {
 	var (
 		flags userFlags
@@ -284,8 +349,8 @@ func (u userCLI) revoke() *cobra.Command {
 		Long:  "Sign out a temporary user, given by name or ID, and delete the account.",
 		Args:  usageArgs(cobra.ExactArgs(1)),
 		RunE: func(cmd *cobra.Command, args []string) error {
-			if !yes && (!u.IsTerminal(u.In) || !u.IsTerminal(u.Err)) {
-				return usageError{errors.New("cannot ask for confirmation without a terminal: use --yes")}
+			if err := u.canConfirm(yes); err != nil {
+				return err
 			}
 			s, err := u.service(cmd.Context(), flags)
 			if err != nil {
@@ -329,12 +394,23 @@ func (u userCLI) revoke() *cobra.Command {
 	return cmd
 }
 
+func (u userCLI) canConfirm(yes bool) error {
+	if !yes && (!u.IsTerminal(u.In) || !u.IsTerminal(u.Err)) {
+		return usageError{errors.New("cannot ask for confirmation without a terminal: use --yes")}
+	}
+	return nil
+}
+
 func (u userCLI) confirmRevoke(ctx context.Context, g app.Guest) error {
 	var b strings.Builder
 	fmt.Fprintf(&b, "Delete user %s (ID %s)?\n", core.SanitizeText(g.Name), g.ID)
 	writeSessions(&b, "Active sessions that will end:", g.Sessions)
-	b.WriteString("Type yes to continue: ")
-	if _, err := fmt.Fprint(u.Err, b.String()); err != nil {
+	return u.confirm(ctx, b.String())
+}
+
+// confirm shows the question, whose parts from the server must be sanitised.
+func (u userCLI) confirm(ctx context.Context, question string) error {
+	if _, err := fmt.Fprint(u.Err, question+"Type yes to continue: "); err != nil {
 		return err
 	}
 	dropTyped(u.In)
@@ -490,7 +566,8 @@ func guestStatus(g app.Guest) string {
 		on   bool
 		text string
 	}{
-		{g.Damaged, "DAMAGED MARKER"}, {g.Unreadable, "UNREADABLE"}, {g.Administrator, "ADMINISTRATOR"}, {g.Overdue, "OVERDUE"}, {g.Disabled, "disabled"},
+		{g.Damaged, "DAMAGED MARKER"}, {g.Unreadable, "UNREADABLE"}, {g.Administrator, "ADMINISTRATOR"}, {g.Overdue, "OVERDUE"},
+		{g.Locked, "locked"}, {g.Disabled && !g.Locked, "disabled"},
 	} {
 		if f.on {
 			flags = append(flags, f.text)

@@ -26,7 +26,7 @@ const (
 	failed
 )
 
-// guestAction extends or revokes the user it was opened for, whatever happens to
+// guestAction changes or revokes the user it was opened for, whatever happens to
 // the list meanwhile.
 type guestAction struct {
 	u      *ui
@@ -47,6 +47,7 @@ type guestAction struct {
 	gone      bool
 	extended  app.Extended
 	revoked   app.Revoked
+	unlocked  app.Unlocked
 	scroll    scroller
 	height    int
 }
@@ -56,8 +57,11 @@ func newGuestAction(u *ui, server string, kind taskKind, g app.Guest) *guestActi
 }
 
 func (s *guestAction) title() string {
-	if s.kind == extending {
+	switch s.kind {
+	case extending:
 		return "Change the end for " + showName(s.name)
+	case unlocking:
+		return "Unlock " + showName(s.name)
 	}
 	return "Revoke " + showName(s.name)
 }
@@ -114,8 +118,8 @@ func (s *guestAction) update(msg tea.Msg) tea.Cmd {
 		if key == "esc" {
 			return s.u.back("")
 		}
-		if s.kind == revoking {
-			return s.answerRevoke(key)
+		if s.kind != extending {
+			return s.answerYesNo(key)
 		}
 		if s.time.update(msg) {
 			end, err := s.time.end(s.guest.Expires)
@@ -150,7 +154,7 @@ func (s *guestAction) update(msg tea.Msg) tea.Cmd {
 	return nil
 }
 
-func (s *guestAction) answerRevoke(key string) tea.Cmd {
+func (s *guestAction) answerYesNo(key string) tea.Cmd {
 	switch key {
 	case "y":
 		return s.change()
@@ -188,11 +192,14 @@ func sameAnswer(limit app.TimeLimit, before, after app.Guest, now time.Time) boo
 
 func (s *guestAction) change() tea.Cmd {
 	s.phase, s.problem, s.cancelled, s.scroll = working, "", false, scroller{}
-	id, limit, kind := s.id, s.time.limit(), s.kind
+	id, limit, kind, byHand := s.id, s.time.limit(), s.kind, !s.guest.Locked
 	s.task = &task{kind: kind, name: s.name, id: id, clock: s.u.opts.Clock}
 	return s.u.change(&s.call, s.server, s.task, func(ctx context.Context, service *app.Service) (any, error) {
-		if kind == extending {
+		switch kind {
+		case extending:
 			return service.Extend(ctx, id, limit)
+		case unlocking:
+			return service.Unlock(ctx, id, byHand)
 		}
 		return service.Revoke(ctx, id)
 	})
@@ -210,6 +217,8 @@ func (s *guestAction) answered(r result) tea.Cmd {
 			s.problem = explainChange(r.err)
 		case ok && (g.Administrator || g.Damaged || g.Unreadable):
 			s.phase, s.problem = refused, sentence(flagHelp(g))+" Nothing was changed."
+		case ok && s.check(g) != nil:
+			s.phase, s.problem = refused, explainChange(s.check(g))
 		case ok:
 			before := s.guest
 			s.phase, s.guest, s.name = asking, g, g.Name
@@ -229,6 +238,7 @@ func (s *guestAction) answered(r result) tea.Cmd {
 		s.phase = done
 		s.extended, _ = r.value.(app.Extended)
 		s.revoked, _ = r.value.(app.Revoked)
+		s.unlocked, _ = r.value.(app.Unlocked)
 	case mistake: // Such as an end that has passed by now.
 		s.phase = asking
 	default:
@@ -237,11 +247,22 @@ func (s *guestAction) answered(r result) tea.Cmd {
 	return nil
 }
 
+// check says why the change does not fit the user as it is now.
+func (s *guestAction) check(g app.Guest) error {
+	if s.kind == unlocking {
+		return app.CheckUnlock(g)
+	}
+	return nil
+}
+
 // explainChange is explain for a request that would change a user. It only says
 // that nothing was changed if that is certain.
 func explainChange(err error) string {
 	const nothing = " Nothing was changed."
+	_, refused := errors.AsType[app.RefusedError](err)
 	switch {
+	case refused:
+		return sentence(core.SanitizeTextLimit(err.Error(), maxResultText)) + nothing
 	case isUnsure(err):
 		return explain(err)
 	case errors.Is(err, app.ErrNoUser):
@@ -270,7 +291,10 @@ func (s *guestAction) keys() []hint {
 			return []hint{{"enter", "look at the user again"}, list, stop}
 		}
 	case asking:
-		if s.kind == revoking {
+		switch s.kind {
+		case unlocking:
+			return []hint{{"y", "yes, unlock the user"}, {"enter", "no, change nothing"}, {"r", "refresh"}, {"up/down", "scroll"}, stop}
+		case revoking:
 			return []hint{{"y", "yes, delete the user"}, {"enter", "no, keep the user"}, {"r", "refresh"}, {"up/down", "scroll"}, stop}
 		}
 		return []hint{{"up/down", "choose"}, {"enter", "save the new end"}, list, stop}
@@ -311,20 +335,28 @@ func (s *guestAction) view(width, height int) string {
 			p.text("Cancelling. Waiting for the server, to know whether the user was changed.")
 		case s.kind == extending:
 			p.text("Saving the new end...")
+		case s.kind == unlocking:
+			p.text("Unlocking the user...")
 		default:
 			p.text("Signing the user out and deleting the account...")
 		}
 		p.gap()
 		s.task.viewProgress(p)
 	case done:
-		if s.kind == extending {
+		switch s.kind {
+		case extending:
 			extendedLines(p, s.u.opts.Clock, s.extended)
-		} else {
+		case unlocking:
+			unlockedLines(p, s.u.opts.Clock, s.unlocked)
+		default:
 			revokedLines(p, s.revoked)
 		}
 		return s.scroll.view(p.lines, height)
 	default:
-		if s.kind == revoking {
+		switch s.kind {
+		case unlocking:
+			return s.viewUnlock(width, height)
+		case revoking:
 			return s.viewRevoke(width, height)
 		}
 		return s.viewExtend(width, height)
@@ -374,10 +406,43 @@ func activeAgain(g app.Guest, expired bool) string {
 	switch {
 	case g.Disabled && expired:
 		return "This user is disabled because the time ran out. With a new end it becomes active again and can sign in."
+	case g.Locked:
+		return "Too many wrong passwords locked this user. It stays locked, also with a new end, until you unlock it."
 	case g.Disabled:
 		return "Someone disabled this user before its time was over. It stays disabled, also with a new end."
 	}
 	return ""
+}
+
+func (s *guestAction) viewUnlock(width, height int) string {
+	top, bottom := &page{width: width}, &page{width: width}
+	top.item("User:", core.SanitizeText(s.guest.Name))
+	top.item("Ends:", endText(s.u.opts.Clock, s.guest.Expires))
+	bottom.gap()
+	bottom.styled(warned, app.WhyDisabled(s.guest))
+	bottom.gap()
+	bottom.item("ID:", core.SanitizeText(s.guest.ID))
+	bottom.styled(bold, unlockQuestion(s.guest))
+	return s.scroll.pinned(top.lines, bottom.lines, height)
+}
+
+func unlockQuestion(g app.Guest) string {
+	if g.Locked {
+		return "Unlock the user " + showName(g.Name) + " now?"
+	}
+	return "Let the user " + showName(g.Name) + " sign in again anyway?"
+}
+
+func unlockedLines(p *page, clock core.Clock, r app.Unlocked) {
+	p.styled(good.Bold(true), "Done. The guest can sign in again, with the same password as before.")
+	p.gap()
+	p.item("User:", core.SanitizeText(r.Guest.Name))
+	p.item("ID:  ", core.SanitizeText(r.Guest.ID))
+	p.item("Ends:", endText(clock, r.Guest.Expires))
+	if r.WasLocked {
+		p.gap()
+		p.text("Devices that were signed in before the lockout work again too.")
+	}
 }
 
 func (s *guestAction) viewRevoke(width, height int) string {
@@ -418,6 +483,9 @@ func extendedLines(p *page, clock core.Clock, e app.Extended) {
 	case e.Enabled:
 		p.gap()
 		p.text("The user was disabled and is active again. The guest can sign in with the same password as before.")
+	case e.Guest.Locked:
+		p.gap()
+		p.styled(warned, "The user is still locked, because of too many wrong passwords. You can unlock it in the list.")
 	case e.StillDisabled:
 		p.gap()
 		p.styled(warned, "The user is still disabled, because someone disabled it before its time ran out. You can enable it in Jellyfin's dashboard.")

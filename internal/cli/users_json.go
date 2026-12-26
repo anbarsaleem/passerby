@@ -22,6 +22,7 @@ type guestJSON struct {
 	CreatedBy     string            `json:"created_by"`
 	Overdue       bool              `json:"overdue"`
 	Disabled      bool              `json:"disabled"`
+	Locked        bool              `json:"locked"` // By wrong passwords. Disabled is true too.
 	Damaged       bool              `json:"damaged"`
 	Unreadable    bool              `json:"unreadable"`
 	Administrator bool              `json:"administrator"`
@@ -58,6 +59,11 @@ type extendedJSON struct {
 	StillDisabled bool       `json:"still_disabled"`
 }
 
+type unlockedJSON struct {
+	User      guestJSON `json:"user"`
+	WasLocked bool      `json:"was_locked"`
+}
+
 type revokedJSON struct {
 	ID       string        `json:"id"`
 	Name     string        `json:"name"`
@@ -92,7 +98,7 @@ type presetsJSON struct {
 func guestToJSON(g app.Guest) guestJSON {
 	out := guestJSON{
 		ID: g.ID, Name: g.Name, ExpiresAt: jsonTime(g.Expires), OnExpiry: g.OnExpiry, CreatedBy: g.CreatedBy,
-		Overdue: g.Overdue, Disabled: g.Disabled, Damaged: g.Damaged, Unreadable: g.Unreadable, Administrator: g.Administrator,
+		Overdue: g.Overdue, Disabled: g.Disabled, Locked: g.Locked, Damaged: g.Damaged, Unreadable: g.Unreadable, Administrator: g.Administrator,
 		Permissions: []lineJSON{}, LastActivity: jsonTime(g.LastActivity), Sessions: sessionsToJSON(g.Sessions),
 	}
 	if !g.Expires.IsZero() {

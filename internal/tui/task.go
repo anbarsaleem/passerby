@@ -21,6 +21,7 @@ const (
 	creating taskKind = iota
 	extending
 	revoking
+	unlocking
 )
 
 // task is a change to a user. If the interface ends before the person has seen
@@ -69,6 +70,8 @@ func (t *task) end(value any, err error) {
 		t.note = fmt.Sprintf("%s was created, but its password was not shown. Remove it with: jellyttl revoke %s", t.user(), t.id)
 	case app.Extended:
 		t.note = fmt.Sprintf("%s was changed before jellyttl stopped. It now expires %s", t.user(), localTime(t.clock, value.Guest.Expires))
+	case app.Unlocked:
+		t.note = fmt.Sprintf("%s was unlocked before jellyttl stopped", t.user())
 	case app.Revoked:
 		t.note = fmt.Sprintf("%s was deleted before jellyttl stopped", t.user())
 	}

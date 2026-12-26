@@ -5,5 +5,5 @@
 // description, not from Jellyfin's source code.
 //
 // It limits items by library only. It stores but does not apply blocked tags,
-// ratings, schedules, playback rights, and the session and lockout limits.
+// ratings, schedules, playback rights, and the session limit.
 package fakejellyfin

@@ -57,7 +57,7 @@ see them, and never appear in logs or errors. The one password that is shown is 
 
 **Are you an administrator?** jellyttl looks at the account of the token, and also asks for something that Jellyfin gives
 only to administrators (`/Auth/Providers`). Only the second works for API keys. It does so when it connects and again before
-it creates, extends or revokes.
+it creates or changes a guest.
 
 `jellyttl server remove` signs the token out. An API key works until you delete it in Jellyfin's dashboard.
 
@@ -84,9 +84,16 @@ jellyttl never gives a guest the permissions for administration, for deleting me
 devices. Jellyfin does not apply such limits everywhere, [see below](#what-jellyfin-leaves-open): guests can start library
 scans and send commands to sessions of API keys, and with Jellyfin 10.11 to all sessions.
 
-After 10 wrong passwords in a row, Jellyfin disables the account, and only an administrator can enable it again in
-Jellyfin's dashboard. Someone who knows a guest's name could do that on purpose, so guests are hidden from the sign-in
-screen.
+After about 10 wrong passwords in a row, Jellyfin disables the account and refuses all its sign-ins. Someone who knows a
+guest's name could do that on purpose, so guests are hidden from the sign-in screen. `jellyttl unlock` enables the account again
+and sets Jellyfin's count of wrong passwords back to 0, as otherwise the next wrong one would lock it at once. Devices that
+were signed in before the lockout then work again without the password.
+
+**Locked, or disabled on purpose?** Jellyfin stores only that an account is disabled, not why. jellyttl looks at the count:
+Jellyfin does not count while an account is disabled, so it reaches the limit only by a lockout. One case looks the same: an
+administrator enables a locked guest in the dashboard, which keeps the count, and disables them again before they have signed
+in. So `unlock` asks first. It never enables a guest that does not look locked without a separate yes, or `--by-hand` in a
+script, and never one whose time is over.
 
 ## The expiry marker
 

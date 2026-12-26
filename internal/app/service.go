@@ -103,6 +103,19 @@ func (s *Service) find(ctx context.Context, text string) (core.User, error) {
 	return findUser(users, text)
 }
 
+// findManaged finds a user that jellyttl may change, for an admin.
+func (s *Service) findManaged(ctx context.Context, text string) (core.User, error) {
+	if _, err := s.client.VerifyAdmin(ctx); err != nil {
+		return core.User{}, err
+	}
+	u, err := s.find(ctx, text)
+	if err != nil {
+		return core.User{}, err
+	}
+	_, err = managed(u)
+	return u, err
+}
+
 // managed returns the marker of a user that jellyttl may change.
 func managed(u core.User) (core.Marker, error) {
 	isAdmin, err := u.Policy.IsAdministrator()

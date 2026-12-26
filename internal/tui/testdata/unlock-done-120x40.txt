@@ -1,0 +1,40 @@
+ jellyttl  Unlock sam
+────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────
+
+  Done. The guest can sign in again, with the same password as before.
+
+  User: sam
+  ID:   00000000000000000000000000000003
+  Ends: 2030-01-02 18:24 CET (UTC+01:00), in 3h 20m
+
+  Devices that were signed in before the lockout work again too.
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────
+ enter back to the list   ctrl+c quit

@@ -40,6 +40,10 @@ func (s *details) update(msg tea.Msg) tea.Cmd {
 		case "c":
 			s.copied = true
 			return tea.SetClipboard(core.SanitizeText(s.id))
+		case "u":
+			if s.can(app.CheckUnlock) {
+				return s.act(unlocking)
+			}
 		case "q":
 			return s.u.quit()
 		}
@@ -47,8 +51,23 @@ func (s *details) update(msg tea.Msg) tea.Cmd {
 	return nil
 }
 
+func (s *details) can(check func(app.Guest) error) bool {
+	g, ok := s.users.guest(s.id)
+	return ok && check(g) == nil
+}
+
+// act opens a change instead of this screen, so that it ends at the list.
+func (s *details) act(kind taskKind) tea.Cmd {
+	g, _ := s.users.guest(s.id)
+	return tea.Batch(s.u.pop(), s.users.open(newGuestAction(s.u, s.users.name, kind, g)))
+}
+
 func (s *details) keys() []hint {
-	return []hint{{"esc", "back to the list"}, {"up/down", "scroll"}, {"c", "copy the ID"}, {"r", "refresh"}, {"q", "quit"}}
+	keys := []hint{{"esc", "back to the list"}, {"up/down", "scroll"}}
+	if s.can(app.CheckUnlock) {
+		keys = append(keys, hint{"u", "unlock"})
+	}
+	return append(keys, hint{"c", "copy the ID"}, hint{"r", "refresh"}, hint{"q", "quit"})
 }
 
 func (s *details) view(width, height int) string {

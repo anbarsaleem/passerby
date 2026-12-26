@@ -100,6 +100,121 @@ func TestExtendingADisabledUser(t *testing.T) {
 	}
 }
 
+// lock does what too many wrong passwords do.
+func (d *driver) lock(id string) {
+	d.fake.EditPolicy(id, func(p *core.Policy) {
+		p.SetInt(core.FieldLoginAttemptsBeforeLockout, 10)
+		p.SetInt(core.FieldInvalidLoginAttemptCount, 11)
+		p.SetBool(core.FieldIsDisabled, true)
+	})
+}
+
+func (d *driver) isDisabled(id string) bool {
+	d.t.Helper()
+	u, _ := d.fake.User(id)
+	off, err := u.Policy.IsDisabled()
+	if err != nil {
+		d.t.Fatal(err)
+	}
+	return off
+}
+
+func TestUnlocking(t *testing.T) {
+	for name, c := range map[string]struct {
+		disable          func(*driver, string)
+		status, question string
+	}{
+		"locked":  {(*driver).lock, "locked", "too many wrong passwords locked this user"},
+		"by hand": {(*driver).disable, "disabled", "This user was NOT locked by wrong passwords."},
+	} {
+		d := newDriver(t)
+		id := d.openGuest(time.Hour)
+		d.seeNot("unlock")
+		d.press("u")
+		d.see("> sam") // There is nothing to unlock.
+		c.disable(d, id)
+		d.press("r")
+		d.see("sam 1h " + c.status)
+		d.see("u unlock")
+		d.press("u")
+		d.see(c.question)
+		d.press("enter") // Means no.
+		d.see("> sam")
+		if d.changes() != 0 {
+			t.Fatalf("%s: something was changed without a yes", name)
+		}
+		d.see("u unlock")
+		d.press("enter")
+		d.see("Details of sam")
+		d.press("u")
+		d.see(c.question)
+		d.press("y")
+		d.see("Done. The guest can sign in again")
+		if d.isDisabled(id) {
+			t.Errorf("%s: still disabled", name)
+		}
+		if _, err := signIn(d, "sam", "pw"); err != nil {
+			t.Errorf("%s: %v", name, err)
+		}
+		d.press("enter")
+		d.see("sam 1h active")
+
+		// The same with plain questions.
+		c.disable(d, id)
+		ask := &script{answers: []string{"u", "1", "no", "u", "1", "yes", "u", "1", "q"}}
+		out := &output{}
+		if err := RunPlain(t.Context(), Options{Store: d.store, Clock: d.clock, Out: out}, ask); err != nil || len(ask.answers) != 0 {
+			t.Errorf("%v, %q", err, ask.answers)
+		}
+		text := strings.Join(strings.Fields(out.b.String()), " ")
+		for _, want := range []string{"Status: " + c.status, c.question, "Nothing was changed.", "Done. The guest can sign in again", "is not locked. Nothing was changed."} {
+			if !strings.Contains(text, want) {
+				t.Errorf("%s: missing %q in %s", name, want, text)
+			}
+		}
+	}
+}
+
+func TestUnlockingAUserThatChangedMeanwhile(t *testing.T) {
+	for name, c := range map[string]struct {
+		change func(*driver, string)
+		want   string
+	}{
+		"now by hand": {func(d *driver, id string) {
+			d.fake.EditPolicy(id, func(p *core.Policy) { p.SetInt(core.FieldInvalidLoginAttemptCount, 0) })
+		}, "was not locked by wrong passwords"},
+		"enabled": {func(d *driver, id string) {
+			d.fake.EditPolicy(id, func(p *core.Policy) { p.SetBool(core.FieldIsDisabled, false) })
+		}, "is not locked"},
+		"time over": {func(d *driver, id string) {
+			d.fake.EditPolicy(id, func(p *core.Policy) { _ = marker.Set(p, core.Marker{Expires: start, Action: core.ActionDelete}) })
+		}, "is over"},
+	} {
+		t.Run(name, func(t *testing.T) {
+			d := newDriver(t)
+			id := d.openGuest(time.Hour)
+			d.lock(id)
+			d.press("r")
+			d.see("u unlock")
+			d.press("u")
+			d.see("Unlock the user sam now?")
+			c.change(d, id)
+			d.press("y")
+			d.see(c.want)
+			d.see("Nothing was changed.")
+			if d.changes() != 0 {
+				t.Error("something was changed")
+			}
+			d.press("enter") // Look again: the screen refuses what does not fit.
+			if name != "now by hand" {
+				d.see("Nothing was changed.")
+			} else {
+				d.see("NOT locked")
+			}
+		})
+	}
+}
+
 func TestRevoking(t *testing.T) {
 	d := newDriver(t)
 	library := d.fake.AddLibrary("Movies", "movies")

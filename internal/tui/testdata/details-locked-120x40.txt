@@ -1,0 +1,40 @@
+ jellyttl  Details of sam
+────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────
+
+  Note: too many wrong passwords locked this account, so it cannot sign in. You can unlock it.
+
+  Name                                   sam
+  ID                                     00000000000000000000000000000003
+  Status                                 locked
+  Time left                              3h 20m
+  Expires                                2030-01-02 18:24 CET (UTC+01:00)
+  When the time runs out                 the account is deleted
+  Last activity                          2030-01-02 15:03 CET (UTC+01:00)
+
+  Signed-in devices
+  None right now
+
+  Permissions
+  Administrator                          unknown
+  Account disabled                       unknown
+  Play media                             unknown
+  Libraries                              unknown
+  Download files                         unknown
+  Edit or delete media                   unknown
+  Control other users' devices           unknown
+  Live TV                                unknown
+  SyncPlay groups                        unknown
+  Transcoding                            unknown
+  Connect from outside the local network unknown
+  Change own settings, name and password unknown
+  Sessions at once                       unknown
+  Bitrate limit                          unknown
+  Hidden from the sign-in screen         unknown
+
+
+
+
+
+
+────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────
+ esc back to the list   up/down scroll   u unlock   c copy the ID   r refresh   q quit

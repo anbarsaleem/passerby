@@ -50,6 +50,7 @@ func helpText(p *page) {
 	for _, x := range [][2]string{
 		{"active", "The user can sign in and watch until the time runs out."},
 		{"OVERDUE", "The time is over but the account is still there. The background service is probably not running."},
+		{"locked", "Jellyfin disabled the account after too many wrong passwords. You can unlock it with u."},
 		{"disabled", "The account exists but cannot sign in."},
 		{"DAMAGED", "The note that says when the account ends cannot be trusted. jellyttl leaves the account alone, so check it yourself."},
 		{"UNREADABLE", "The account's settings cannot be read. jellyttl leaves it alone, so check it yourself."},

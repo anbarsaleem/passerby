@@ -56,6 +56,9 @@ const (
 const (
 	// FieldLoginAttemptsBeforeLockout: -1 means off, the server turns 0 into 3.
 	FieldLoginAttemptsBeforeLockout IntField = "LoginAttemptsBeforeLockout"
+	// FieldInvalidLoginAttemptCount goes back to 0 with a correct password. The
+	// server does not count while the user is disabled.
+	FieldInvalidLoginAttemptCount IntField = "InvalidLoginAttemptCount"
 	// FieldMaxActiveSessions: 0 means no limit.
 	FieldMaxActiveSessions IntField = "MaxActiveSessions"
 	// FieldRemoteClientBitrateLimit is in bits per second, 0 means no limit.

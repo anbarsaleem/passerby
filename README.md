@@ -144,7 +144,8 @@ jellyttl
 
 5. **Set up the [background service](#remove-users-on-time-the-background-service).** Without it, nobody is removed.
 
-In the list, `e` gives a guest more time, `x` ends their access now, and `?` shows help. `jellyttl tui --accessible` asks
+In the list, `e` gives a guest more time, `x` ends their access now, `u` lets a guest in again after too many wrong
+passwords, and `?` shows help. `jellyttl tui --accessible` asks
 plain questions instead of drawing a screen, for screen readers.
 
 ## The same with commands
@@ -155,6 +156,7 @@ jellyttl libraries                                            # the names for --
 jellyttl create sam --ttl 3d --library Movies --library Shows
 jellyttl list
 jellyttl extend sam --ttl 1d
+jellyttl unlock sam                                           # after too many wrong passwords
 jellyttl revoke sam
 ```
 
@@ -224,8 +226,8 @@ read [docs/guard.md](docs/guard.md) before you turn it on.
   does not remove that account at the end. In Seerr, open Settings, then Users, and turn off
   ["Enable New Jellyfin Sign-In"](https://docs.seerr.dev/using-seerr/users/adding-users/). People who already have an
   account there can still sign in. Look for a similar setting in other services, or do not let guests reach them.
-- **Too many wrong passwords lock a guest out.** After 10 in a row, Jellyfin disables the account. jellyttl cannot unlock
-  it: do that in Jellyfin's dashboard, or remove the guest and create a new one.
+- **Too many wrong passwords lock a guest out.** After about 10 in a row, Jellyfin disables the account. The list shows it as
+  `locked`, and `jellyttl unlock NAME` lets the guest in again.
 - **A guest lasts at most 90 days** unless you raise that with `--max-ttl`, and never more than 5 years from now.
 
 ### Supported versions
