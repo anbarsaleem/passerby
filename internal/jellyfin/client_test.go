@@ -17,6 +17,7 @@ import (
 	"time"
 
 	"github.com/anbarsaleem/jellyttl/internal/core"
+	"github.com/anbarsaleem/jellyttl/internal/marker"
 )
 
 const (
@@ -677,6 +678,8 @@ func TestDeleteUserConfirmsNotFound(t *testing.T) {
 	}{
 		{"gone", "[" + other + "]", 200, core.ErrNotFound, core.ErrUnavailable},
 		{"still there", "[" + other + "," + testUser + "]", 200, core.ErrUnavailable, core.ErrNotFound},
+		{"gone, another is unreadable", `[{"Id":"` + strings.Repeat("b", 32) + `","Policy":null}]`, 200, core.ErrNotFound, core.ErrUnavailable},
+		{"still there, unreadable", `[{"Id":"` + testUserID + `","Policy":null}]`, 200, core.ErrUnavailable, core.ErrNotFound},
 		{"list missing", "", 404, core.ErrUnavailable, core.ErrNotFound},
 		{"list refused", "", 401, core.ErrUnavailable, core.ErrNotFound},
 		{"list is a page", "<html>", 200, core.ErrUnavailable, core.ErrNotFound},
@@ -844,16 +847,37 @@ func TestCreateUserOutcomeHTTP2(t *testing.T) {
 	}
 }
 
-// Real tokens look like user IDs, so checking the ID's form is not enough.
-func TestListUsersErrorHidesToken(t *testing.T) {
-	token, other := strings.Repeat("ab", 16), strings.Repeat("0", 32)
-	for id, shown := range map[string]bool{token: false, other: true} {
-		srv := serve(t, answer(http.StatusOK, "application/json", `[{"Id":"`+id+`","Policy":null}]`))
-		opts := options(srv.URL)
-		opts.Credential.Token = core.NewSecret(token)
-		_, err := newClient(t, opts).ListUsers(t.Context())
-		if err == nil || strings.Contains(err.Error(), id) != shown {
-			t.Errorf("ID %s: got error %v, want ID shown: %v", id, err, shown)
+func TestListUsersKeepsAUserWithAnUnreadablePolicy(t *testing.T) {
+	broken := strings.Repeat("b", 32)
+	for _, policy := range []string{
+		`null`, `[]`, `"text"`, `{}`, `{"IsAdministrator":false,"isadministrator":true,"IsDisabled":false,"BlockedTags":[]}`,
+	} {
+		list := `[{"Id":"` + broken + `","Name":"sam","Policy":` + policy + `},` + testUser + `]`
+		s := serve(t, answer(200, "application/json", list))
+		users, err := newClient(t, options(s.URL)).ListUsers(t.Context())
+		if err != nil || len(users) != 2 || users[0].ID != broken || users[0].Name != "sam" || users[1].ID != testUserID {
+			t.Errorf("%s: got %+v, %v", policy, users, err)
+			continue
+		}
+		p := users[0].Policy
+		if _, err := p.IsAdministrator(); !errors.Is(err, core.ErrPolicyField) {
+			t.Errorf("%s: IsAdministrator gave %v", policy, err)
+		}
+		if _, err := p.IsDisabled(); !errors.Is(err, core.ErrPolicyField) {
+			t.Errorf("%s: IsDisabled gave %v", policy, err)
+		}
+		if _, err := marker.Lookup(p); !errors.Is(err, core.ErrPolicyField) {
+			t.Errorf("%s: the marker lookup gave %v", policy, err)
+		}
+	}
+}
+
+func TestListUsersFailsOnAnInvalidID(t *testing.T) {
+	for _, entry := range []string{`null`, `{"Policy":{}}`, `{"Id":"../` + testToken + `","Policy":null}`} {
+		s := serve(t, answer(200, "application/json", `[`+testUser+`,`+entry+`]`))
+		users, err := newClient(t, options(s.URL)).ListUsers(t.Context())
+		if !errors.Is(err, core.ErrUnavailable) || users != nil || strings.Contains(err.Error(), testToken) {
+			t.Errorf("%s: got %+v, %v", entry, users, err)
 		}
 	}
 }

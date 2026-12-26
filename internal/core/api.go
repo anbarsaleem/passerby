@@ -42,6 +42,9 @@ type AuthAPI interface {
 
 // UserAPI manages accounts. It needs admin rights.
 type UserAPI interface {
+	// ListUsers returns a user whose policy cannot be read with an empty Policy,
+	// so one broken account does not hide the others. Reading any field of it
+	// fails: never take that for "not an admin" or "no marker".
 	ListUsers(ctx context.Context) ([]User, error)
 	// GetUser returns ErrNotFound if there is no such user.
 	GetUser(ctx context.Context, userID string) (User, error)
