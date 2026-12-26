@@ -12,7 +12,6 @@ import (
 	"github.com/spf13/cobra"
 
 	"github.com/anbarsaleem/jellyttl/internal/app"
-	"github.com/anbarsaleem/jellyttl/internal/config"
 	"github.com/anbarsaleem/jellyttl/internal/core"
 	"github.com/anbarsaleem/jellyttl/internal/policy"
 	"github.com/anbarsaleem/jellyttl/internal/ttl"
@@ -34,16 +33,12 @@ type userFlags struct {
 }
 
 func (f *userFlags) add(cmd *cobra.Command) {
-	cmd.Flags().StringVar(&f.server, "server", "", "saved server to use instead of the default one")
+	serverFlag(cmd, &f.server)
 	cmd.Flags().BoolVar(&f.json, "json", false, "print JSON")
 }
 
 func (u userCLI) service(ctx context.Context, f userFlags) (*app.Service, error) {
-	store, err := config.Open(u.Getenv)
-	if err != nil {
-		return nil, err
-	}
-	conn, err := app.Connect(ctx, store, f.server, u.Version.Version)
+	conn, err := connect(ctx, u.Deps, f.server)
 	if err != nil {
 		return nil, err
 	}
