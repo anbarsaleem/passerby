@@ -31,10 +31,10 @@ type Options struct {
 	Version string
 	// Interval is the longest wait between passes. Zero means 15 seconds.
 	Interval time.Duration
-	// Health answers health checks and is closed by Run. Nil turns them off.
-	Health net.Listener
-	// Webhook may be nil.
-	Webhook *Webhook
+	// Listen opens the port for health checks. Nil turns them off.
+	Listen func(context.Context) (net.Listener, error)
+	// OpenWebhook reads the webhook's address. Nil means no notices.
+	OpenWebhook func() (*Webhook, error)
 	// Hint adds the solution to an error for the log, if there is one. It may be nil.
 	Hint func(error) error
 }
@@ -52,7 +52,8 @@ type service struct {
 }
 
 // Run works until ctx ends, and then returns nil. It keeps trying whatever is wrong
-// with the server or the credential: if it ended, expired users would keep access.
+// with the server, the credential or an extra part: if it ended, expired users would
+// keep access. Only ErrBadWebhook at the start ends it.
 func Run(ctx context.Context, opts Options) error {
 	if opts.Interval <= 0 {
 		opts.Interval = defaultInterval
@@ -60,15 +61,23 @@ func Run(ctx context.Context, opts Options) error {
 	s := &service{
 		Options: opts,
 		health:  &health{clock: opts.Clock, limit: 3 * opts.Interval, version: opts.Version},
-		notices: newNotices(opts.Webhook, opts.Clock, opts.Log),
+		notices: newNotices(opts.Clock, opts.Log),
 	}
 	defer s.notices.close()
 	s.Log.Info("jellyttl started", "version", opts.Version)
 
 	parts := []func(context.Context) error{s.reap} // The guard proxy will be another part.
-	if opts.Health != nil {
-		s.Log.Info("answering health checks", "address", opts.Health.Addr().String())
-		parts = append(parts, func(ctx context.Context) error { return s.health.serve(ctx, opts.Health) })
+	if opts.OpenWebhook != nil {
+		err := s.openWebhook()
+		if errors.Is(err, ErrBadWebhook) {
+			return err
+		}
+		if err != nil {
+			parts = append(parts, func(ctx context.Context) error { return s.waitForWebhook(ctx, err) })
+		}
+	}
+	if opts.Listen != nil {
+		parts = append(parts, s.serveHealth)
 	}
 	err := runAll(ctx, parts)
 	if err == nil {
@@ -121,12 +130,16 @@ func (s *service) connect(ctx context.Context) {
 		}
 		s.logTrouble(err)
 		s.after(reaper.Result{}, err)
-		timer := s.Clock.NewTimer(pause)
-		select {
-		case <-ctx.Done():
-		case <-timer.C():
-		}
-		timer.Stop()
+		s.wait(ctx, pause)
+	}
+}
+
+func (s *service) wait(ctx context.Context, d time.Duration) {
+	timer := s.Clock.NewTimer(d)
+	defer timer.Stop()
+	select {
+	case <-ctx.Done():
+	case <-timer.C():
 	}
 }
 

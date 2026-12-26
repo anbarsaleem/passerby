@@ -14,6 +14,9 @@ import (
 // token itself by mistake.
 const fileLabel = "the credential file"
 
+// ErrInvalidToken means that a credential file can be read but holds no token.
+var ErrInvalidToken = errors.New("its content is not valid")
+
 // ReadCredentialFile reads a token from a file, such as a secret mounted into a
 // container. Symlinks are followed, since container platforms use them, and the
 // file they lead to is checked. Errors do not contain the path.
@@ -28,7 +31,7 @@ func ReadCredentialFile(path string, kind core.CredentialKind) (core.Credential,
 	}
 	credential := core.Credential{Kind: kind, Token: token}
 	if err := checkCredential(credential); err != nil {
-		return core.Credential{}, fmt.Errorf("%s: %w", fileLabel, err)
+		return core.Credential{}, fmt.Errorf("%s: %w: %w", fileLabel, ErrInvalidToken, err)
 	}
 	return credential, nil
 }
@@ -50,6 +53,9 @@ func readToken(path string) (core.Secret, error) {
 		return core.Secret{}, err
 	}
 	data, err := readLimited(f, fileLabel, maxToken+2)
+	if errors.Is(err, errTooLarge) {
+		return core.Secret{}, fmt.Errorf("%w: %w", ErrInvalidToken, err)
+	}
 	if err != nil {
 		return core.Secret{}, err
 	}

@@ -37,7 +37,10 @@ type env struct {
 	log     *buffer
 	health  string // Address of the health check, once started.
 	webhook *Webhook
-	id      string // Expected server ID.
+	// Replacements for the usual ones.
+	listen      func(context.Context) (net.Listener, error)
+	openWebhook func() (*Webhook, error)
+	id          string // Expected server ID.
 }
 
 func newEnv(t *testing.T) *env {
@@ -101,7 +104,14 @@ func (e *env) start() (cancel func(), wait func() error) {
 	done := make(chan error, 1)
 	opts := Options{
 		Link: e.link(), Clock: e.clock, Log: slog.New(slog.NewTextHandler(e.log, nil)), Version: "v1.2.3",
-		Health: listener, Webhook: e.webhook,
+		Listen: func(context.Context) (net.Listener, error) { return listener, nil }, OpenWebhook: e.openWebhook,
+	}
+	if e.listen != nil {
+		_ = listener.Close()
+		opts.Listen = e.listen
+	}
+	if e.webhook != nil {
+		opts.OpenWebhook = func() (*Webhook, error) { return e.webhook, nil }
 	}
 	go func() { done <- Run(ctx, opts) }()
 	wait = sync.OnceValue(func() error {

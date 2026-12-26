@@ -69,6 +69,7 @@ func (h *health) ServeHTTP(w http.ResponseWriter, _ *http.Request) {
 	_ = json.NewEncoder(w).Encode(body)
 }
 
+// serve returns when ctx ends, or if the listener fails.
 func (h *health) serve(ctx context.Context, listener net.Listener) error {
 	mux := http.NewServeMux()
 	mux.Handle("GET "+healthPath, h)
@@ -82,10 +83,7 @@ func (h *health) serve(ctx context.Context, listener net.Listener) error {
 	}
 	stop := context.AfterFunc(ctx, func() { _ = server.Close() })
 	defer stop()
-	if err := server.Serve(listener); !errors.Is(err, http.ErrServerClosed) {
-		return fmt.Errorf("the health check stopped: %w", err)
-	}
-	return nil
+	return server.Serve(listener)
 }
 
 // CheckHealth asks the service that listens on this address on this machine.

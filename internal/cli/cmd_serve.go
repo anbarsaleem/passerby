@@ -61,14 +61,14 @@ func serveCommands(deps *Deps) []*cobra.Command {
 				webhookFile = deps.Getenv(envWebhookFile)
 			}
 			if webhookFile != "" {
-				if opts.Webhook, err = openWebhook(webhookFile); err != nil {
-					return err
-				}
+				opts.OpenWebhook = func() (*service.Webhook, error) { return openWebhook(webhookFile) }
 			}
 			if listen = healthListen(deps, listen); listen != "off" {
-				var config net.ListenConfig
-				if opts.Health, err = config.Listen(cmd.Context(), "tcp", listen); err != nil {
-					return fmt.Errorf("cannot answer health checks: %w", err)
+				if err := checkListenAddress(listen); err != nil {
+					return err
+				}
+				opts.Listen = func(ctx context.Context) (net.Listener, error) {
+					return new(net.ListenConfig).Listen(ctx, "tcp", listen)
 				}
 			}
 			return service.Run(cmd.Context(), opts)
@@ -113,6 +113,17 @@ func healthListen(deps *Deps, flag string) string {
 	return service.DefaultHealthListen
 }
 
+func checkListenAddress(address string) error {
+	_, port, err := net.SplitHostPort(address)
+	if err == nil {
+		_, err = strconv.ParseUint(port, 10, 16)
+	}
+	if err != nil {
+		return errors.New("the address for health checks must look like " + service.DefaultHealthListen + ", or be \"off\"")
+	}
+	return nil
+}
+
 func newLogger(deps *Deps, format string) (*slog.Logger, error) {
 	switch format {
 	case "text":
@@ -126,6 +137,9 @@ func newLogger(deps *Deps, format string) (*slog.Logger, error) {
 func openWebhook(path string) (*service.Webhook, error) {
 	// The same rules on who may read the file apply as for an API key.
 	address, err := config.ReadCredentialFile(path, core.CredentialAPIKey)
+	if errors.Is(err, config.ErrInvalidToken) {
+		err = fmt.Errorf("%w: %w", service.ErrBadWebhook, err)
+	}
 	if err != nil {
 		return nil, fmt.Errorf("the webhook address file: %w", err)
 	}

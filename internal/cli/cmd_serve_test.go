@@ -151,12 +151,13 @@ func TestServeConfigurationErrors(t *testing.T) {
 		"public HTTP": {func(e *serveEnv) {
 			e.env[envURL], e.env[envAllowHTTP] = "http://203.0.113.5", "true"
 		}, "", 1, "only possible on a private network"},
-		"bad webhook":     {func(e *serveEnv) { e.env[envWebhookFile] = e.file("hook", "http://203.0.113.5/hunter2") }, "", 1, "must use https://"},
-		"no webhook file": {func(e *serveEnv) { e.env[envWebhookFile] = "/nonexistent/hunter2" }, "", 1, "webhook address file"},
-		"log format":      {nil, "--log-format xml", 2, "must be text or json"},
-		"health address":  {nil, "--health-listen 127.0.0.1:bad", 1, "cannot answer health checks"},
-		"saved server":    {func(e *serveEnv) { e.env = map[string]string{"HOME": e.env["HOME"]} }, "--server home", 1, "no saved server"},
-		"both kinds":      {nil, "--server home", 1, "contradict each other"},
+		"bad webhook":    {func(e *serveEnv) { e.env[envWebhookFile] = e.file("hook", "http://203.0.113.5/hunter2") }, "", 1, "must use https://"},
+		"empty webhook":  {func(e *serveEnv) { e.env[envWebhookFile] = e.file("hook", "") }, "", 1, "not an allowed webhook address"},
+		"long webhook":   {func(e *serveEnv) { e.env[envWebhookFile] = e.file("hook", strings.Repeat("x", 5000)) }, "", 1, "too large"},
+		"log format":     {nil, "--log-format xml", 2, "must be text or json"},
+		"health address": {nil, "--health-listen 127.0.0.1:bad", 1, "must look like 127.0.0.1:8098"},
+		"saved server":   {func(e *serveEnv) { e.env = map[string]string{"HOME": e.env["HOME"]} }, "--server home", 1, "no saved server"},
+		"both kinds":     {nil, "--server home", 1, "contradict each other"},
 	} {
 		t.Run(name, func(t *testing.T) {
 			e := newServeEnv(t, core.RealClock{})
@@ -217,6 +218,15 @@ func TestServeKeepsTryingAndSaysHowToSolveIt(t *testing.T) {
 	e.serveUntil("put a valid API key in the file")
 	e.env[envKeyFile] += "-missing"
 	e.serveUntil("cannot read the credential file")
+
+	e.env[envWebhookFile] = "/nonexistent/hunter2"
+	e.serveUntil("cannot read the webhook address")
+	listener, err := net.Listen("tcp", "127.0.0.1:0")
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer func() { _ = listener.Close() }()
+	e.serveUntil("another program uses the port", "--health-listen", listener.Addr().String())
 }
 
 func TestServeSaysWhichServerItUses(t *testing.T) {

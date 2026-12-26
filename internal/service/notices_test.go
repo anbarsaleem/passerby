@@ -4,6 +4,7 @@ import (
 	"errors"
 	"fmt"
 	"log/slog"
+	"math/rand/v2"
 	"net/http"
 	"net/http/httptest"
 	"strings"
@@ -31,7 +32,8 @@ func newNoticeEnv(t *testing.T) *noticeEnv {
 	e := &noticeEnv{T: t, clock: fakeclock.New(start), log: &buffer{}, clocks: app.ClockCheck{Known: true}}
 	var hook *Webhook
 	e.chat, hook = newChat(t)
-	e.n = newNotices(hook, e.clock, slog.New(slog.NewTextHandler(e.log, nil)))
+	e.n = newNotices(e.clock, slog.New(slog.NewTextHandler(e.log, nil)))
+	e.n.setWebhook(hook)
 	t.Cleanup(func() {
 		e.n.close()
 		if strings.Contains(e.log.String(), hookSecret) || strings.Contains(e.log.String(), e.chat.http.URL) {
@@ -77,7 +79,9 @@ func TestTroubleIsToldAfterFiveMinutesAndWhenOver(t *testing.T) {
 	e.want(e.pass(5*time.Minute-1, reaper.Result{}, down))
 	e.want(e.pass(1, reaper.Result{}, down), "the server is unavailable: connection failed")
 	e.want(e.pass(time.Minute, reaper.Result{}, down))
-	e.want(e.pass(time.Minute, reaper.Result{}, nil), "being removed again. (since 2030-01-02 03:07 UTC)")
+	e.want(e.pass(time.Minute, reaper.Result{}, nil))
+	e.want(e.pass(5*time.Minute-1, reaper.Result{}, nil))
+	e.want(e.pass(1, reaper.Result{}, nil), "being removed again. (since 2030-01-02 03:07 UTC)")
 	e.want(e.pass(24*time.Hour, reaper.Result{}, nil))
 }
 
@@ -89,32 +93,55 @@ func TestShortTroubleIsNotTold(t *testing.T) {
 	}
 }
 
-func TestReportsAreAnHourApartAndTheEndIsToldAtOnce(t *testing.T) {
+func TestAProblemThatComesBackIsReportedAtOnce(t *testing.T) {
 	e := newNoticeEnv(t)
-	var lastReport time.Time
-	reports, told := 0, false
-	for i := range 24 * 60 { // A day of trouble that comes, goes and changes.
-		res := reaper.Result{}
-		if i%3 != 0 {
-			res = failed(reaper.User{ID: fmt.Sprint(i % 7), Name: "sam"})
-		}
-		got := e.pass(time.Minute, res, nil)
-		wantOver := told && len(res.Failed) == 0
-		switch {
-		case len(got) > 1, wantOver != (len(got) == 1 && strings.Contains(got[0], "No expired user is left")):
-			t.Fatalf("minute %d: got %q, want the end told: %v", i, got, wantOver)
-		case wantOver:
-			told = false
-		case len(got) == 1:
-			now := e.clock.Now()
-			if reports > 0 && now.Sub(lastReport) < time.Hour {
-				t.Errorf("reports at %v and %v", lastReport, now)
+	fine := reaper.Result{}
+	e.want(e.pass(0, failed(sam), nil), "sam")
+	e.want(e.pass(time.Minute, fine, nil))
+	e.want(e.pass(time.Minute, failed(sam), nil)) // Never told that it was over.
+	e.want(e.pass(time.Minute, fine, nil))
+	e.want(e.pass(quietDelay, fine, nil), "No expired user is left")
+	e.want(e.pass(time.Minute, failed(sam), nil), "sam")
+
+	// It flaps, so the next good news needs an hour of quiet.
+	e.want(e.pass(time.Minute, fine, nil))
+	e.want(e.pass(time.Hour-1, fine, nil))
+	e.want(e.pass(1, fine, nil), "No expired user is left")
+	// After a long time it is an ordinary problem again.
+	e.want(e.pass(2*time.Hour, failed(sam), nil), "sam")
+	e.want(e.pass(time.Minute, fine, nil))
+	e.want(e.pass(quietDelay, fine, nil), "No expired user is left")
+}
+
+func TestFlappingIsBoundedAndNeverEndsOnGoodNews(t *testing.T) {
+	random := rand.New(rand.NewPCG(1, 2))
+	for range 30 {
+		e := newNoticeEnv(t)
+		var sent []time.Time
+		last := ""
+		bad, left := false, 0
+		for range 24 * 60 {
+			if left == 0 {
+				bad, left = !bad, 1+random.IntN([]int{3, 12, 90}[random.IntN(3)])
 			}
-			reports, lastReport, told = reports+1, now, true
+			left--
+			res := reaper.Result{}
+			if bad {
+				res = failed(reaper.User{ID: fmt.Sprint(random.IntN(2)), Name: "sam"})
+			}
+			for _, text := range e.pass(time.Minute, res, nil) {
+				last = text
+				sent = append(sent, e.clock.Now())
+			}
+			if bad && !strings.Contains(last, "Could not remove") {
+				t.Fatalf("users cannot be removed, but the last message is %q", last)
+			}
 		}
-	}
-	if reports < 20 {
-		t.Errorf("only %d reports", reports)
+		for i := 3; i < len(sent); i++ {
+			if sent[i].Sub(sent[i-3]) < time.Hour {
+				t.Fatalf("four messages within an hour: %v", sent[i-3:i+1])
+			}
+		}
 	}
 }
 
@@ -123,11 +150,13 @@ func TestRefusedEndIsSentAgain(t *testing.T) {
 	e.want(e.pass(0, failed(sam), nil), "sam")
 	e.chat.setAnswer(func(w http.ResponseWriter, _ *http.Request) { w.WriteHeader(http.StatusBadGateway) })
 	e.pass(time.Minute, reaper.Result{}, nil)
+	e.pass(quietDelay, reaper.Result{}, nil)
+	if n := e.chat.count(); n != 2 {
+		t.Fatalf("%d calls", n)
+	}
 	e.chat.setAnswer(nil)
 	e.want(e.pass(time.Minute-1, reaper.Result{}, nil))
 	e.want(e.pass(1, reaper.Result{}, nil), "No expired user is left")
-	e.want(e.pass(time.Minute, failed(sam), nil)) // Reported less than an hour ago.
-	e.want(e.pass(time.Hour, failed(sam), nil), "sam")
 }
 
 func TestClockTroubleIsTold(t *testing.T) {
@@ -142,8 +171,10 @@ func TestClockTroubleIsTold(t *testing.T) {
 		e.want(e.pass(5*time.Minute, reaper.Result{}, nil), want)
 		e.want(e.pass(time.Minute, reaper.Result{}, nil))
 		e.clocks = app.ClockCheck{Known: true, Ahead: 59 * time.Second}
-		e.want(e.pass(time.Minute, reaper.Result{}, core.ErrUnavailable)) // Says nothing about clocks.
-		e.want(e.pass(time.Minute, reaper.Result{}, nil), "agree again")
+		e.want(e.pass(time.Minute, reaper.Result{}, nil))
+		e.want(e.pass(4*time.Minute, reaper.Result{}, core.ErrUnavailable)) // Says nothing about clocks.
+		e.want(e.pass(5*time.Minute-1, reaper.Result{}, nil))
+		e.want(e.pass(1, reaper.Result{}, nil), "agree again")
 	}
 }
 
@@ -159,7 +190,8 @@ func TestUsersAreToldAtOnceWithTheirIDs(t *testing.T) {
 	e.want(e.pass(time.Minute, res, nil), "sam (ID a1), lee (ID c3)")
 	e.want(e.pass(time.Minute, reaper.Result{}, core.ErrUnavailable)) // Says nothing about users.
 	e.want(e.pass(2*time.Hour, res, core.ErrUnavailable), "not being removed")
-	e.want(e.pass(24*time.Hour, res, nil), "", "", "") // One over, two reminders.
+	e.want(e.pass(24*time.Hour, res, nil), "", "") // Reminders.
+	e.want(e.pass(quietDelay, res, nil), "being removed again")
 }
 
 func TestNamesCannotMentionAnyone(t *testing.T) {

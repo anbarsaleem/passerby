@@ -31,6 +31,9 @@ type Webhook struct {
 	timeout time.Duration
 }
 
+// ErrBadWebhook means that the address itself is wrong, not just hard to read.
+var ErrBadWebhook = errors.New("not an allowed webhook address")
+
 var (
 	errPublicHTTP  = errors.New("the webhook address must use https://, except on a private network")
 	errMaybePosted = errors.New("no answer")
@@ -40,7 +43,7 @@ var (
 func NewWebhook(address core.Secret) (*Webhook, error) {
 	u, err := url.Parse(address.Reveal())
 	if err != nil || u.Hostname() == "" || u.Scheme != "https" && u.Scheme != "http" {
-		return nil, errors.New("the webhook address is not a valid https:// address")
+		return nil, fmt.Errorf("%w: it is not a valid https:// address", ErrBadWebhook)
 	}
 	dialer := &net.Dialer{Timeout: webhookTimeout}
 	transport := &http.Transport{
@@ -49,7 +52,7 @@ func NewWebhook(address core.Secret) (*Webhook, error) {
 	}
 	if u.Scheme == "http" {
 		if ip, err := netip.ParseAddr(u.Hostname()); err == nil && !privateAddr(ip) {
-			return nil, errPublicHTTP
+			return nil, fmt.Errorf("%w: %w", ErrBadWebhook, errPublicHTTP)
 		}
 		// Checked again for the address that a name leads to. A proxy would hide it.
 		transport.Proxy = nil
