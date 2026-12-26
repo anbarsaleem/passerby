@@ -1,0 +1,24 @@
+ jellyttl  New user on home
+────────────────────────────────────────────────────────────────────────────────
+
+  Done. Send this to your guest:
+
+    Address:   https://jellyfin.example.com
+    User name: sam
+    Password:  abcdefghjknprstuwxyzab
+    Expires:   2030-01-05 15:04 CET (UTC+01:00)
+
+  User ID, only for you: 00000000000000000000000000000003
+  Warning: no health address is saved for this server, so jellyttl cannot tell
+  whether expired users are removed: nobody is removed unless "jellyttl serve"
+  or "jellyttl reap" runs.
+
+  You have not copied anything here, and the password cannot be shown again.
+  Leave anyway?
+
+
+
+
+
+────────────────────────────────────────────────────────────────────────────────
+ y yes, leave   n no, stay here

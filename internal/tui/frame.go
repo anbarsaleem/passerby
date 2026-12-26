@@ -67,7 +67,9 @@ func (u *ui) render() string {
 
 func (u *ui) stopping() string {
 	p := page{width: max(1, u.width-2*len(margin))}
-	if u.jobs.signingIn() {
+	if t := u.jobs.running(); t != nil {
+		t.viewStopping(&p)
+	} else if u.jobs.signingIn() {
 		p.text("Cancelling the sign-in and signing out again, so that nothing stays behind on the server.")
 		p.gap()
 		p.text("This takes a few seconds at most.")
@@ -213,6 +215,11 @@ func (s *scroller) view(lines []string, height int) string {
 		where += "Press the down arrow for more."
 	}
 	return strings.Join(append(shown, "", faint.Render(where)), "\n")
+}
+
+// pinned scrolls the first lines and always shows the last ones.
+func (s *scroller) pinned(top, bottom []string, height int) string {
+	return s.view(top, max(3, height-len(bottom))) + "\n" + strings.Join(bottom, "\n")
 }
 
 // cell cuts or pads text to exactly this many cells.

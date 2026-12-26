@@ -1,0 +1,24 @@
+ jellyttl  New user on home: step 6 of 6, review
+────────────────────────────────────────────────────────────────────────────────
+
+  Problem: The name is taken by user "sam" (ID
+  00000000000000000000000000000003).
+  No user was created. Go back to change something, or press r to check again.
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+────────────────────────────────────────────────────────────────────────────────
+ r check again   esc go back   ctrl+c quit

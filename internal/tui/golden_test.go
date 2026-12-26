@@ -34,6 +34,11 @@ func exampleGuests() []app.Guest {
 	}
 }
 
+type savedScreen struct {
+	name string
+	make func(*driver) screen
+}
+
 func TestGoldenScreens(t *testing.T) {
 	admin := core.Identity{UserID: "1", UserName: "alex"}
 	empty := func(u *ui) *users {
@@ -60,10 +65,7 @@ func TestGoldenScreens(t *testing.T) {
 		}
 		return s
 	}
-	screens := []struct {
-		name string
-		make func(*driver) screen
-	}{
+	screens := []savedScreen{
 		{"setup-address", func(d *driver) screen { return newSetup(d.u) }},
 		{"setup-address-problem", func(d *driver) screen {
 			s := newSetup(d.u)
@@ -128,7 +130,6 @@ func TestGoldenScreens(t *testing.T) {
 			s.state, s.err = serviceDown, fmt.Errorf("%w: %s", core.ErrUnavailable, strings.Repeat("long ", 60))
 			s.guests[1].Name = strings.Repeat("Pat of the long name ", 20)
 			s.selected = s.guests[1].ID
-			_ = s.key("e")
 			return s
 		}},
 		{"users-long-name", func(d *driver) screen {
@@ -147,6 +148,7 @@ func TestGoldenScreens(t *testing.T) {
 		}},
 		{"help", func(d *driver) screen { return &help{u: d.u} }},
 	}
+	screens = append(screens, userScreens()...)
 	for _, size := range [][2]int{{80, 24}, {120, 40}, {minWidth, minHeight}} {
 		for _, x := range screens {
 			d := newDriver(t)

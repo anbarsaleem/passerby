@@ -1,0 +1,40 @@
+ jellyttl  New user on home: step 4 of 6, libraries
+────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────
+
+  Tick the libraries that sam may see. The others stay hidden.
+
+  > [x] Movies (movies)
+    [ ] Shows (TV shows)
+    [ ] Library number 3
+    [ ] Library number 4
+
+  1 of 4 ticked. Showing 1 to 4.
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────
+ up/down choose   space tick or untick   enter continue   r load again   esc go back   ctrl+c quit

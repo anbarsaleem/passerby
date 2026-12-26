@@ -8,6 +8,7 @@ import (
 	"os"
 	"os/signal"
 	"runtime"
+	"slices"
 	"strings"
 	"sync"
 	"syscall"
@@ -47,6 +48,7 @@ func Run(ctx context.Context, opts Options) (warnings []string, err error) {
 	}
 	program := tea.NewProgram(u, tea.WithInput(opts.In), tea.WithOutput(opts.Out),
 		tea.WithoutSignalHandler(), tea.WithColorProfile(profile))
+	u.send = program.Send
 	stop := context.AfterFunc(ctx, func() { program.Send(stopMsg{}) })
 	defer stop()
 	defer killOnSecondSignal(program)()
@@ -55,7 +57,7 @@ func Run(ctx context.Context, opts Options) (warnings []string, err error) {
 	// The program may have ended by itself, for example with the terminal.
 	u.cancel()
 	if !u.forced {
-		u.jobs.wait(opts.Clock, quitLimit)
+		u.jobs.wait(opts.Clock, u.limit)
 	}
 	warnings = u.jobs.leftovers()
 	switch {
@@ -107,8 +109,15 @@ type screen interface {
 // hint is a key and what it does, for the bottom of the screen.
 type hint struct{ key, does string }
 
+// holder is a screen that may want to ask something before Ctrl+C quits.
+type holder interface {
+	// hold reports whether to stay for now.
+	hold() bool
+}
+
 type (
 	tickMsg    struct{}
+	redrawMsg  struct{} // A running task has something new to say.
 	stopMsg    struct{} // The context of Run ended.
 	quitNowMsg struct{}
 	crashMsg   struct{ err error }
@@ -125,15 +134,17 @@ type ui struct {
 	stack         []screen
 	width, height int
 
+	limit    time.Duration // How long quitting may take.
 	quitting bool
 	forced   bool // The person did not want to wait.
 	crash    error
 
+	send     func(tea.Msg)                                                                 // Safe in any goroutine.
 	beginAdd func(context.Context, app.SignInDeps, app.NewServer) (*app.SignInFlow, error) // Tests replace it.
 }
 
 func newUI(ctx context.Context, opts Options) *ui {
-	u := &ui{opts: opts, beginAdd: app.BeginAdd}
+	u := &ui{opts: opts, limit: quitLimit, beginAdd: app.BeginAdd, send: func(tea.Msg) {}}
 	// Not a child of ctx, so that an ending goes through quit.
 	u.ctx, u.cancel = context.WithCancel(context.WithoutCancel(ctx))
 	u.jobs.ctx = u.ctx
@@ -172,6 +183,19 @@ func (u *ui) pop() tea.Cmd {
 	return nil
 }
 
+// back returns to the list of users and refreshes it. A selected ID may be empty.
+func (u *ui) back(selected string) tea.Cmd {
+	cmd := u.pop()
+	list, ok := u.top().(*users)
+	if !ok {
+		return cmd
+	}
+	if selected != "" {
+		list.selected = selected
+	}
+	return list.refresh()
+}
+
 // reset closes everything and opens s.
 func (u *ui) reset(s screen) tea.Cmd {
 	for _, old := range u.stack {
@@ -190,7 +214,7 @@ func (u *ui) quit() tea.Cmd {
 	u.quitting = true
 	u.cancel()
 	return func() tea.Msg {
-		u.jobs.wait(u.opts.Clock, quitLimit)
+		u.jobs.wait(u.opts.Clock, u.limit)
 		return quitNowMsg{}
 	}
 }
@@ -237,6 +261,9 @@ func (u *ui) update(msg tea.Msg) tea.Cmd {
 		return u.quit()
 	case tea.KeyPressMsg:
 		if msg.String() == "ctrl+c" {
+			if top, ok := u.top().(holder); ok && !u.quitting && top.hold() {
+				return nil
+			}
 			return u.quit()
 		}
 		if u.quitting || u.tooSmall() {
@@ -374,6 +401,7 @@ type jobs struct {
 	mu      sync.Mutex
 	group   sync.WaitGroup
 	signIns int
+	tasks   []*task
 	notes   []string
 }
 
@@ -434,11 +462,17 @@ func (j *jobs) signingIn() bool {
 func (j *jobs) leftovers() []string {
 	j.mu.Lock()
 	defer j.mu.Unlock()
+	notes := slices.Clone(j.notes)
+	for _, t := range j.tasks {
+		if text := t.leftover(); text != "" {
+			notes = append(notes, text)
+		}
+	}
 	if j.signIns > 0 {
-		return append(j.notes, "a sign-in was interrupted before it could be undone: "+
+		return append(notes, "a sign-in was interrupted before it could be undone: "+
 			"if the server's dashboard shows a new device \"jellyttl\", remove it")
 	}
-	return j.notes
+	return notes
 }
 
 func leavesToken(err error) bool {

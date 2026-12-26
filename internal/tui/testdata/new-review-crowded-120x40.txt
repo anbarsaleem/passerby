@@ -1,0 +1,40 @@
+ jellyttl  New user on home: step 6 of 6, review
+────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────
+
+  Name       Pat of the long name Pat of the long name Pat of the long name Pat of the long name Pat of the long name
+             Pat of the long name Pat of the long name Pat of the long name Pat of the long name Pat of the long name
+             Pat of the long name Pat of the long name
+  Until      2030-01-05 15:04 CET (UTC+01:00), in 3d. Then the account is deleted.
+  Libraries  only 200 of 200: Movies, Shows, Library number 3, Library number 4, Library number 5, Library number 6,
+             Library number 7, Library number 8, Library number 9, Library number 10, Library number 11, Library
+             number 12, Library number 13, Library number 14, Library number 15, Library number 16, Library number 17,
+             Library number 18, Library number 19, Library number 20, Library number 21, Library number 22, Library
+             number 23, Library number 24, Library number 25, Library number 26, Library number 27, Library number 28,
+             Library number 29, Library number 30, Library number 31, Library number 32, Library number 33, Library
+             number 34, Library number 35, Library number 36, Library number 37, Library number 38, Library number 39,
+             Library number 40, Library number 41, Library number 42, Library number 43, Library number 44, Library
+             number 45, Library number 46, Library number 47, Library number 48, Library number 49, Library number 50,
+             Library number 51, Library number 52, Library number 53, Library number 54, Library number 55, Library
+             number 56, Library number 57, Library number 58, Library number 59, Library number 60, Library number 61,
+             Library number 62, Library number 63, Library number 64, Library number 65, Library number 66, Library
+             number 67, Library number 68, Library number 69, Library number 70, Library number 71, Library number 72,
+             Library number 73, Library number 74, Library number 75, Library number 76, Library number 77, Library
+             number 78, Library number 79, Library number 80, Library number 81, Library number 82, Library number 83,
+             Library number 84, Library number 85, Library number 86, Library number 87, Library number 88, Library
+             number 89, Library number 90, Library number 91, Library number 92, Library number 93, Library number 94,
+             Library number 95, Library number 96, Library number 97, Library number 98, Library number 99, Library
+             number 100, Library number 101, Library number 102, Library number 103, Library number 104, Library
+             number 105, Library number 106, Library number 107, Library number 108, Library number 109, Library
+             number 110, Library number 111, Library number 112, Library number 113, Library number 114, Library
+             number 115, Library number 116, Library number 117, Library number 118, Library number 119, Library
+
+  Lines 1 to 26 of 47. Press the down arrow for more.
+
+  Cancelled. No user was created.
+  Problem: Something else.
+  Problem: The background service that removes expired users is not healthy: Get "http://127.0.0.1:8098/healthz": dial
+  tcp 127.0.0.1:8098: connect: connection refused.
+  Start "jellyttl serve" and press r to check again, or press a to go on anyway.
+
+────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────
+ r check again   a go on anyway   esc go back   up/down scroll   ctrl+c quit

@@ -1,0 +1,40 @@
+ jellyttl  Change the end for sam
+────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────
+
+  Done. The new end is saved.
+
+  User:    sam
+  ID:      00000000000000000000000000000003
+  Old end: 2030-01-02 18:24 CET (UTC+01:00)
+  New end: 2030-01-03 18:04 CET (UTC+01:00), in 1d 3h
+
+  The user was disabled and is active again. The guest can sign in with the same password as before.
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────
+ enter back to the list   ctrl+c quit

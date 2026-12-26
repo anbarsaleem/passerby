@@ -1,0 +1,306 @@
+package tui
+
+import (
+	"net/http"
+	"net/http/httptest"
+	"strings"
+	"testing"
+	"time"
+
+	"github.com/anbarsaleem/jellyttl/internal/core"
+	"github.com/anbarsaleem/jellyttl/internal/jellyfin"
+)
+
+func signIn(d *driver, name, password string) (core.SignIn, error) {
+	client, err := jellyfin.New(jellyfin.Options{BaseURL: d.fake.URL(), DeviceID: "guest"})
+	if err != nil {
+		return core.SignIn{}, err
+	}
+	return client.SignInWithPassword(d.t.Context(), name, core.NewSecret(password))
+}
+
+func (d *driver) openGuest(left time.Duration) string {
+	d.t.Helper()
+	d.save("home")
+	id := d.addGuest("sam", left, core.ActionDelete)
+	d.open(80, 24)
+	d.see("> sam")
+	return id
+}
+
+func (d *driver) disable(id string) {
+	d.fake.EditPolicy(id, func(p *core.Policy) { p.SetBool(core.FieldIsDisabled, true) })
+}
+
+func (d *driver) changes() int {
+	n := 0
+	for _, r := range d.fake.Requests() {
+		if r.Method != "GET" {
+			n++
+		}
+	}
+	return n
+}
+
+func TestExtending(t *testing.T) {
+	d := newDriver(t)
+	id := d.openGuest(time.Hour)
+	d.press("e")
+	d.see("User: sam ID: " + id)
+	d.see("Old end: 2030-01-02 16:04 CET (UTC+01:00), in 1h")
+	d.see("New end: 2030-01-03 16:04 CET (UTC+01:00), in 1d 1h")
+	d.press("down", "down", "down")
+	d.write("100d")
+	d.see("Not possible: The time is too long: the maximum is 90d.")
+	d.press("enter")
+	d.see("Not possible")
+	for range 4 {
+		d.send(special["backspace"])
+	}
+	d.write("2030-01-02 15:30")
+	d.see("The new end is EARLIER than the old one.")
+	d.press("enter")
+	d.see("End the access earlier?")
+	d.press("enter") // Means no.
+	d.see("Another time")
+	if d.changes() != 0 {
+		t.Fatal("something was changed without a yes")
+	}
+	d.press("enter", "y")
+	d.see("Done. The new end is saved.")
+	d.see("Old end: 2030-01-02 16:04")
+	d.see("New end: 2030-01-02 15:30")
+	d.press("enter")
+	d.see("sam 25m 55s active")
+}
+
+func TestExtendingADisabledUser(t *testing.T) {
+	for name, c := range map[string]struct {
+		left          time.Duration
+		before, after string
+		disabled      bool
+	}{
+		"time ran out": {-time.Hour, "it becomes active again and can sign in", "The user was disabled and is active again.", false},
+		"by an admin":  {time.Hour, "It stays disabled, also with a new end.", "The user is still disabled", true},
+	} {
+		d := newDriver(t)
+		id := d.openGuest(c.left)
+		d.disable(id)
+		d.press("e")
+		d.see(c.before)
+		d.press("enter")
+		d.hurry("the end", func() bool { return strings.Contains(d.flat(), c.after) })
+		u, _ := d.fake.User(id)
+		if off, err := u.Policy.IsDisabled(); err != nil || off != c.disabled {
+			t.Errorf("%s: disabled %v, %v", name, off, err)
+		}
+	}
+}
+
+func TestRevoking(t *testing.T) {
+	d := newDriver(t)
+	library := d.fake.AddLibrary("Movies", "movies")
+	id := d.openGuest(time.Hour)
+	d.fake.Play(d.fake.AddSession(id, "Living room").ID, d.fake.AddItem(library, "Rivers"))
+	d.press("x")
+	d.see("Living room, Fake Client, watching Rivers")
+	d.see("ID: " + id)
+	d.see("Delete the user sam now?")
+	d.press("enter") // Means no.
+	d.see("> sam")
+	if d.changes() != 0 {
+		t.Fatal("something was changed without a yes")
+	}
+	d.press("x")
+	d.see("Delete the user sam now?")
+	d.press("y")
+	d.see("Done. The user was deleted")
+	d.see("These devices were signed out: - Living room")
+	if _, ok := d.fake.User(id); ok {
+		t.Error("the user is still there")
+	}
+	d.press("enter")
+	d.see("There are no temporary users yet.")
+}
+
+// TestTheUserChangesMeanwhile: the screen was opened for one ID, and what happens
+// to that user decides, not the list.
+func TestTheUserChangesMeanwhile(t *testing.T) {
+	for _, key := range []string{"e", "x"} {
+		for name, c := range map[string]struct {
+			change func(d *driver, id string)
+			want   string
+		}{
+			"gone": {func(d *driver, id string) { d.fake.RemoveUser(id) }, "This user does not exist any more."},
+			"gone, and another has its ID as name": {func(d *driver, id string) {
+				d.fake.RemoveUser(id)
+				d.addGuest(id, time.Hour, core.ActionDelete)
+			}, "This user does not exist any more."},
+			"promoted": {func(d *driver, id string) {
+				d.fake.EditPolicy(id, func(p *core.Policy) { p.SetBool(core.FieldIsAdministrator, true) })
+			}, "administrator"},
+		} {
+			for _, when := range []string{"before the screen", "before the yes"} {
+				t.Run(key+" "+name+" "+when, func(t *testing.T) {
+					d := newDriver(t)
+					id := d.openGuest(time.Hour)
+					other := d.addGuest("kim", 2*time.Hour, core.ActionDelete)
+					if when == "before the screen" {
+						c.change(d, id)
+						d.press(key)
+					} else {
+						d.press(key)
+						d.see("ID: " + id)
+						d.until("the question", func() bool { s, _ := d.u.top().(*guestAction); return s.phase == asking })
+						c.change(d, id)
+						d.press(map[string]string{"e": "enter", "x": "y"}[key])
+					}
+					d.see(c.want)
+					d.see("Nothing was changed.")
+					if d.changes() != 0 {
+						t.Error("something was changed")
+					}
+					if _, ok := d.fake.User(other); !ok {
+						t.Error("another user was deleted")
+					}
+				})
+			}
+		}
+	}
+}
+
+func TestTheScreenKeepsItsUser(t *testing.T) {
+	d := newDriver(t)
+	id := d.openGuest(2 * time.Hour)
+	d.press("x")
+	d.see("Delete the user sam now?")
+	kim := d.addGuest("kim", time.Hour, core.ActionDelete) // Now the first in the list.
+	d.pass(20 * time.Second)
+	d.press("y")
+	d.see("Done. The user was deleted")
+	if _, ok := d.fake.User(id); ok {
+		t.Error("sam is still there")
+	}
+	if _, ok := d.fake.User(kim); !ok {
+		t.Error("kim was deleted")
+	}
+}
+
+func TestLostConnectionsClaimNothing(t *testing.T) {
+	for _, key := range []string{"e", "x"} {
+		d := newDriver(t)
+		id := d.openGuest(time.Hour)
+		d.press(key)
+		d.see("ID: " + id)
+		d.until("the question", func() bool { s, _ := d.u.top().(*guestAction); return s.phase == asking })
+		d.fake.DropAnswer("POST", "/Users/*/Policy")
+		d.press(map[string]string{"e": "enter", "x": "y"}[key])
+		d.see(`It is not certain that "sam" (ID ` + id + ") was changed")
+		d.seeNot("Nothing was changed")
+		d.seeNot("Done.")
+		d.seeNot("jellyttl show")
+		d.press("enter") // The newest state, before anything is tried again.
+		if key == "e" {
+			d.see("Old end: 2030-01-03 16:04")
+		} else {
+			d.see("Delete the user sam now?")
+		}
+		d.fake.Fail("GET", "/System/Info/Public", 503)
+		d.press(map[string]string{"e": "enter", "x": "y"}[key])
+		d.see("The server is unavailable")
+		d.see("Nothing was changed.")
+	}
+}
+
+func TestCancellingAChange(t *testing.T) {
+	for _, key := range []string{"esc", "ctrl+c"} {
+		for name, c := range map[string]struct{ method, path, note string }{
+			"in time":  {"GET", "/Users/*", ""},
+			"too late": {"POST", "/Users/*/Policy", "it is not certain that"},
+		} {
+			d := newDriver(t)
+			d.openGuest(time.Hour)
+			d.press("x")
+			d.see("Delete the user sam now?")
+			reached, release := d.hold(c.method, c.path)
+			d.press("y")
+			d.await("the request", reached)
+			d.press(key)
+			if key == "esc" {
+				if c.note == "" {
+					d.see("Cancelled in time. Nothing was changed.")
+				} else {
+					d.see("It is not certain that")
+				}
+				release()
+				continue
+			}
+			d.untilEnd()
+			release()
+			notes := strings.Join(d.u.jobs.leftovers(), " ")
+			if (c.note == "") != (notes == "") || !strings.Contains(notes, c.note) {
+				t.Errorf("%s: notes: %q", name, notes)
+			}
+		}
+	}
+}
+
+func TestHealthAddress(t *testing.T) {
+	service := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		if r.URL.Path != "/healthz" {
+			w.WriteHeader(http.StatusNotFound)
+		}
+	}))
+	t.Cleanup(service.Close)
+	d := newDriver(t)
+	d.save("home")
+	d.save("other")
+	d.open(80, 24)
+	d.see("Press s, then h to set it up.")
+	d.press("s", "h")
+	d.see("Health address for home")
+	d.press("tab")
+	d.see("> " + usualHealth)
+	d.newHealth().form.fields[0].input.SetValue("nonsense")
+	d.press("enter")
+	d.see("The address must start with http")
+	d.newHealth().form.fields[0].input.SetValue(service.URL)
+	d.press("enter")
+	d.see("HTTP status 404")
+	d.press("n", "end")
+	d.write("/healthz")
+	d.press("enter")
+	d.see("home: The background service answers. The health address is saved.")
+	d.press("esc")
+	d.pass(time.Second)
+	d.see("Background service: healthy")
+	if s, _ := d.store.Server("other"); s.HealthURL != "" {
+		t.Error("another server was changed")
+	}
+	if _, _, err := d.store.Load("home"); err != nil {
+		t.Error("the sign-in was lost")
+	}
+
+	d.press("s", "h")
+	d.newHealth().form.fields[0].input.SetValue(service.URL + "/x")
+	d.press("enter")
+	d.see("Save this address anyway?")
+	d.press("y")
+	d.see("did not answer there yet")
+	d.press("h")
+	d.newHealth().form.fields[0].input.SetValue("")
+	d.press("enter")
+	d.see("The health address was removed.")
+	if s, _ := d.store.Server("home"); s.HealthURL != "" {
+		t.Error("the address is still saved")
+	}
+}
+
+func (d *driver) newHealth() *healthAddress {
+	d.t.Helper()
+	s, ok := d.u.top().(*healthAddress)
+	if !ok {
+		d.t.Fatalf("not the health screen:\n%s", d.screen())
+	}
+	return s
+}

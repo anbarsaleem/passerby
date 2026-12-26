@@ -1,0 +1,40 @@
+ jellyttl  Revoke sam
+────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────
+
+  Done. The user was deleted and cannot sign in any more.
+
+  User: sam
+  ID:   00000000000000000000000000000003
+
+  These devices were signed out:
+  - Living room, Jellyfin Web, watching The Long Documentary About Rivers
+  - Pixel, Jellyfin Android
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────
+ enter back to the list   ctrl+c quit
