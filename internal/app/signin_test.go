@@ -412,6 +412,35 @@ func TestQuickConnectProblems(t *testing.T) {
 	}
 }
 
+func TestGivingUpOnAnApprovedCodeSignsOut(t *testing.T) {
+	for name, logoutFails := range map[string]bool{"signed out": false, "sign-out fails": true} {
+		t.Run(name, func(t *testing.T) {
+			e := newSignInEnv(t)
+			flow := e.add("home")
+			pending, err := flow.StartQuickConnect(t.Context())
+			if err != nil {
+				t.Fatal(err)
+			}
+			ctx, cancel := context.WithCancel(t.Context())
+			defer cancel()
+			wait := e.finish(ctx, flow, pending)
+			e.clock.WaitForTimers(t, 1)
+			e.fake.ApproveQuickConnect(pending.Code, e.admin)
+			if logoutFails {
+				e.fake.Fail("POST", logoutPath, http.StatusInternalServerError)
+			}
+			cancel() // Before the next poll.
+			_, err = wait()
+			if !errors.Is(err, context.Canceled) || errors.Is(err, ErrStillSignedIn) != logoutFails {
+				t.Errorf("got %v", err)
+			}
+			if !logoutFails {
+				e.wantNothingSaved()
+			}
+		})
+	}
+}
+
 func TestQuickConnectSurvivesAShortOutage(t *testing.T) {
 	for _, path := range []string{infoPath, "/QuickConnect/Connect"} {
 		testQuickConnectOutage(t, path)

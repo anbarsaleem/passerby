@@ -254,12 +254,35 @@ func (f *SignInFlow) StartQuickConnect(ctx context.Context) (PendingQuickConnect
 // FinishQuickConnect waits until the code is approved, then signs in and saves.
 func (f *SignInFlow) FinishQuickConnect(ctx context.Context, pending PendingQuickConnect) (SignedIn, error) {
 	if err := f.waitForApproval(ctx, pending); err != nil {
-		return SignedIn{}, err
+		return SignedIn{}, f.abandon(ctx, pending, err)
 	}
 	return f.exchange(ctx, func(ctx context.Context) (core.SignIn, error) {
 		in, err := f.client.SignInWithQuickConnect(ctx, pending.secret)
 		return in, quickConnectError(err)
 	})
+}
+
+// abandon ends the sign-in that the server made if the code was approved before
+// err ended the wait: the server makes the token then, not when it is asked for.
+func (f *SignInFlow) abandon(ctx context.Context, pending PendingQuickConnect, err error) error {
+	defer announce(ctx, f.deps.OnCancel)()
+	ctx, cancel := context.WithTimeout(context.WithoutCancel(ctx), afterCancel)
+	defer cancel()
+	if approved, pollErr := f.poll(ctx, pending); pollErr != nil || !approved {
+		return err
+	}
+	in, outErr := f.client.SignInWithQuickConnect(ctx, pending.secret)
+	if outErr == nil {
+		var client *jellyfin.Client
+		client, outErr = newClient(f.server, core.Credential{Kind: core.CredentialUserToken, Token: in.Token}, f.deps.Version)
+		if outErr == nil {
+			outErr = signOut(ctx, client, nil)
+		}
+	}
+	if outErr != nil {
+		return fmt.Errorf("%w; %w (%w)", err, ErrStillSignedIn, outErr)
+	}
+	return err
 }
 
 func (f *SignInFlow) waitForApproval(ctx context.Context, pending PendingQuickConnect) error {
