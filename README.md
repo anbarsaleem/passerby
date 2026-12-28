@@ -2,7 +2,7 @@
 
 **A Jellyfin TTL user tool.**
 
-passerby lets you give someone a Jellyfin account for a few hours, days or weeks (so they can watch your *Linux ISOs* iykyk). The account is for watching, not for
+passerby lets you (or your agent lol) give someone a Jellyfin account for a few hours, days or weeks (so they can watch your *Linux ISOs* iykyk). The account is for watching, not for
 managing the server, and when its time is over it is signed out and removed. Jellyfin itself leaves
 [a few things](#what-jellyfin-leaves-open-to-every-user) open to every account.
 
