@@ -16,6 +16,7 @@ import (
 	"github.com/anbarsaleem/passerby/internal/core"
 	"github.com/anbarsaleem/passerby/internal/testutil/fakeclock"
 	"github.com/anbarsaleem/passerby/internal/testutil/fakejellyfin"
+	"github.com/anbarsaleem/passerby/internal/testutil/freeport"
 	"github.com/anbarsaleem/passerby/internal/testutil/frontdoor"
 )
 
@@ -83,12 +84,7 @@ func (b *syncBuffer) String() string {
 
 func TestServeFromTheEnvironment(t *testing.T) {
 	e := newServeEnv(t, core.RealClock{})
-	listener, err := net.Listen("tcp", "127.0.0.1:0")
-	if err != nil {
-		t.Fatal(err)
-	}
-	e.env[envHealthListen] = listener.Addr().String()
-	_ = listener.Close()
+	e.env[envHealthListen] = freeport.Address(t)
 	e.env[envWebhookFile] = e.file("hook", "https://chat.example.com/hunter2")
 	guest := addGuest(t, e.fake, "sam", time.Now().Add(time.Second).Truncate(time.Second), core.ActionDelete)
 
