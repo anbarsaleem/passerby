@@ -51,6 +51,8 @@ archives:
         info: *file
       - src: examples/*
         info: *file
+      - src: examples/new-server/*
+        info: *file
       # For users. The other pages are for contributors.
       - src: docs/{commands,guard,security}.md
         info: *file

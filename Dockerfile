@@ -23,6 +23,8 @@ ARG VERSION=unknown COMMIT=unknown DATE=unknown
 RUN GOOS="$TARGETOS" GOARCH="$TARGETARCH" go build -trimpath \
 	-ldflags "-s -w -X main.version=$VERSION -X main.commit=$COMMIT -X main.date=$DATE" \
 	-o /out/passerby ./cmd/passerby
+# A new volume takes over the owner and mode of the folder that it covers.
+RUN install -d -m 0700 /out/root/config
 
 FROM scratch
 ARG VERSION=unknown COMMIT=unknown DATE=unknown
@@ -37,7 +39,9 @@ COPY --from=build /etc/ssl/certs/ca-certificates.crt /etc/ssl/certs/
 COPY LICENSE /LICENSE
 COPY --from=build /out/THIRD_PARTY_LICENSES.txt /THIRD_PARTY_LICENSES.txt
 COPY --from=build /out/passerby /passerby
-# Only needed to use saved settings: mount them here. Nothing else is written.
+# Only needed to use saved settings, or to set up a new server: mount a volume
+# here. Nothing else is written.
+COPY --from=build --chown=65532:65532 /out/root/ /
 ENV PASSERBY_CONFIG_DIR=/config
 USER 65532:65532
 HEALTHCHECK --interval=30s --timeout=10s --start-period=30s --retries=3 CMD ["/passerby", "healthcheck"]

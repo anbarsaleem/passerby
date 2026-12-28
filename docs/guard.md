@@ -268,6 +268,9 @@ the requests of temporary users that change a playlist, which it has to read fir
 for one client address and 16 in all. Beyond that it answers with status 413 or 503. Answers that say what belongs to a title are
 read up to 1 MB each with the same numbers. Longer ones pass through, but make no grant.
 
+If passerby also [sets up the server](../examples/README.md#a-new-server), the guard opens its port only once Jellyfin's setup
+wizard is finished. `examples/new-server/compose.guard.yaml` shows both together.
+
 ## Check that it works
 
 Take the ID of a film from its address in the web client:

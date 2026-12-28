@@ -16,7 +16,8 @@ only in the public repository, builds everything there and publishes without any
 
 ## For each release
 
-1. Check in `CHANGELOG.md` that the version has an entry. The workflow uses it as the text of the release.
+1. In `CHANGELOG.md`, turn "Unreleased" into the version, or check that it has an entry. The workflow uses it as the text of the
+   release. Look at the versions that `README.md` and `examples/` name, too.
 2. If commands changed, run `make commands-doc`. In `README.md`, set the version of the container image.
 3. Run `make check history`, then try the files on your machine. `check-dist` also looks for your private strings, which CI
    cannot do:

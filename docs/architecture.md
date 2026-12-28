@@ -57,6 +57,19 @@ For contributors. [security.md](security.md) says why some of it is the way it i
 If step 4 or 5 fails, or the user presses Ctrl+C, `undo.go` deletes the account, or at least disables it. If the answer to
 step 3 is lost, it deletes only an account that is new and accepts the random password.
 
+## Setting up a new server
+
+`app.Setup`, in `internal/app/setup.go`. `app.Link` calls it when it needs the server and its credential, until a key is saved:
+
+1. Read the password, and check that a key could be saved. Nothing has been sent yet.
+2. Ask for the server's ID, and whether the wizard is finished.
+3. If it is not, give the first user the name and password. Jellyfin refuses that if this user has a password already.
+4. Sign in with the password. If that fails, the server is someone else's: stop.
+5. Finish the wizard, make an API key, try it, save it, and sign out.
+
+Each step can be repeated, so the next attempt goes on where the last one was interrupted. `AwaitWizard` keeps the guard closed
+until the wizard is finished.
+
 ## Ending a guest's time
 
 `reaper.Reaper.RunOnce`, in `internal/reaper/reaper.go`. `serve` calls it at least every 15 seconds, `reap` once:
@@ -76,7 +89,9 @@ Steps 4 and 5 read the account again right before they change it.
 - **Never show a password before the server has proven that it stored the limits.**
 - **Never give a guest a permission that uses a field from `alwaysOff`** in `internal/policy`.
 - **Always change the policy that the server returned**, with unknown fields kept. Writing a policy replaces all of it.
-- **Never send a credential before the server's ID is checked**, or to an address that it was not saved for.
+- **Never send a credential before the server's ID is checked**, or to an address that it was not saved for. The one exception is
+  the setup password for a server whose ID nobody knows yet.
+- **Never finish the setup wizard for someone else.** The administrator's password must have worked first.
 - **Wrap credentials in `core.Secret`.** They never go into logs, errors, flags or environment variables.
 - **Text from the server is not trusted.** Show it only through `core.SanitizeText`, and compare it without.
 - **Each network call has a time limit, and each answer a size limit.**
