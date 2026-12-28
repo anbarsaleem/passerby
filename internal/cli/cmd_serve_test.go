@@ -27,13 +27,14 @@ type serveEnv struct {
 	clock core.Clock
 	env   map[string]string
 	key   core.Secret
+	admin string // The ID of alex.
 }
 
 func newServeEnv(t *testing.T, clock core.Clock) *serveEnv {
 	t.Helper()
 	e := &serveEnv{t: t, fake: fakejellyfin.New(t), clock: clock}
 	e.door = frontdoor.New(t, clock, e.fake.URL())
-	e.fake.AddUser("alex", "pw", true)
+	e.admin = e.fake.AddUser("alex", "pw", true)
 	e.key = e.fake.AddAPIKey()
 	e.env = map[string]string{
 		"HOME": t.TempDir(), envURL: e.door.URL(), envKeyFile: e.file("key", e.key.Reveal()), envServerID: e.fake.Info().ID,

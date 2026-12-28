@@ -1,12 +1,14 @@
 package cli
 
 import (
+	"cmp"
 	"context"
 	"errors"
 	"fmt"
 	"log/slog"
 	"net"
 	"strconv"
+	"time"
 
 	"github.com/spf13/cobra"
 
@@ -28,7 +30,14 @@ const (
 	envGuardListen  = "PASSERBY_GUARD_LISTEN"
 	envGuardTrusted = "PASSERBY_GUARD_TRUSTED_PROXIES"
 	envGuardGrants  = "PASSERBY_GUARD_GRANTS"
+
+	envSetupPassword = "PASSERBY_SETUP_PASSWORD_FILE" //nolint:gosec // G101: the name of a variable.
+	envSetupUser     = "PASSERBY_SETUP_USER"
+	defaultSetupUser = "admin"
 )
+
+// openSecrets are refused, because others can see them there.
+var openSecrets = map[string]string{"PASSERBY_API_KEY": envKeyFile, "PASSERBY_SETUP_PASSWORD": envSetupPassword}
 
 const sourceHelp = "Instead of a saved server, the server can come from the environment. These\n" +
 	"variables win over the default server and cannot be combined with --server:\n" +
@@ -37,20 +46,35 @@ const sourceHelp = "Instead of a saved server, the server can come from the envi
 	"  " + envServerID + "     ID the server must have (recommended)\n" +
 	"  " + envAllowHTTP + "    \"true\" permits plain HTTP on a private network"
 
+const setupHelp = "A new Jellyfin server has no API key yet. To have passerby set the server up, give\n" +
+	"it a password instead of a key. passerby then finishes the setup wizard, makes an\n" +
+	"API key and keeps it in its settings folder as the server \"" + app.SetupServer + "\":\n" +
+	"  " + envSetupPassword + "  file with the administrator's password\n" +
+	"  " + envSetupUser + "           the administrator's name (default \"" + defaultSetupUser + "\")"
+
 func serveCommands(deps *Deps) []*cobra.Command {
 	var server, listen, webhookFile, guardListen, guardTrusted, guardGrants, format string
 	serve := &cobra.Command{
 		Use:   "serve",
 		Short: "Keep removing users as they expire",
 		Long: "Runs until it is stopped and ends the access of each user when their time runs\n" +
-			"out. Run it as a service or in a container.\n\n" + sourceHelp,
+			"out. Run it as a service or in a container.\n\n" + sourceHelp + "\n\n" + setupHelp,
 		Args: usageArgs(cobra.NoArgs),
 		RunE: func(cmd *cobra.Command, _ []string) error {
 			log, err := newLogger(deps, format)
 			if err != nil {
 				return err
 			}
-			target, err := openLink(deps, server)
+			healthURL := ""
+			if listen = healthListen(deps, listen); listen != "off" {
+				if err := checkListenAddress(listen); err != nil {
+					return err
+				}
+				if healthURL, err = service.HealthURL(listen); err != nil {
+					return err
+				}
+			}
+			target, err := openLink(deps, server, &app.Setup{Log: log, HealthURL: healthURL})
 			if err != nil {
 				return err
 			}
@@ -61,16 +85,16 @@ func serveCommands(deps *Deps) []*cobra.Command {
 			opts := service.Options{
 				Link: target.link, Hint: target.hint, Clock: deps.Clock, Log: log, Version: deps.Version.Version,
 			}
+			if target.setup != nil {
+				opts.LongestPause = setupPause
+			}
 			if webhookFile == "" {
 				webhookFile = deps.Getenv(envWebhookFile)
 			}
 			if webhookFile != "" {
 				opts.OpenWebhook = func() (*service.Webhook, error) { return openWebhook(webhookFile) }
 			}
-			if listen = healthListen(deps, listen); listen != "off" {
-				if err := checkListenAddress(listen); err != nil {
-					return err
-				}
+			if listen != "off" {
 				opts.Listen = func(ctx context.Context) (net.Listener, error) {
 					return new(net.ListenConfig).Listen(ctx, "tcp", listen)
 				}
@@ -90,6 +114,9 @@ func serveCommands(deps *Deps) []*cobra.Command {
 					return err
 				}
 				opts.Guard = g.Run
+				if target.setup != nil {
+					opts.Guard = func(ctx context.Context) error { return guardAfterSetup(ctx, target.setup, g) }
+				}
 			}
 			return service.Run(cmd.Context(), opts)
 		},
@@ -149,6 +176,20 @@ func newGuard(deps *Deps, log *slog.Logger, target target, listen, trusted, gran
 	})
 }
 
+// setupPause is short, because a new server is open to everyone until it is set up.
+const setupPause = 5 * time.Second
+
+// guardAfterSetup keeps the guard closed while the setup wizard is open to everyone.
+func guardAfterSetup(ctx context.Context, setup *app.Setup, g *guard.Guard) error {
+	if err := setup.AwaitWizard(ctx); err != nil {
+		if ctx.Err() != nil {
+			return nil
+		}
+		return err
+	}
+	return g.Run(ctx)
+}
+
 func healthFlag(cmd *cobra.Command, listen *string) {
 	cmd.Flags().StringVar(listen, "health-listen", "",
 		"address for health checks, or \"off\" (default "+service.DefaultHealthListen+", or "+envHealthListen+")")
@@ -203,16 +244,25 @@ type target struct {
 	link *app.Link
 	hint func(error) error // Adds the solution to an error, if there is one.
 
-	address, from string // For the log.
-	insecure      bool   // Plain HTTP is allowed on a private network.
-	overridden    bool   // There are saved servers, but the environment wins.
+	address, from string     // For the log.
+	insecure      bool       // Plain HTTP is allowed on a private network.
+	overridden    bool       // There are saved servers, but the environment wins.
+	setup         *app.Setup // Nil unless the environment asks for one.
 }
 
-// openLink finds the server without contacting it.
-func openLink(deps *Deps, name string) (target, error) {
+// openLink finds the server without contacting it. A setup that is asked for in the
+// environment is completed from there. Without one, the server must be set up already.
+func openLink(deps *Deps, name string, setup *app.Setup) (target, error) {
 	if usesEnvironment(deps) {
 		if name != "" {
 			return target{}, errors.New("--server and the PASSERBY_ variables for a server contradict each other: use only one of them")
+		}
+		if deps.Getenv(envSetupPassword) != "" || deps.Getenv(envSetupUser) != "" || deps.Getenv("PASSERBY_SETUP_PASSWORD") != "" {
+			found, err := setupServer(deps, setup)
+			if err != nil {
+				return target{}, setupHint(err)
+			}
+			return found, nil
 		}
 		source, address, insecure, err := environmentServer(deps)
 		if err != nil {
@@ -252,7 +302,12 @@ func openLink(deps *Deps, name string) (target, error) {
 }
 
 func usesEnvironment(deps *Deps) bool {
-	for _, name := range []string{envURL, envKeyFile, envServerID, envAllowHTTP, "PASSERBY_API_KEY"} {
+	for _, name := range []string{envURL, envKeyFile, envServerID, envAllowHTTP, envSetupPassword, envSetupUser} {
+		if deps.Getenv(name) != "" {
+			return true
+		}
+	}
+	for name := range openSecrets {
 		if deps.Getenv(name) != "" {
 			return true
 		}
@@ -260,19 +315,37 @@ func usesEnvironment(deps *Deps) bool {
 	return false
 }
 
+func refuseOpenSecrets(deps *Deps) error {
+	for name, file := range openSecrets {
+		if deps.Getenv(name) != "" {
+			return fmt.Errorf("%s is not supported, because others can see it there: put its value in a file and set %s to its path", name, file)
+		}
+	}
+	return nil
+}
+
+func allowsHTTP(deps *Deps) (bool, error) {
+	text := deps.Getenv(envAllowHTTP)
+	if text == "" {
+		return false, nil
+	}
+	allow, err := strconv.ParseBool(text)
+	if err != nil {
+		return false, fmt.Errorf("%s must be true or false", envAllowHTTP)
+	}
+	return allow, nil
+}
+
 func environmentServer(deps *Deps) (source app.Source, address string, allowHTTP bool, err error) {
-	if deps.Getenv("PASSERBY_API_KEY") != "" {
-		return app.Source{}, "", false, fmt.Errorf("PASSERBY_API_KEY is not supported, because others can see it there: "+
-			"put the key in a file and set %s to its path", envKeyFile)
+	if err := refuseOpenSecrets(deps); err != nil {
+		return app.Source{}, "", false, err
 	}
 	url, keyFile := deps.Getenv(envURL), deps.Getenv(envKeyFile)
 	if url == "" || keyFile == "" {
 		return app.Source{}, "", false, fmt.Errorf("set both %s and %s, or choose a saved server with --server", envURL, envKeyFile)
 	}
-	if text := deps.Getenv(envAllowHTTP); text != "" {
-		if allowHTTP, err = strconv.ParseBool(text); err != nil {
-			return app.Source{}, "", false, fmt.Errorf("%s must be true or false", envAllowHTTP)
-		}
+	if allowHTTP, err = allowsHTTP(deps); err != nil {
+		return app.Source{}, "", false, err
 	}
 	source, err = app.DirectServer(url, keyFile, deps.Getenv(envServerID), allowHTTP)
 	if err != nil {
@@ -280,6 +353,69 @@ func environmentServer(deps *Deps) (source app.Source, address string, allowHTTP
 	}
 	address, err = config.NormalizeURL(url)
 	return source, address, allowHTTP, err
+}
+
+// setupServer is environmentServer for a server that passerby sets up itself.
+func setupServer(deps *Deps, setup *app.Setup) (target, error) {
+	if err := refuseOpenSecrets(deps); err != nil {
+		return target{}, err
+	}
+	url, passwordFile := deps.Getenv(envURL), deps.Getenv(envSetupPassword)
+	if url == "" || passwordFile == "" {
+		return target{}, fmt.Errorf("to set up a server, set both %s and %s", envURL, envSetupPassword)
+	}
+	if deps.Getenv(envKeyFile) != "" {
+		return target{}, fmt.Errorf("%s and %s contradict each other: use the first if you have an API key, and the second to have passerby make one",
+			envKeyFile, envSetupPassword)
+	}
+	allowHTTP, err := allowsHTTP(deps)
+	if err != nil {
+		return target{}, err
+	}
+	store, err := config.Open(deps.Getenv)
+	if err != nil {
+		return target{}, err
+	}
+	found := target{hint: setupHint, from: "environment variables, with setup", setup: setup}
+	var source app.Source
+	if setup == nil {
+		if source, err = app.SavedServer(store, app.SetupServer); errors.Is(err, config.ErrUnknownServer) {
+			err = errors.New("the server is not set up yet: \"passerby serve\" does that")
+		}
+	} else {
+		setup.Store, setup.Clock, setup.Version = store, deps.Clock, deps.Version.Version
+		setup.URL, setup.AllowInsecure, setup.ServerID = url, allowHTTP, deps.Getenv(envServerID)
+		setup.Admin, setup.PasswordFile = cmp.Or(deps.Getenv(envSetupUser), defaultSetupUser), passwordFile
+		source, err = setup.Source()
+	}
+	if err != nil {
+		return target{}, err
+	}
+	found.link = app.NewLink(source, deps.Clock, deps.Version.Version)
+	found.insecure = allowHTTP
+	found.address, err = config.NormalizeURL(url)
+	return found, err
+}
+
+func setupHint(err error) error {
+	const again = "run \"passerby server remove " + app.SetupServer + "\" with the same settings folder, and passerby sets it up again"
+	switch {
+	case errors.Is(err, core.ErrInsecureURL):
+		return environmentHint(err)
+	case errors.Is(err, core.ErrServerMismatch):
+		return fmt.Errorf("%w: check %s and %s. If you replaced the server on purpose, %s", err, envURL, envServerID, again)
+	case errors.Is(err, app.ErrSetupTaken):
+		return fmt.Errorf("%w: nothing was changed. If that was not you, start over with an empty server. If it was, finish the setup in a browser, "+
+			"put your password in the file that %s names and restart passerby", err, envSetupPassword)
+	case errors.Is(err, app.ErrWrongPassword):
+		return fmt.Errorf("%w: it is not tried again. Correct %s or the file that %s names, or use an API key with %s, and restart passerby",
+			err, envSetupUser, envSetupPassword, envKeyFile)
+	case errors.Is(err, core.ErrNotAdmin), errors.Is(err, core.ErrForbidden):
+		return fmt.Errorf("%w: %s must name an administrator who is not disabled. Correct that and restart passerby", err, envSetupUser)
+	case errors.Is(err, core.ErrUnauthorized):
+		return fmt.Errorf("%w: if someone deleted the API key \"passerby\", %s", err, again)
+	}
+	return err
 }
 
 func environmentHint(err error) error {
@@ -297,7 +433,7 @@ func environmentHint(err error) error {
 // connectOnce is connect for commands that run unattended. It also compares the
 // clocks and accepts a server from the environment.
 func connectOnce(ctx context.Context, deps *Deps, name string) (app.Connection, error) {
-	target, err := openLink(deps, name)
+	target, err := openLink(deps, name, nil)
 	if err != nil {
 		return app.Connection{}, err
 	}

@@ -31,6 +31,9 @@ type Options struct {
 	Version string
 	// Interval is the longest wait between passes. Zero means 15 seconds.
 	Interval time.Duration
+	// LongestPause is the longest wait between attempts to reach the server at the
+	// start. Zero means a minute.
+	LongestPause time.Duration
 	// Listen opens the port for health checks. Nil turns them off.
 	Listen func(context.Context) (net.Listener, error)
 	// OpenWebhook reads the webhook's address. Nil means no notices.
@@ -60,6 +63,9 @@ type service struct {
 func Run(ctx context.Context, opts Options) error {
 	if opts.Interval <= 0 {
 		opts.Interval = defaultInterval
+	}
+	if opts.LongestPause <= 0 {
+		opts.LongestPause = longestPause
 	}
 	s := &service{
 		Options: opts,
@@ -129,7 +135,7 @@ func (s *service) reap(ctx context.Context) error {
 
 // connect returns once the server can be used, or ctx ends.
 func (s *service) connect(ctx context.Context) {
-	for pause := firstPause; ; pause = min(2*pause, longestPause) {
+	for pause := firstPause; ; pause = min(2*pause, s.LongestPause) {
 		_, err := s.check(ctx)
 		if ctx.Err() != nil || err == nil || errors.Is(err, app.ErrClock) {
 			return
@@ -246,7 +252,7 @@ func (s *service) after(res reaper.Result, err error) {
 // kindOf groups errors, so that each kind is logged once and not on every pass.
 func kindOf(err error) string {
 	for _, kind := range []error{
-		app.ErrClock, core.ErrServerMismatch, core.ErrUnauthorized, core.ErrNotAdmin,
+		app.ErrClock, app.ErrWrongPassword, app.ErrSetupTaken, core.ErrServerMismatch, core.ErrUnauthorized, core.ErrNotAdmin,
 		config.ErrNoCredential, core.ErrInsecureURL, core.ErrNotFound, core.ErrUnavailable,
 	} {
 		if errors.Is(err, kind) {
