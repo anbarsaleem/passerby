@@ -32,6 +32,8 @@ For everyone:
   reach the player. A player that misses them, or does not listen to them, goes on with the part of the film it has already loaded.
 - `POST /System/Restart` and `/System/Shutdown` need an admin. Jellyfin restarts for anyone on the local network, and behind a
   proxy everyone can seem to be there.
+- Jellyfin's setup wizard needs an admin, and so do the lists of the server's folders and libraries. Jellyfin opens them to everyone
+  as long as the wizard is unfinished, for example if its settings are lost. Use the wizard without the guard then.
 - Requests that two programs could read in different ways are refused with status 400: `//`, `..`, encoded slashes, two different
   tokens, and the like.
 

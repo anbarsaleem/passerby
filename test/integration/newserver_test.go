@@ -12,6 +12,7 @@ import (
 	"net/http"
 	"os"
 	"path/filepath"
+	"slices"
 	"strings"
 	"sync"
 	"testing"
@@ -111,6 +112,7 @@ func TestANewServerIsSetUp(t *testing.T) {
 	if err := s.waitUntilNew(t.Context()); err != nil {
 		t.Fatal(err)
 	}
+	s.guardClosesTheWizard(t)
 	password := filepath.Join(t.TempDir(), "password")
 	if err := os.WriteFile(password, []byte(s.AdminPassword.Reveal()+"\n"), 0o400); err != nil {
 		t.Fatal(err)
@@ -203,6 +205,38 @@ func TestANewServerIsSetUp(t *testing.T) {
 
 	if strings.Contains(c.log.String(), s.AdminPassword.Reveal()) {
 		t.Error("the password was logged")
+	}
+}
+
+// guardClosesTheWizard tries everything that Jellyfin says is open to everyone
+// before its setup is finished, and is for administrators after that.
+func (s *Server) guardClosesTheWizard(t *testing.T) {
+	t.Helper()
+	const probe = "/Startup/Configuration" // Reading it changes nothing.
+	if status, _ := s.anonymous(t, http.MethodGet, probe); status != http.StatusOK {
+		t.Fatalf("%s on a new server: status %d", probe, status)
+	}
+	var doc struct {
+		Paths map[string]map[string]struct{ Security []map[string][]string }
+	}
+	if _, body := s.anonymous(t, http.MethodGet, "/api-docs/openapi.json"); json.Unmarshal(body, &doc) != nil {
+		t.Fatal("no description of the API")
+	}
+	x, tried := startGuard(t, s), 0
+	for path, methods := range doc.Paths {
+		for method, call := range methods {
+			for _, scheme := range call.Security {
+				for _, scopes := range scheme {
+					if slices.Contains(scopes, "FirstTimeSetupOrElevated") {
+						x.want(http.StatusUnauthorized, strings.ToUpper(method), path, nil)
+						tried++
+					}
+				}
+			}
+		}
+	}
+	if tried < 15 {
+		t.Errorf("only %d addresses were found", tried)
 	}
 }
 

@@ -74,6 +74,13 @@ var routes = []route{
 
 	{power, "", "/System/Restart"},
 	{power, "", "/System/Shutdown"},
+	// Jellyfin lets everyone use these while its setup wizard is unfinished, as
+	// after someone has replaced the server.
+	{power, "", "/Startup/**"},
+	{power, "", "/Environment/**"},
+	{power, "", "/Library/VirtualFolders"},
+	{power, "", "/Library/VirtualFolders/*"},
+	{power, "", "/Library/VirtualFolders/*/*"},
 
 	{download, "", "/Items/{item}/File"},
 	{download, "", "/Items/{item}/Download"},
