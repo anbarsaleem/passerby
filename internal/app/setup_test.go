@@ -199,7 +199,7 @@ func TestSetupLeavesSomeoneElsesServerAlone(t *testing.T) {
 // A new server starts with nothing refused, even while passerby goes on.
 func TestSetupOfAReplacedServer(t *testing.T) {
 	e := newSetupEnv(t)
-	id := e.fake.AddUser("casey", "theirs", true)
+	e.fake.AddUser("casey", "theirs", true)
 	link := e.link()
 	for range 2 {
 		if _, err := link.Check(t.Context()); !errors.Is(err, ErrSetupTaken) {
@@ -209,14 +209,42 @@ func TestSetupOfAReplacedServer(t *testing.T) {
 	if n := e.asked("POST", "/Users/AuthenticateByName"); n != 1 {
 		t.Errorf("the password was sent %d times", n)
 	}
-	e.fake.RemoveUser(id)
-	info := e.fake.Info()
-	info.ID = "0123456789abcdef0123456789abcdef"
-	e.fake.SetInfo(info)
+	e.fake.StartOver()
 	if _, err := link.Check(t.Context()); err != nil {
 		t.Fatal(err)
 	}
 	e.keys("passerby")
+}
+
+// The same for a server that passerby has worked with for a while.
+func TestSetupOfAReplacedServerWhileConnected(t *testing.T) {
+	e := newSetupEnv(t)
+	link := e.link()
+	if _, err := link.Check(t.Context()); err != nil {
+		t.Fatal(err)
+	}
+	e.fake.StartOver()
+	before := len(e.fake.Requests())
+	for range 2 {
+		if _, err := link.Check(t.Context()); !errors.Is(err, core.ErrServerMismatch) {
+			t.Fatal(err)
+		}
+	}
+	if n := len(e.fake.Requests()) - before; n != 2 { // Only for the ID.
+		t.Errorf("%d requests to the unknown server", n)
+	}
+
+	// As "passerby server remove jellyfin" does.
+	if err := e.Store.Remove(SetupServer); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := link.Check(t.Context()); err != nil {
+		t.Fatal(err)
+	}
+	e.keys("passerby")
+	if !e.fake.Info().StartupWizardCompleted {
+		t.Error("the wizard is still open")
+	}
 }
 
 func TestSetupSavedOnly(t *testing.T) {

@@ -149,6 +149,14 @@ func (s *Server) ReopenWizard() {
 	s.info.StartupWizardCompleted = false
 }
 
+// StartOver puts a new, empty server in the place of this one.
+func (s *Server) StartOver() {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	s.users, s.sessions, s.apiKeys = nil, nil, nil
+	s.info.ID, s.info.StartupWizardCompleted = newID(), false
+}
+
 // AddSession signs a user in on a new device. An empty userID gives a session
 // that belongs to an API key, which has no token here. Every user can see it.
 func (s *Server) AddSession(userID, deviceName string) Session {

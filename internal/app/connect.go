@@ -166,6 +166,7 @@ func (l *Link) Check(ctx context.Context) (Checked, error) {
 		want = l.pinned
 	}
 	if want != "" && info.ID != want {
+		l.verified = false // The settings may be changed to name this server.
 		return Checked{}, fmt.Errorf("%w: the credential was not sent", core.ErrServerMismatch)
 	}
 	if !l.verified {
