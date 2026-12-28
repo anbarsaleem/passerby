@@ -205,7 +205,7 @@ that yet.
 
 [examples/](examples/README.md) has step-by-step instructions for a container, a systemd service and a systemd timer. They
 use an API key instead of your sign-in. With a released image there is nothing to build: leave out `docker build` and write
-`image: ghcr.io/anbarsaleem/passerby:1.0.0` into `compose.yaml`.
+`image: ghcr.io/anbarsaleem/passerby:1.1.0` into `compose.yaml`.
 
 If `passerby serve` runs on the computer where you create guests, save its health address:
 
