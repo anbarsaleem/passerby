@@ -22,7 +22,9 @@ import (
 	"time"
 
 	"github.com/anbarsaleem/passerby/internal/core"
+	"github.com/anbarsaleem/passerby/internal/jellyfin"
 	"github.com/anbarsaleem/passerby/internal/marker"
+	"github.com/anbarsaleem/passerby/internal/reaper"
 )
 
 const home, elsewhere = "203.0.113.7", "203.0.113.8"
@@ -331,13 +333,8 @@ func TestGuardUpgrades(t *testing.T) {
 	}
 }
 
-func TestGuardCutsRunningFilms(t *testing.T) {
-	s := Start(t)
-	s.longFilm(t)
-	x := startGuardWith(t, s, core.RealClock{})
-	id, guest := s.addGuardUser(t, "guarded late", true)
-	_, removed := s.addGuardUser(t, "guarded removed", false)
-	expiry := time.Now().Add(9 * time.Second).Truncate(time.Second)
+func (s *Server) setEnd(t *testing.T, id string, expiry time.Time) {
+	t.Helper()
 	var user struct{ Policy core.Policy }
 	s.Call(t, s.AdminToken, "GET", "/Users/"+id, nil, &user)
 	if err := marker.Set(&user.Policy, core.Marker{Expires: expiry, Action: core.ActionDelete}); err != nil {
@@ -346,6 +343,16 @@ func TestGuardCutsRunningFilms(t *testing.T) {
 	if status := s.Call(t, s.AdminToken, "POST", "/Users/"+id+"/Policy", user.Policy, nil); status != 204 {
 		t.Fatalf("setting the end: status %d", status)
 	}
+}
+
+func TestGuardCutsRunningFilms(t *testing.T) {
+	s := Start(t)
+	s.longFilm(t)
+	x := startGuardWith(t, s, core.RealClock{})
+	id, guest := s.addGuardUser(t, "guarded late", true)
+	_, removed := s.addGuardUser(t, "guarded removed", false)
+	expiry := time.Now().Add(9 * time.Second).Truncate(time.Second)
+	s.setEnd(t, id, expiry)
 	film := "/Videos/" + s.Movie + "/stream?static=true"
 	x.want(200, "GET", "/Items/"+s.Movie+"/PlaybackInfo", client(home, guest))
 	late := map[string]io.Reader{
@@ -365,18 +372,58 @@ func TestGuardCutsRunningFilms(t *testing.T) {
 		t.Logf("a WebSocket ended %v after signing out", d)
 	}
 	isCut(t, "signed out", signedOut)
-	_, _ = io.Copy(io.Discard, lateSocket)
-	t.Logf("the guest's WebSocket ended %v after the time", time.Since(expiry))
-	if d := time.Since(expiry); d < 0 || d > time.Second {
-		t.Errorf("the guest's WebSocket ended %v after the time", d)
-	}
+	time.Sleep(time.Until(expiry)) // The films stand still, or they would be over by now.
 	for name, body := range late {
 		isCut(t, name, body)
+	}
+	if d := time.Since(expiry); d > time.Second {
+		t.Errorf("the guest's films ended %v after the time", d)
+	}
+	_, _ = io.Copy(io.Discard, lateSocket)
+	if d := time.Since(expiry); d < 4*time.Second || d > 6*time.Second {
+		t.Errorf("the guest's WebSocket ended %v after the time", d)
+	} else {
+		t.Logf("the guest's WebSocket ended %v after the time", d)
 	}
 	goesOn(t, "the admin", admin)
 	x.want(401, "GET", film, client(home, nobody))
 	if status := s.Call(t, guest, "GET", "/Users/Me", nil, nil); status != 200 {
 		t.Errorf("Jellyfin still knows the guest: status %d", status)
+	}
+}
+
+// TestGuardLetsTheStopCommandThrough: without it, a player goes on with what it has
+// already loaded.
+func TestGuardLetsTheStopCommandThrough(t *testing.T) {
+	s := Start(t)
+	x := startGuardWith(t, s, core.RealClock{})
+	id, guest := s.addGuardUser(t, "guarded told", true)
+	expiry := time.Now().Add(4 * time.Second).Truncate(time.Second)
+	s.setEnd(t, id, expiry)
+	told := x.open("/socket?deviceId=told", socket(home, guest))
+
+	server, err := jellyfin.New(jellyfin.Options{BaseURL: s.URL, DeviceID: "reaper", AllowInsecure: true, Credential: core.Credential{Kind: core.CredentialUserToken, Token: s.AdminToken}})
+	if err != nil {
+		t.Fatal(err)
+	}
+	ctx, stop := context.WithCancel(t.Context())
+	done := make(chan error, 1)
+	go func() { done <- reaper.New(server, core.RealClock{}, reaper.Options{}).Run(ctx) }()
+	defer func() {
+		stop()
+		if err := <-done; err != nil {
+			t.Error(err)
+		}
+	}()
+
+	text, _ := io.ReadAll(told)
+	if d := time.Since(expiry); d < 0 || d > 6*time.Second {
+		t.Errorf("the WebSocket ended %v after the time", d)
+	}
+	for _, want := range []string{"Your temporary access to this server has ended.", `"Command":"Stop"`} {
+		if !bytes.Contains(text, []byte(want)) {
+			t.Errorf("%s did not arrive in %q", want, text)
+		}
 	}
 }
 

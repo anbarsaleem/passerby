@@ -36,6 +36,7 @@ type pass struct {
 	lesson    lesson
 	item      string
 	grant     *grant // The one that was used.
+	run       *running
 }
 
 type passKey struct{}
@@ -45,6 +46,9 @@ type passKey struct{}
 // session is: otherwise someone else could take it first.
 func (g *Guard) learn(resp *http.Response) error {
 	p, _ := resp.Request.Context().Value(passKey{}).(*pass)
+	if p != nil && p.run != nil && resp.StatusCode == http.StatusSwitchingProtocols {
+		p.run.socket.Store(true)
+	}
 	if p == nil || p.lesson == nothing || resp.StatusCode != http.StatusOK || resp.Header["Content-Encoding"] != nil {
 		return nil
 	}

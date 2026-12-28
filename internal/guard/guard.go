@@ -157,7 +157,8 @@ func (g *Guard) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 		var cancel context.CancelFunc
 		ctx, cancel = context.WithCancel(ctx)
 		defer cancel()
-		defer g.watcher.add(p.who, p.c, &running{http.NewResponseController(w), cancel})()
+		p.run = &running{control: http.NewResponseController(w), cancel: cancel}
+		defer g.watcher.add(p.who, p.c, p.run)()
 	}
 	g.proxy.ServeHTTP(w, r.WithContext(ctx))
 }

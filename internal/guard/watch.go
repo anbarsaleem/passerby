@@ -4,7 +4,10 @@ import (
 	"context"
 	"net/http"
 	"sync"
+	"sync/atomic"
 	"time"
+
+	"github.com/anbarsaleem/passerby/internal/core"
 )
 
 const (
@@ -14,7 +17,10 @@ const (
 	watchLead = 2 * time.Second
 	// watchPatience is for a Jellyfin that is too busy to answer. When it restarts,
 	// its answers end by themselves.
-	watchPatience    = time.Minute
+	watchPatience = time.Minute
+	// farewell is how long a WebSocket outlives the user's time, because the message
+	// and the stop command of the reaper take that way to the player.
+	farewell         = 5 * time.Second
 	maxWatchedAtOnce = 16
 	maxWatchedEach   = 4 // For one user.
 )
@@ -34,12 +40,14 @@ type signIn struct {
 	running map[*running]struct{}
 	news    chan struct{} // last has changed.
 	done    chan struct{} // Nothing runs any more.
+	ended   bool          // done is closed.
 }
 
 // running is one answer or WebSocket.
 type running struct {
 	control *http.ResponseController
 	cancel  context.CancelFunc
+	socket  atomic.Bool // Jellyfin has agreed to a WebSocket.
 }
 
 // cut also ends an answer that stands still because the client does not read.
@@ -71,10 +79,14 @@ func (w *watcher) add(who credential, c caller, r *running) (end func()) {
 		w.mu.Lock()
 		defer w.mu.Unlock()
 		delete(s.running, r)
-		if len(s.running) == 0 && w.signIns[who] == s {
-			delete(w.signIns, who)
-			close(s.done)
+		if len(s.running) > 0 || s.ended {
+			return
 		}
+		if w.signIns[who] == s {
+			delete(w.signIns, who)
+		}
+		s.ended = true
+		close(s.done)
 	}
 }
 
@@ -113,7 +125,7 @@ func (w *watcher) watch(s *signIn) {
 		}
 		now, last := w.g.clock.Now(), w.newest(s)
 		if last.expired(now) {
-			w.cut(s, "the time of the user is over")
+			w.timeIsOver(s, timer)
 			return
 		}
 		wait := time.Hour
@@ -144,11 +156,11 @@ func (w *watcher) watch(s *signIn) {
 			case r.err != nil && failing.IsZero():
 				failing = asked
 			case r.err != nil && w.g.clock.Now().Sub(failing) >= watchPatience:
-				w.cut(s, "the server did not confirm the sign-in for too long")
+				w.cut(s, "the server did not confirm the sign-in for too long", false)
 				return
 			case r.err != nil:
 			case !r.c.valid:
-				w.cut(s, "the sign-in is not valid any more")
+				w.cut(s, "the sign-in is not valid any more", false)
 				return
 			default:
 				failing = time.Time{}
@@ -188,18 +200,39 @@ func (w *watcher) ask(who credential, user string, now time.Time) (caller, error
 	return e.wait(ctx)
 }
 
-func (w *watcher) cut(s *signIn, reason string) {
+func (w *watcher) timeIsOver(s *signIn, timer core.Timer) {
+	const reason = "the time of the user is over"
+	if w.cut(s, reason, true) == 0 {
+		return
+	}
+	timer.Reset(farewell)
+	select {
+	case <-s.done:
+	case <-timer.C():
+		w.cut(s, reason, false)
+	}
+}
+
+// cut returns how many WebSockets it has spared. New requests of the sign-in get
+// a watcher of their own.
+func (w *watcher) cut(s *signIn, reason string, spareSockets bool) (spared int) {
 	w.mu.Lock()
-	n := len(s.running)
+	n := 0
 	if w.signIns[s.who] == s {
 		delete(w.signIns, s.who)
 	}
 	for r := range s.running {
+		if spareSockets && r.socket.Load() {
+			spared++
+			continue
+		}
 		r.cut()
+		delete(s.running, r)
+		n++
 	}
-	clear(s.running)
 	w.mu.Unlock()
 	if n > 0 {
 		w.g.log.log.Info("the guard ended running requests", "reason", reason, "requests", n)
 	}
+	return spared
 }
