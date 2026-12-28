@@ -2,6 +2,7 @@ package cli
 
 import (
 	"context"
+	"io"
 	"net/http"
 	"os"
 	"path/filepath"
@@ -10,6 +11,7 @@ import (
 	"time"
 
 	"github.com/anbarsaleem/passerby/internal/core"
+	"github.com/anbarsaleem/passerby/internal/testutil/freeport"
 )
 
 // newSetupServeEnv has a new server and no API key, as with a first "docker compose up".
@@ -35,7 +37,7 @@ func TestServeSetsUpANewServer(t *testing.T) {
 		t.Fatal("reap finished the wizard")
 	}
 
-	address := freeAddress(t)
+	address := freeport.Address(t)
 	log := e.serveUntil("connected to the server", "--health-listen", address)
 	for _, want := range []string{"setup wizard is finished", "administrator=admin", "made an API key and saved it", "server_id=" + e.fake.Info().ID} {
 		if !strings.Contains(log, want) {
@@ -129,15 +131,16 @@ func TestTheGuardStaysClosedUntilTheSetupIsDone(t *testing.T) {
 	e := newSetupServeEnv(t)
 	good := e.env[envSetupPassword]
 	e.env[envSetupPassword] += "-missing"
-	address := freeAddress(t)
+	address := freeport.Address(t)
 	e.env[envGuardListen] = address
 	answers := func() bool {
 		resp, err := http.Get("http://" + address + "/System/Info/Public")
 		if err != nil {
 			return false
 		}
-		_ = resp.Body.Close()
-		return true
+		defer func() { _ = resp.Body.Close() }()
+		body, _ := io.ReadAll(resp.Body)
+		return strings.Contains(string(body), e.fake.Info().ID) // And not something else at this port.
 	}
 	ctx, cancel := context.WithCancel(t.Context())
 	done := make(chan int, 1)
@@ -170,6 +173,6 @@ func TestTheGuardStaysClosedUntilTheSetupIsDone(t *testing.T) {
 func TestServeStopsWhileTheGuardWaits(t *testing.T) {
 	e := newSetupServeEnv(t)
 	e.env[envSetupPassword] += "-missing"
-	e.env[envGuardListen] = freeAddress(t)
+	e.env[envGuardListen] = freeport.Address(t)
 	e.serveUntil("the guard opens once") // Checks the exit code.
 }

@@ -9,23 +9,14 @@ import (
 	"time"
 
 	"github.com/anbarsaleem/passerby/internal/core"
+	"github.com/anbarsaleem/passerby/internal/testutil/freeport"
 )
-
-func freeAddress(t *testing.T) string {
-	t.Helper()
-	listener, err := net.Listen("tcp", "127.0.0.1:0")
-	if err != nil {
-		t.Fatal(err)
-	}
-	defer func() { _ = listener.Close() }()
-	return listener.Addr().String()
-}
 
 func TestServeWithTheGuard(t *testing.T) {
 	for _, byFlag := range []bool{true, false} {
 		e := newServeEnv(t, core.RealClock{})
 		film := e.fake.AddItem(e.fake.AddLibrary("Films", "movies"), "Film")
-		address := freeAddress(t)
+		address := freeport.Address(t)
 		args := []string{"serve", "--health-listen", "off"}
 		if byFlag {
 			args = append(args, "--guard-listen", address, "--guard-trusted-proxies", "192.0.2.1,198.51.100.0/24", "--guard-grants", "off")
