@@ -343,3 +343,17 @@ func TestHealthFitsTheApp(t *testing.T) {
 		t.Error("the health check command said all is well")
 	}
 }
+
+func TestHealthURL(t *testing.T) {
+	for listen, want := range map[string]string{
+		"127.0.0.1:8098": "http://127.0.0.1:8098/healthz",
+		"0.0.0.0:8098":   "http://127.0.0.1:8098/healthz",
+		":8098":          "http://127.0.0.1:8098/healthz",
+		"[::]:8098":      "http://[::1]:8098/healthz",
+		"8098":           "",
+	} {
+		if got, err := HealthURL(listen); got != want || (err == nil) != (want != "") {
+			t.Errorf("%s: %q, %v", listen, got, err)
+		}
+	}
+}

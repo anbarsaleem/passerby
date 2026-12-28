@@ -85,7 +85,7 @@ func parseTarget(uri string, base []string) (target, bool) {
 		}
 	}
 	// The base URL may not be what we think it is.
-	if !known[first] && hidesMedia(all) {
+	if !known[first] && hidesGuarded(all) {
 		return target{}, false
 	}
 	return target{segments, query}, true
@@ -142,8 +142,8 @@ func text(raw string) (s string, parts []string, ok bool) {
 	}
 }
 
-// hidesMedia looks for a guarded address behind an unknown beginning.
-func hidesMedia(segments []string) bool {
+// hidesGuarded looks for a guarded address behind an unknown beginning.
+func hidesGuarded(segments []string) bool {
 	for i := 1; i+1 < len(segments); i++ {
 		next := segments[i+1]
 		switch segments[i] {
@@ -157,6 +157,12 @@ func hidesMedia(segments []string) bool {
 			}
 		case "system":
 			if next == "restart" || next == "shutdown" {
+				return true
+			}
+		case "startup", "environment":
+			return true
+		case "library":
+			if next == "virtualfolders" {
 				return true
 			}
 		}

@@ -4,6 +4,18 @@ What matters to users of passerby, newest first. The format follows
 [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and the version numbers follow
 [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [Unreleased]
+
+### Added
+
+- `passerby serve` can set up a new Jellyfin server by itself: with the administrator's password in a file, it finishes the setup
+  wizard and makes its own API key. A new server and passerby can so be started together, for example with Docker Compose. See
+  [A new server](https://github.com/anbarsaleem/passerby/blob/main/examples/README.md#a-new-server).
+
+### Security
+
+- The guard keeps everyone but administrators from Jellyfin's setup wizard. Jellyfin opens it to all if its settings are lost.
+
 ## [1.0.0]
 
 The first release. A human had the idea, directed the planning and reviewed the changes. Most of the code was written by AI
@@ -26,4 +38,5 @@ coding agents. See the [disclaimer](https://github.com/anbarsaleem/passerby/blob
   the end of their time.
 - Programs for Linux, macOS and Windows on amd64 and arm64, and a container image.
 
+[Unreleased]: https://github.com/anbarsaleem/passerby/compare/v1.0.0...main
 [1.0.0]: https://github.com/anbarsaleem/passerby/releases/tag/v1.0.0

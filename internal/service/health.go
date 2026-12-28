@@ -88,11 +88,12 @@ func (h *health) serve(ctx context.Context, listener net.Listener) error {
 	return server.Serve(listener)
 }
 
-// CheckHealth asks the service that listens on this address on this machine.
-func CheckHealth(ctx context.Context, listen string) error {
+// HealthURL is where the service that listens on this address can be asked from the
+// same machine.
+func HealthURL(listen string) (string, error) {
 	host, port, err := net.SplitHostPort(listen)
 	if err != nil {
-		return errors.New("the health address must look like " + DefaultHealthListen)
+		return "", errors.New("the health address must look like " + DefaultHealthListen)
 	}
 	if ip := net.ParseIP(host); host == "" || ip != nil && ip.IsUnspecified() {
 		host = "127.0.0.1"
@@ -100,9 +101,18 @@ func CheckHealth(ctx context.Context, listen string) error {
 			host = "::1"
 		}
 	}
+	return "http://" + net.JoinHostPort(host, port) + healthPath, nil
+}
+
+// CheckHealth asks the service that listens on this address on this machine.
+func CheckHealth(ctx context.Context, listen string) error {
+	address, err := HealthURL(listen)
+	if err != nil {
+		return err
+	}
 	ctx, cancel := context.WithTimeout(ctx, healthTimeout)
 	defer cancel()
-	req, err := http.NewRequestWithContext(ctx, http.MethodGet, "http://"+net.JoinHostPort(host, port)+healthPath, nil)
+	req, err := http.NewRequestWithContext(ctx, http.MethodGet, address, nil)
 	if err != nil {
 		return errors.New("the health address is not valid")
 	}

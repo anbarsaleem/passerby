@@ -4,6 +4,7 @@ What passerby protects, how, and where that ends. To report a problem, see [SECU
 
 - [Who is protected from whom](#who-is-protected-from-whom)
 - [Your sign-in](#your-sign-in)
+- [Setting up a new server](#setting-up-a-new-server)
 - [How a guest is limited](#how-a-guest-is-limited)
 - [The expiry marker](#the-expiry-marker)
 - [The end of a guest's time](#the-end-of-a-guests-time)
@@ -60,6 +61,30 @@ only to administrators (`/Auth/Providers`). Only the second works for API keys. 
 it creates or changes a guest.
 
 `passerby server remove` signs the token out. An API key works until you delete it in Jellyfin's dashboard.
+
+## Setting up a new server
+
+With `PASSERBY_SETUP_PASSWORD_FILE`, `passerby serve` makes a new server ready [without a step by
+hand](../examples/README.md#a-new-server). Without this variable, it never touches the setup wizard.
+
+**The password** comes from a file with the same access rules as a key file. passerby sends it to create the administrator and to
+sign in once, and does not save it. That sign-in ends as soon as there is an API key, which is saved like any other. If the key
+cannot be saved, passerby deletes it on the server again.
+
+**An open wizard belongs to whoever comes first.** Jellyfin lets everyone use it who reaches the server, until it is finished. So
+passerby finishes it as soon as Jellyfin answers, and the guard stays closed until then. If passerby cannot do that, for example
+because it may not read the password file, the wizard stays open: its log says why. If someone else was faster, passerby
+notices that its password does not fit, changes nothing and says so. Then start over with an empty server.
+
+**It does not take over a server.** Jellyfin does not let the wizard change a first user who has a password, and passerby does not
+try anything else. On a server that is set up, it needs the name and password of an administrator, like you. A refused password is
+not sent again, as many wrong ones could lock the account.
+
+**The first server that answers is trusted**, because a new server's ID cannot be known. passerby saves the ID with the key, and from
+then on sends nothing to another server. If you know the ID, set `PASSERBY_SERVER_ID`.
+
+**A key that you delete stays deleted.** passerby makes a new one only after `passerby server remove jellyfin`, or if its settings
+folder is lost.
 
 ## How a guest is limited
 
@@ -183,6 +208,7 @@ Some things work in Jellyfin 12.4 for every user, whatever their permissions, or
 | Watch a film to its end that was already being sent as one file when the time was over | guests | closed |
 | Reach the converted film of someone else with the random ID of their playback | everyone, without a sign-in | closed, but for playback that did not start through the guard ([more](guard.md#play-sessions)) |
 | Restart Jellyfin | everyone on the local network, or everyone if Jellyfin takes a proxy's visitors for local ones | closed |
+| Use the setup wizard, and with it become the administrator | everyone, until it is finished | closed |
 | See posters and other images whose address is known | everyone, without a sign-in | open |
 | Fetch the original file of what they may watch, without the permission to download | users | closed for guests without that permission |
 | Read the names and permissions of all accounts | users | closed for guests |

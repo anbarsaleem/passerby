@@ -180,6 +180,12 @@ variables win over the default server and cannot be combined with --server:
   PASSERBY_SERVER_ID     ID the server must have (recommended)
   PASSERBY_ALLOW_HTTP    "true" permits plain HTTP on a private network
 
+A new Jellyfin server has no API key yet. To have passerby set the server up, give
+it a password instead of a key. passerby then finishes the setup wizard, makes an
+API key and keeps it in its settings folder as the server "jellyfin":
+  PASSERBY_SETUP_PASSWORD_FILE  file with the administrator's password
+  PASSERBY_SETUP_USER           the administrator's name (default "admin")
+
 Usage:
   passerby serve [flags]
 

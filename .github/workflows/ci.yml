@@ -145,3 +145,5 @@ jobs:
           cat error.txt
           test "$code" = 1
           grep -q PASSERBY_API_KEY_FILE error.txt
+      - name: The example for a new server works
+        run: scripts/test-new-server.sh passerby:amd64

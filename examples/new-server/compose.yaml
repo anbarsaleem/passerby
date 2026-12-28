@@ -1,0 +1,44 @@
+# A new Jellyfin server, with passerby working from the first start.
+# Make the password file first: see "A new server" in ../README.md.
+services:
+  jellyfin:
+    image: jellyfin/jellyfin:12.4
+    restart: unless-stopped
+    ports:
+      - 8096:8096
+    volumes:
+      - jellyfin-config:/config
+      - jellyfin-cache:/cache
+      - ./media:/media:ro
+
+  passerby:
+    # 1.1.0 is the first version that can set up a server.
+    image: ghcr.io/anbarsaleem/passerby:1.1.0
+    restart: unless-stopped
+    depends_on: [jellyfin]
+    environment:
+      PASSERBY_URL: http://jellyfin:8096
+      # Plain HTTP, but only inside this container network.
+      PASSERBY_ALLOW_HTTP: "true"
+      # The administrator that the new server gets.
+      PASSERBY_SETUP_USER: admin
+      PASSERBY_SETUP_PASSWORD_FILE: /run/secrets/jellyfin-admin-password
+    secrets:
+      - jellyfin-admin-password
+    volumes:
+      # Keeps the API key that passerby makes for itself.
+      - passerby-config:/config
+    read_only: true
+    cap_drop: [ALL]
+    security_opt: ["no-new-privileges:true"]
+    mem_limit: 128m
+    pids_limit: 64
+
+volumes:
+  jellyfin-config:
+  jellyfin-cache:
+  passerby-config:
+
+secrets:
+  jellyfin-admin-password:
+    file: ./secrets/jellyfin-admin-password

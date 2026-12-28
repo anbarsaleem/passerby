@@ -213,6 +213,23 @@ func TestRestart(t *testing.T) {
 	}
 }
 
+func TestSetupWizard(t *testing.T) {
+	e := newEnv(t, options{})
+	e.answer(func(w http.ResponseWriter, _ *http.Request) { w.WriteHeader(204) }, nil) // As an unfinished server.
+	for _, call := range []string{
+		"GET /Startup/User", "POST /Startup/User", "GET /Startup/FirstUser", "POST /Startup/Complete", "GET /startup/Configuration/",
+		"POST /St%61rtup/RemoteAccess", "GET /Environment/Drives", "GET /Environment/DirectoryContents?path=/", "GET /Library/VirtualFolders",
+		"POST /Library/VirtualFolders?name=x", "DELETE /library/virtualfolders/Paths", "POST /Library/VirtualFolders/Paths/Update",
+	} {
+		method, path, _ := strings.Cut(call, " ")
+		e.want(401, method, path, core.Secret{})
+		e.want(401, method, path, core.NewSecret("nobody"))
+		e.want(403, method, path, e.guest)
+		e.want(403, method, path, e.sam)
+		e.want(204, method, path, e.admin)
+	}
+}
+
 func TestPlaylists(t *testing.T) {
 	e := newEnv(t, options{})
 	e.answer(func(w http.ResponseWriter, _ *http.Request) { w.WriteHeader(204) }, nil)

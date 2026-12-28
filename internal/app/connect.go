@@ -66,7 +66,7 @@ func connect(ctx context.Context, clock core.Clock, server config.Server, creden
 
 // Source is where a server and its credential are read from, each time anew.
 type Source struct {
-	load func() (config.Server, core.Credential, error)
+	load func(context.Context) (config.Server, core.Credential, error)
 }
 
 // SavedServer reads a saved server. An empty name means the one that is the
@@ -86,7 +86,7 @@ func SavedServer(store *config.Store, name string) (Source, error) {
 	if err != nil {
 		return Source{}, fmt.Errorf("server %q: %w", name, err)
 	}
-	return Source{func() (config.Server, core.Credential, error) {
+	return Source{func(context.Context) (config.Server, core.Credential, error) {
 		server, credential, err := store.Load(name)
 		if err != nil {
 			err = fmt.Errorf("server %q: %w", name, err)
@@ -106,7 +106,7 @@ func DirectServer(url, keyFile, serverID string, allowInsecure bool) (Source, er
 	if err := checkAddress(server); err != nil {
 		return Source{}, err
 	}
-	return Source{func() (config.Server, core.Credential, error) {
+	return Source{func(context.Context) (config.Server, core.Credential, error) {
 		credential, err := config.ReadCredentialFile(keyFile, core.CredentialAPIKey)
 		return server, credential, err
 	}}, nil
@@ -150,7 +150,7 @@ type Checked struct {
 // credential is sent.
 func (l *Link) Check(ctx context.Context) (Checked, error) {
 	if !l.verified {
-		if err := l.load(); err != nil {
+		if err := l.load(ctx); err != nil {
 			return Checked{}, err
 		}
 	}
@@ -166,6 +166,7 @@ func (l *Link) Check(ctx context.Context) (Checked, error) {
 		want = l.pinned
 	}
 	if want != "" && info.ID != want {
+		l.verified = false // The settings may be changed to name this server.
 		return Checked{}, fmt.Errorf("%w: the credential was not sent", core.ErrServerMismatch)
 	}
 	if !l.verified {
@@ -187,8 +188,8 @@ func (l *Link) Check(ctx context.Context) (Checked, error) {
 // has refused something.
 func (l *Link) Reload() { l.verified = false }
 
-func (l *Link) load() error {
-	server, credential, err := l.source.load()
+func (l *Link) load(ctx context.Context) error {
+	server, credential, err := l.source.load(ctx)
 	if err != nil {
 		return err
 	}

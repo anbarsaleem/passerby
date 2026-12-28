@@ -60,18 +60,23 @@ jobs:
         run: |
           docker run --detach --name jellyfin --network host \
             --mount "type=bind,src=$RUNNER_TEMP/media,dst=$RUNNER_TEMP/media,readonly" "$IMAGE"
-          for _ in $(seq 90); do
-            if [ "$(curl --silent --max-time 5 http://127.0.0.1:8096/health)" = Healthy ]; then
-              exit 0
-            fi
-            sleep 2
+          # Another one, for passerby to set up.
+          docker run --detach --name jellyfin-new --publish 127.0.0.1:8097:8096 "$IMAGE"
+          for port in 8096 8097; do
+            for _ in $(seq 90); do
+              if [ "$(curl --silent --max-time 5 "http://127.0.0.1:$port/health")" = Healthy ]; then
+                continue 2
+              fi
+              sleep 2
+            done
+            echo "Jellyfin on port $port did not become healthy" >&2
+            exit 1
           done
-          echo "Jellyfin did not become healthy" >&2
-          exit 1
 
       - name: Run the tests
         env:
           PASSERBY_TEST_URL: http://127.0.0.1:8096
+          PASSERBY_TEST_NEW_URL: http://127.0.0.1:8097
         shell: bash # Fails if a command before a pipe fails.
         run: |
           export PASSERBY_TEST_MEDIA="$RUNNER_TEMP/media"
@@ -99,4 +104,6 @@ jobs:
 
       - name: Show the server log
         if: failure()
-        run: docker logs jellyfin
+        run: |
+          docker logs jellyfin
+          docker logs jellyfin-new

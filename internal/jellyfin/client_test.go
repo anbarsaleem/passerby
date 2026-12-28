@@ -165,6 +165,39 @@ func calls(t *testing.T) []call {
 			run: func(ctx context.Context, c *Client) (any, error) { return c.QuickConnectApproved(ctx, password) },
 		},
 		{
+			name: "MakeFirstUser", method: "GET", path: "/Startup/User", anonymous: true, status: 200, answer: `{"Name":"root"}`,
+			run: func(ctx context.Context, c *Client) (any, error) { return none(c.MakeFirstUser(ctx)) },
+		},
+		{
+			name: "NameFirstUser", method: "POST", path: "/Startup/User", anonymous: true, status: 204,
+			body: `{"Name":"alex","Password":"correct horse\u0026battery"}`,
+			run:  func(ctx context.Context, c *Client) (any, error) { return none(c.NameFirstUser(ctx, "alex", password)) },
+		},
+		{
+			name: "FinishWizard", method: "POST", path: "/Startup/Complete", status: 204,
+			run: func(ctx context.Context, c *Client) (any, error) { return none(c.FinishWizard(ctx)) },
+		},
+		{
+			name: "ListAPIKeys", method: "GET", path: "/Auth/Keys", status: 200,
+			answer: `{"Items":[{"AppName":"Sync","AccessToken":"k1"},{"AppName":"passerby","AccessToken":"k2"}]}`,
+			run:    func(ctx context.Context, c *Client) (any, error) { return c.ListAPIKeys(ctx) },
+			check: func(t *testing.T, v any) {
+				if k, ok := v.([]APIKey); !ok || len(k) != 2 || k[0].App != "Sync" || k[1].App != "passerby" || k[1].Key.Reveal() != "k2" {
+					t.Errorf("got %+v", v)
+				}
+			},
+		},
+		{
+			name: "CreateAPIKey", method: "POST", path: "/Auth/Keys", query: "app=passerby", status: 204,
+			run: func(ctx context.Context, c *Client) (any, error) { return none(c.CreateAPIKey(ctx, "passerby")) },
+		},
+		{
+			name: "DeleteAPIKey", method: "DELETE", path: "/Auth/Keys/0123abcd", status: 204,
+			run: func(ctx context.Context, c *Client) (any, error) {
+				return none(c.DeleteAPIKey(ctx, core.NewSecret("0123abcd")))
+			},
+		},
+		{
 			name: "Logout", method: "POST", path: "/Sessions/Logout", status: 204,
 			run: func(ctx context.Context, c *Client) (any, error) { return none(c.Logout(ctx)) },
 		},
@@ -510,6 +543,9 @@ func TestIDsAreChecked(t *testing.T) {
 	for _, id := range []string{"", ".", "..", "a/b", "a?b", "a%2fb", "a b", "é", strings.Repeat("a", 200)} {
 		if c.StopPlayback(ctx, id) == nil || c.SendMessage(ctx, id, core.Message{}) == nil {
 			t.Errorf("session ID %q was accepted", id)
+		}
+		if err := c.DeleteAPIKey(ctx, core.NewSecret(id)); err == nil {
+			t.Errorf("API key %q was accepted", id)
 		}
 	}
 	if c.StopEncoding(ctx, "", "") == nil {

@@ -105,7 +105,7 @@ you downloaded with a browser.
 ### Container
 
 `ghcr.io/anbarsaleem/passerby` is meant for the [background service](#remove-users-on-time-the-background-service). To
-create guests, install the program as well.
+create guests, install the program as well, unless passerby has [set up the server](#with-a-new-jellyfin-server) itself.
 
 ### With Go
 
@@ -174,6 +174,12 @@ passerby revoke sam
 - Most commands print JSON with `--json`, for scripts.
 
 [docs/commands.md](docs/commands.md) has every command with its options.
+
+## With a new Jellyfin server
+
+If you are about to install Jellyfin with Docker Compose, or with a tool such as Ansible, passerby can be part of it from the
+first start. You choose the administrator's password, and passerby finishes Jellyfin's setup, makes an API key for itself and
+starts working: see [A new server](examples/README.md#a-new-server). This needs passerby 1.1.0 or newer.
 
 ## Remove users on time: the background service
 
