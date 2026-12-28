@@ -3,6 +3,10 @@
 version: 2
 project_name: passerby
 
+git:
+  # If one commit has both tags, v1.0.0 wins over v1.0.0-rc.1.
+  prerelease_suffix: "-"
+
 before:
   hooks:
     - scripts/third-party-licenses.sh build/THIRD_PARTY_LICENSES.txt

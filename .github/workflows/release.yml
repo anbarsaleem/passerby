@@ -58,6 +58,10 @@ jobs:
           cat "$RUNNER_TEMP/notes.md"
       - run: make release-tools
       - run: goreleaser release --clean --skip=publish
+        env:
+          GORELEASER_CURRENT_TAG: ${{ github.ref_name }} # The commit may have other tags too.
+      - name: The files are for this tag
+        run: test "$(jq -r .tag dist/metadata.json)" = "$TAG" # Without running a new program here.
       - run: scripts/check-dist.sh --paths-only dist
       - name: Collect what will be published
         run: |
@@ -116,7 +120,7 @@ jobs:
       - name: Try it
         env:
           DIGEST: ${{ steps.push.outputs.digest }}
-        run: docker run --rm --read-only --cap-drop ALL "$IMAGE@$DIGEST" version | grep -x "passerby $TAG"
+        run: docker run --rm --read-only --cap-drop ALL "$IMAGE@$DIGEST" version | grep -Fx "passerby $TAG"
       - uses: actions/attest@1e69f48acb82d1966a394da916b4c1698aa569d6 # v4.2.2
         with:
           subject-name: ${{ env.IMAGE }}
