@@ -95,7 +95,7 @@ func (s *Server) record(r *http.Request, body []byte) []*fault {
 	s.mu.Lock()
 	defer s.mu.Unlock()
 	s.log = append(s.log, Request{
-		Method: r.Method, Path: r.URL.Path, Query: redactQuery(r.URL.Query()), Body: redactBody(body),
+		Method: r.Method, Path: redactPath(r.URL.Path), Query: redactQuery(r.URL.Query()), Body: redactBody(body),
 	})
 	var mine []*fault
 	ends := false
@@ -145,6 +145,14 @@ func secretName(name string) bool {
 		return true
 	}
 	return false
+}
+
+// redactPath hides an API key that is being deleted.
+func redactPath(p string) string {
+	if keys := "/Auth/Keys/"; strings.HasPrefix(p, keys) {
+		return keys + redacted
+	}
+	return p
 }
 
 func redactQuery(q url.Values) url.Values {

@@ -29,6 +29,38 @@ func (s *Server) routes() {
 		c.json([]map[string]string{{"Name": "Default", "Id": "Jellyfin.Server.Implementations.Users.DefaultAuthenticationProvider"}})
 	})
 
+	s.route("GET /Auth/Keys", admin, func(c *call) {
+		list := []any{}
+		for _, k := range s.apiKeys {
+			list = append(list, map[string]any{"AccessToken": k.token, "AppName": k.app})
+		}
+		c.json(map[string]any{"Items": list, "TotalRecordCount": len(list), "StartIndex": 0})
+	})
+	s.route("POST /Auth/Keys", admin, func(c *call) {
+		if c.r.URL.Query().Get("app") == "" {
+			c.fail(http.StatusBadRequest)
+			return
+		}
+		s.addAPIKey(c.r.URL.Query().Get("app"))
+		c.done()
+	})
+	s.route("DELETE /Auth/Keys/{key}", admin, func(c *call) {
+		s.apiKeys = slices.DeleteFunc(s.apiKeys, func(k apiKey) bool { return k.token == c.r.PathValue("key") })
+		c.done() // Also if there was none.
+	})
+
+	s.route("GET /Startup/User", public, s.wizard(func(c *call) {
+		if len(s.users) == 0 {
+			s.users = append(s.users, &user{id: newID(), name: "first", policy: newAdminPolicy()})
+		}
+		c.json(map[string]any{"Name": s.users[0].name})
+	}))
+	s.route("POST /Startup/User", public, s.wizard(s.nameFirstUser))
+	s.route("POST /Startup/Complete", public, s.wizard(func(c *call) {
+		s.info.StartupWizardCompleted = true
+		c.done()
+	}))
+
 	s.route("GET /Users/Me", signedIn, func(c *call) {
 		if c.who.user() == nil {
 			c.fail(http.StatusBadRequest) // An API key has no user.
@@ -125,6 +157,42 @@ func (s *Server) routes() {
 		}
 		serveMedia(c, i)
 	})
+}
+
+// wizard lets everyone in until the setup is finished, and then administrators.
+func (s *Server) wizard(h func(*call)) func(*call) {
+	return func(c *call) {
+		if s.info.StartupWizardCompleted {
+			who, ok := s.authenticate(c.r)
+			if !ok {
+				c.fail(http.StatusUnauthorized)
+				return
+			}
+			if !who.admin() {
+				c.fail(http.StatusForbidden)
+				return
+			}
+		}
+		h(c)
+	}
+}
+
+func (s *Server) nameFirstUser(c *call) {
+	var in struct{ Name, Password string }
+	if !c.read(&in) {
+		return
+	}
+	switch {
+	case len(s.users) == 0:
+		c.fail(http.StatusNotFound)
+	case s.users[0].password != "":
+		c.fail(http.StatusForbidden)
+	case in.Password == "" || !validName(in.Name):
+		c.fail(http.StatusBadRequest)
+	default:
+		s.users[0].name, s.users[0].password = in.Name, in.Password
+		c.done()
+	}
 }
 
 func (s *Server) withUser(h func(*call, *user)) func(*call) {

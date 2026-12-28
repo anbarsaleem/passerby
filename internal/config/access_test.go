@@ -170,6 +170,56 @@ func TestReadCredentialFile(t *testing.T) {
 	}
 }
 
+func TestReadPasswordFile(t *testing.T) {
+	path := filepath.Join(t.TempDir(), "hunter2")
+	for _, tt := range []struct {
+		content string
+		mode    os.FileMode
+		want    string
+	}{
+		{"correct horse, größer", 0o600, "correct horse, größer"},
+		{" spaces count \n", 0o400, " spaces count "},
+		{"windows\r\n", 0o600, "windows"},
+		{"", 0o600, ""},
+		{"\n", 0o600, ""},
+		{"two\nlines", 0o600, ""},
+		{"tab\tbed", 0o600, ""},
+		{"\xff\xfe", 0o600, ""},
+		{strings.Repeat("a", maxToken+3), 0o600, ""},
+		{"open to others", 0o644, ""},
+	} {
+		_ = os.Remove(path)
+		must(t, os.WriteFile(path, []byte(tt.content), 0o600))
+		must(t, os.Chmod(path, tt.mode))
+		password, err := ReadPasswordFile(path)
+		if (err == nil) != (tt.want != "") || password.Reveal() != tt.want {
+			t.Errorf("%.40q %o: %v", tt.content, tt.mode, err)
+		}
+		if err != nil && (strings.Contains(err.Error(), "hunter2") || tt.content != "" && strings.Contains(err.Error(), tt.content)) {
+			t.Errorf("the error shows too much: %v", err)
+		}
+	}
+	if _, err := ReadPasswordFile(path + "-missing"); !errors.Is(err, fs.ErrNotExist) || strings.Contains(err.Error(), "hunter2") {
+		t.Errorf("missing file: %v", err)
+	}
+}
+
+func TestCheckWritable(t *testing.T) {
+	dir := filepath.Join(t.TempDir(), "new")
+	s, err := Open(envFor(dir))
+	must(t, err)
+	must(t, s.CheckWritable())
+	if len(s.Servers()) != 0 {
+		t.Error("it saved something")
+	}
+	must(t, os.Remove(filepath.Join(dir, lockName)))
+	must(t, os.Chmod(dir, 0o500))
+	if os.Geteuid() != 0 && s.CheckWritable() == nil {
+		t.Error("a read-only folder counts as writable")
+	}
+	must(t, os.Chmod(dir, 0o700))
+}
+
 func TestCredentialFileErrorsHideThePath(t *testing.T) {
 	dir := t.TempDir()
 	loose := filepath.Join(dir, "loose-hunter2")

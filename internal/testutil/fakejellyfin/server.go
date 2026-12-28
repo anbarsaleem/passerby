@@ -32,7 +32,7 @@ type Server struct {
 	now          func() time.Time
 	users        []*user
 	sessions     []*session
-	apiKeys      map[string]bool
+	apiKeys      []apiKey
 	libraries    []core.Library
 	items        map[string]item
 	quickConnect map[string]*quickConnect // By secret.
@@ -56,6 +56,8 @@ type session struct {
 	nowPlaying *core.NowPlaying
 }
 
+type apiKey struct{ token, app string }
+
 type item struct {
 	id, name, library string
 	channel           bool
@@ -76,7 +78,6 @@ func New(t testing.TB) *Server {
 		mux:          http.NewServeMux(),
 		stop:         make(chan struct{}),
 		info:         core.ServerInfo{ID: newID(), Name: "Fake", Version: "12.4.0", StartupWizardCompleted: true},
-		apiKeys:      make(map[string]bool),
 		items:        make(map[string]item),
 		quickConnect: make(map[string]*quickConnect),
 	}

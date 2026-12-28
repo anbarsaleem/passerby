@@ -48,7 +48,7 @@ func (s *Server) authenticate(r *http.Request) (caller, bool) {
 	if token == "" {
 		return caller{}, false
 	}
-	if s.apiKeys[token] {
+	if slices.ContainsFunc(s.apiKeys, func(k apiKey) bool { return k.token == token }) {
 		return caller{}, true
 	}
 	for _, sess := range s.sessions {

@@ -212,6 +212,12 @@ func (s *Store) Remove(name string) error {
 	})
 }
 
+// CheckWritable makes the settings folder if there is none, and fails if nothing
+// can be saved there.
+func (s *Store) CheckWritable() error {
+	return s.change(func(*os.Root, *settings) error { return nil })
+}
+
 func credentialFor(root *os.Root, server Server) (core.Credential, error) {
 	credentials, err := loadCredentials(root)
 	if err != nil {

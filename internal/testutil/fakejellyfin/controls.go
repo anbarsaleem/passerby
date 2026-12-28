@@ -103,9 +103,38 @@ func (s *Server) RemoveUser(userID string) {
 func (s *Server) AddAPIKey() core.Secret {
 	s.mu.Lock()
 	defer s.mu.Unlock()
+	return core.NewSecret(s.addAPIKey("test"))
+}
+
+func (s *Server) addAPIKey(app string) string {
 	key := newID()
-	s.apiKeys[key] = true
-	return core.NewSecret(key)
+	s.apiKeys = append(s.apiKeys, apiKey{key, app})
+	return key
+}
+
+// APIKeys returns the names of the programs that have a key, oldest first.
+func (s *Server) APIKeys() []string {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	var apps []string
+	for _, k := range s.apiKeys {
+		apps = append(apps, k.app)
+	}
+	return apps
+}
+
+// RevokeAPIKeys deletes all keys.
+func (s *Server) RevokeAPIKeys() {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	s.apiKeys = nil
+}
+
+// ReopenWizard makes the setup wizard unfinished, as on a new server.
+func (s *Server) ReopenWizard() {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	s.info.StartupWizardCompleted = false
 }
 
 // AddSession signs a user in on a new device. An empty userID gives a session

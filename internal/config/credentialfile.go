@@ -6,6 +6,8 @@ import (
 	"io/fs"
 	"os"
 	"strings"
+	"unicode"
+	"unicode/utf8"
 
 	"github.com/anbarsaleem/passerby/internal/core"
 )
@@ -23,17 +25,41 @@ var ErrInvalidToken = errors.New("its content is not valid")
 func ReadCredentialFile(path string, kind core.CredentialKind) (core.Credential, error) {
 	token, err := readToken(path)
 	if err != nil {
-		var pathErr *fs.PathError
-		if errors.As(err, &pathErr) {
-			err = fmt.Errorf("cannot read %s: %w", fileLabel, pathErr.Err)
-		}
-		return core.Credential{}, err
+		return core.Credential{}, hidePath(err)
 	}
 	credential := core.Credential{Kind: kind, Token: token}
 	if err := checkCredential(credential); err != nil {
 		return core.Credential{}, fmt.Errorf("%s: %w: %w", fileLabel, ErrInvalidToken, err)
 	}
 	return credential, nil
+}
+
+// ReadPasswordFile reads a password from a file, with the same rules on who may
+// read it. Unlike a token, it can have spaces and letters of any language.
+func ReadPasswordFile(path string) (core.Secret, error) {
+	password, err := readToken(path)
+	if err != nil {
+		return core.Secret{}, hidePath(err)
+	}
+	text := password.Reveal()
+	switch {
+	case text == "":
+		err = errors.New("it is empty")
+	case !utf8.ValidString(text) || strings.ContainsFunc(text, unicode.IsControl):
+		err = errors.New("it must be one line of plain text")
+	}
+	if err != nil {
+		return core.Secret{}, fmt.Errorf("%s: %w: %w", fileLabel, ErrInvalidToken, err)
+	}
+	return password, nil
+}
+
+func hidePath(err error) error {
+	var pathErr *fs.PathError
+	if errors.As(err, &pathErr) {
+		return fmt.Errorf("cannot read %s: %w", fileLabel, pathErr.Err)
+	}
+	return err
 }
 
 func readToken(path string) (core.Secret, error) {
