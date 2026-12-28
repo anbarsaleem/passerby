@@ -239,6 +239,68 @@ func TestCutAtTheExactTime(t *testing.T) {
 	sam.plays()
 }
 
+// sayingGoodbye waits until so many watchers have cut the answers and wait for the
+// end of the WebSockets.
+func (e *env) sayingGoodbye(signIns int) {
+	e.t.Helper()
+	e.wantRunning(0)
+	e.eventually("the WebSockets have a last moment", func() bool { return e.timers.within(farewell) >= signIns })
+}
+
+func TestWebSocketOutlivesTheTime(t *testing.T) {
+	e := newWatchEnv(t)
+	film := "/Videos/" + e.film + "/stream"
+	e.answer(func(w http.ResponseWriter, r *http.Request) {
+		if strings.HasSuffix(r.URL.Path, "/stream") {
+			r.Header.Del("Upgrade") // Jellyfin ignores it there.
+		}
+		endless(w, r)
+	}, nil)
+	socket := e.start("/socket", upgrade(at(home, e.guest)))
+	films := []*player{e.start(film, at(home, e.guest)), e.start(film, upgrade(at(home, e.guest)))}
+	e.wantRunning(3)
+	e.pausing(1)
+	e.clock.Advance(time.Hour)
+	e.sayingGoodbye(1)
+	for _, p := range films {
+		p.isCut()
+	}
+	e.eventually("only the WebSocket is left", func() bool { return e.handling.Load() == 1 })
+	for _, path := range []string{"/socket", film} {
+		if status, _ := e.send("GET", path, upgrade(at(home, e.guest)), ""); status != 401 {
+			t.Errorf("a new request for %s: status %d", path, status)
+		}
+	}
+	e.clock.Advance(farewell - 1)
+	socket.plays()
+	e.clock.Advance(1)
+	socket.isCut()
+	e.eventually("nothing is left", func() bool { return e.handling.Load() == 0 })
+}
+
+// TestLeavingDuringTheGoodbye: the watcher must not wait for the rest of the time.
+func TestLeavingDuringTheGoodbye(t *testing.T) {
+	e := newWatchEnv(t)
+	socket := e.start("/socket", upgrade(at(home, e.guest)))
+	e.wantRunning(1)
+	w := e.guard.watcher
+	w.mu.Lock()
+	var watched *signIn
+	for _, s := range w.signIns {
+		watched = s
+	}
+	w.mu.Unlock()
+	e.pausing(1)
+	e.clock.Advance(time.Hour)
+	e.sayingGoodbye(1)
+	_ = socket.conn.Close()
+	select {
+	case <-watched.done:
+	case <-time.After(10 * time.Second):
+		t.Fatal("the watcher still waits")
+	}
+}
+
 func TestDownloadIsCut(t *testing.T) {
 	e := newWatchEnv(t)
 	e.fake.EditPolicy(e.guestID, func(p *core.Policy) { p.SetBool(core.FieldEnableContentDownloading, true) })
@@ -395,7 +457,10 @@ func TestUpgradeAvoidsNoCheck(t *testing.T) {
 		players = append(players, e.start(path, upgrade(at(home, e.guest))))
 	}
 	e.wantRunning(len(players))
+	e.pausing(1)
 	e.clock.Advance(time.Hour)
+	e.sayingGoodbye(1)
+	e.clock.Advance(farewell)
 	for _, p := range players {
 		p.isCut()
 	}

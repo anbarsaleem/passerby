@@ -28,6 +28,8 @@ For everyone:
 - Films, live streams and WebSockets that are already running end when their sign-in does: within about 5 seconds after someone signs
   out or is removed or disabled, and at the exact time when a temporary user's time is up. A paused player is cut off too. Other
   sign-ins are not touched, and an extension that is made up to 2 seconds before the end keeps the film running.
+  When the time is up, a WebSocket stays open for 5 more seconds, which is normally enough for the message and the stop command to
+  reach the player. A player that misses them, or does not listen to them, goes on with the part of the film it has already loaded.
 - `POST /System/Restart` and `/System/Shutdown` need an admin. Jellyfin restarts for anyone on the local network, and behind a
   proxy everyone can seem to be there.
 - Requests that two programs could read in different ways are refused with status 400: `//`, `..`, encoded slashes, two different
