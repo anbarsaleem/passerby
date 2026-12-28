@@ -14,6 +14,7 @@ import (
 	"time"
 
 	"github.com/anbarsaleem/passerby/internal/core"
+	"github.com/anbarsaleem/passerby/internal/testutil/freeport"
 )
 
 // open sends a request as the guest and leaves the answer to the caller.
@@ -250,12 +251,7 @@ func TestHeaderLimits(t *testing.T) {
 // runGuard starts Run on a free port.
 func (e *env) runGuard() (address string, stop func(), done chan error) {
 	e.t.Helper()
-	listener, err := net.Listen("tcp", "127.0.0.1:0")
-	if err != nil {
-		e.t.Fatal(err)
-	}
-	address = listener.Addr().String()
-	_ = listener.Close()
+	address = freeport.Address(e.t)
 	g, err := New(Options{Server: e.front.URL, Listen: address, Clock: core.RealClock{}, Log: slog.New(slog.DiscardHandler)})
 	if err != nil {
 		e.t.Fatal(err)

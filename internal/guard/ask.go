@@ -168,7 +168,7 @@ func (g *Guard) askItem(ctx context.Context, c credential, id string) (item, err
 func (g *Guard) ask(ctx context.Context, c credential, path string, out any) (int, error) {
 	ctx, cancel := context.WithTimeout(ctx, askTimeout)
 	defer cancel()
-	req, err := http.NewRequestWithContext(ctx, http.MethodGet, g.server.String()+g.basePath+path, nil) //nolint:gosec // The path is one of ours, with a parsed ID.
+	req, err := http.NewRequestWithContext(ctx, http.MethodGet, g.server.String()+g.basePath+path, nil) //nolint:gosec,nolintlint // The path is one of ours, with a parsed ID. gosec only finds it in some runs.
 	if err != nil {
 		return 0, err
 	}

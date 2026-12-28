@@ -20,6 +20,7 @@ import (
 
 	"github.com/anbarsaleem/passerby/internal/cli"
 	"github.com/anbarsaleem/passerby/internal/core"
+	"github.com/anbarsaleem/passerby/internal/testutil/freeport"
 )
 
 // newURLVariable names a second new server, which nothing else may have set up.
@@ -86,16 +87,6 @@ func (c *container) awaitLog(want string) {
 	c.await(want, func() bool { return strings.Contains(c.log.String(), want) })
 }
 
-func freePort(t *testing.T) string {
-	t.Helper()
-	l, err := net.Listen("tcp", "127.0.0.1:0")
-	if err != nil {
-		t.Fatal(err)
-	}
-	defer func() { _ = l.Close() }()
-	return l.Addr().String()
-}
-
 func TestANewServerIsSetUp(t *testing.T) {
 	address := os.Getenv(newURLVariable)
 	if address == "" {
@@ -117,9 +108,9 @@ func TestANewServerIsSetUp(t *testing.T) {
 	if err := os.WriteFile(password, []byte(s.AdminPassword.Reveal()+"\n"), 0o400); err != nil {
 		t.Fatal(err)
 	}
-	guard := freePort(t)
+	guard := freeport.Address(t)
 	c := &container{t: t, env: map[string]string{
-		"PASSERBY_CONFIG_DIR": filepath.Join(t.TempDir(), "config"), "PASSERBY_HEALTH_LISTEN": freePort(t),
+		"PASSERBY_CONFIG_DIR": filepath.Join(t.TempDir(), "config"), "PASSERBY_HEALTH_LISTEN": freeport.Address(t),
 		"PASSERBY_URL": base, "PASSERBY_SETUP_USER": s.AdminName, "PASSERBY_SETUP_PASSWORD_FILE": password,
 		"PASSERBY_GUARD_LISTEN": guard,
 	}}

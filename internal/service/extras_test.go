@@ -7,13 +7,15 @@ import (
 	"strings"
 	"testing"
 	"time"
+
+	"github.com/anbarsaleem/passerby/internal/testutil/freeport"
 )
 
 func TestBusyHealthPortDoesNotStopTheService(t *testing.T) {
 	e := newEnv(t)
 	c, hook := newChat(t)
 	e.webhook = hook
-	other, err := net.Listen("tcp", "127.0.0.1:0")
+	other, err := net.Listen("tcp", freeport.Address(t))
 	if err != nil {
 		t.Fatal(err)
 	}
