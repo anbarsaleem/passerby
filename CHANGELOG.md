@@ -12,6 +12,10 @@ What matters to users of passerby, newest first. The format follows
   wizard and makes its own API key. A new server and passerby can so be started together, for example with Docker Compose. See
   [A new server](https://github.com/anbarsaleem/passerby/blob/main/examples/README.md#a-new-server).
 
+### Security
+
+- The guard keeps everyone but administrators from Jellyfin's setup wizard. Jellyfin opens it to all if its settings are lost.
+
 ## [1.0.0]
 
 The first release. A human had the idea, directed the planning and reviewed the changes. Most of the code was written by AI

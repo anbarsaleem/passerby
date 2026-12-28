@@ -67,6 +67,8 @@ step 3 is lost, it deletes only an account that is new and accepts the random pa
 4. Sign in with the password. If that fails, the server is someone else's: stop.
 5. Finish the wizard, make an API key, try it, save it, and sign out.
 
+`reap` uses the same code with `SavedOnly`: it takes the saved key, with the same checks, and changes nothing.
+
 Each step can be repeated, so the next attempt goes on where the last one was interrupted. `AwaitWizard` keeps the guard closed
 until the wizard is finished.
 

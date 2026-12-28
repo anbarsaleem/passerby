@@ -28,11 +28,11 @@ expect() { # WHAT WANTED GOT
 	[ "$2" = "$3" ] || fail "$1: $3 instead of $2"
 	echo "ok: $1"
 }
-# healthy also makes sure that nobody could use the setup wizard meanwhile, if
-# everyone has to go through the guard.
-healthy() {
+# ready also makes sure that nobody could use the setup wizard meanwhile, if
+# everyone has to go through the guard, which opens a little later.
+ready() {
 	n=0
-	until passerby healthcheck >/dev/null 2>&1; do
+	until passerby healthcheck >/dev/null 2>&1 && [ "$(status "$base/Startup/User")" = 401 ]; do
 		if [ "$guarded" = yes ]; then
 			case $(status "$base/Startup/User") in
 			000 | 401) ;;
@@ -40,10 +40,10 @@ healthy() {
 			esac
 		fi
 		n=$((n + 1))
-		[ $n -lt 120 ] || fail "passerby is not healthy"
+		[ $n -lt 120 ] || fail "passerby is not ready"
 		sleep 1
 	done
-	echo "ok: passerby is healthy"
+	echo "ok: passerby is ready, and the setup wizard is closed"
 }
 sign_in() {
 	sudo cat "$work/secrets/jellyfin-admin-password" | tr -d '\n' |
@@ -66,9 +66,8 @@ for guarded in no yes; do
 	[ $guarded = no ] || files="$files --file compose.guard.yaml"
 	files="$files --file image.yaml"
 	compose up --detach --quiet-pull
-	healthy
+	ready
 
-	expect "the setup wizard is closed" 401 "$(status "$base/Startup/User")"
 	expect "the administrator can sign in" 200 "$(sign_in)"
 	passerby create sam --ttl 1h >/dev/null || fail "cannot create a guest"
 	passerby list | grep -q sam || fail "the guest is not in the list"
@@ -82,7 +81,7 @@ for guarded in no yes; do
 	fi
 
 	compose up --detach --force-recreate passerby
-	healthy
+	ready
 	compose logs passerby | grep -q 'connected to the server' || fail "no connection after a restart"
 	! compose logs passerby | grep -q 'made an API key' || fail "a second key was made"
 	passerby list | grep -q sam || fail "the guest is gone"

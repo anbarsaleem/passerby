@@ -59,6 +59,12 @@ func TestServeSetsUpANewServer(t *testing.T) {
 		t.Errorf("reap: code %d, %s%s", code, out, errOut)
 	}
 
+	e.env[envServerID] = "another"
+	if code, _, errOut := e.run(t.Context(), "reap"); code != ExitFailure || !strings.Contains(errOut, envServerID) {
+		t.Errorf("reap with another server ID: code %d, err %q", code, errOut)
+	}
+	delete(e.env, envServerID)
+
 	if log := e.serveUntil("connected to the server"); strings.Contains(log, "made an API key") {
 		t.Errorf("a second key:\n%s", log)
 	}

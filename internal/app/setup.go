@@ -26,6 +26,9 @@ const (
 // and not the one that passerby was given.
 var ErrSetupTaken = errors.New("someone else has begun to set up this server: its first user has another password")
 
+// ErrNotSetUp is what a Setup with SavedOnly answers if there is no saved key.
+var ErrNotSetUp = errors.New("the server is not set up yet")
+
 // Setup makes a server ready for passerby without a person. It finishes the setup
 // wizard of a new server and saves an API key for itself. Once a key is saved, it
 // only follows changes of the addresses. It never changes a user with a password.
@@ -43,10 +46,19 @@ type Setup struct {
 	Admin        string // The administrator's name.
 	PasswordFile string
 
-	// A password that the server refused is not sent again, as that could lock
-	// the account.
-	refused core.Secret
-	refusal error
+	// SavedOnly is for commands that use a finished setup. It changes nothing, in
+	// the settings or on the server.
+	SavedOnly bool
+
+	refused refusal
+}
+
+// refusal is an answer that asking again would not change. The password is not
+// sent to that server again, as that could lock the account.
+type refusal struct {
+	serverID string
+	password core.Secret
+	err      error
 }
 
 // Source returns where a Link gets the server from. Nothing happens before the
@@ -85,6 +97,9 @@ func (s *Setup) load(ctx context.Context, server config.Server) (config.Server, 
 		return config.Server{}, core.Credential{}, fmt.Errorf("%w: another one is saved", core.ErrServerMismatch)
 	}
 	server.ServerID, server.DeviceID, server.UserName = saved.ServerID, saved.DeviceID, saved.UserName
+	if s.SavedOnly {
+		server.HealthURL = saved.HealthURL // Only the service knows its own.
+	}
 	if credential.Token.IsEmpty() {
 		return s.begin(ctx, server)
 	}
@@ -96,7 +111,7 @@ func (s *Setup) load(ctx context.Context, server config.Server) (config.Server, 
 	if err == nil {
 		err = checkServerID(ctx, client, server.ServerID)
 	}
-	if err == nil {
+	if err == nil && !s.SavedOnly {
 		err = s.Store.Save(server, credential)
 	}
 	return server, credential, err
@@ -104,6 +119,9 @@ func (s *Setup) load(ctx context.Context, server config.Server) (config.Server, 
 
 // begin gets a key with the administrator's password and saves it.
 func (s *Setup) begin(ctx context.Context, server config.Server) (config.Server, core.Credential, error) {
+	if s.SavedOnly {
+		return config.Server{}, core.Credential{}, ErrNotSetUp
+	}
 	credential, err := s.getKey(ctx, &server)
 	if err != nil {
 		return config.Server{}, core.Credential{}, fmt.Errorf("set up the server: %w", err)
@@ -115,9 +133,6 @@ func (s *Setup) getKey(ctx context.Context, server *config.Server) (core.Credent
 	password, err := config.ReadPasswordFile(s.PasswordFile)
 	if err != nil {
 		return core.Credential{}, fmt.Errorf("the administrator's password: %w", err)
-	}
-	if s.refusal != nil && password.Equal(s.refused) {
-		return core.Credential{}, s.refusal
 	}
 	if err := s.Store.CheckWritable(); err != nil { // Before anything changes on the server.
 		return core.Credential{}, fmt.Errorf("the API key could not be saved: %w", err)
@@ -138,6 +153,9 @@ func (s *Setup) getKey(ctx context.Context, server *config.Server) (core.Credent
 		return core.Credential{}, fmt.Errorf("%w: the password was not sent", core.ErrServerMismatch)
 	}
 	server.ServerID = info.ID
+	if s.refused.err != nil && s.refused.serverID == info.ID && s.refused.password.Equal(password) {
+		return core.Credential{}, s.refused.err
+	}
 	if !info.StartupWizardCompleted {
 		if err := s.claim(ctx, client, password); err != nil {
 			return core.Credential{}, err
@@ -154,7 +172,7 @@ func (s *Setup) getKey(ctx context.Context, server *config.Server) (core.Credent
 				err = ErrSetupTaken
 			}
 		}
-		return core.Credential{}, s.remember(password, err)
+		return core.Credential{}, s.remember(info.ID, password, err)
 	}
 	user, err := newClient(*server, core.Credential{Kind: core.CredentialUserToken, Token: in.Token}, s.Version)
 	if err != nil {
@@ -169,7 +187,7 @@ func (s *Setup) getKey(ctx context.Context, server *config.Server) (core.Credent
 		return core.Credential{}, core.ErrServerMismatch
 	}
 	if _, err := user.VerifyAdmin(patient); err != nil {
-		return core.Credential{}, s.remember(password, err)
+		return core.Credential{}, s.remember(info.ID, password, err)
 	}
 	if !info.StartupWizardCompleted {
 		if err := user.FinishWizard(patient); err != nil {
@@ -196,11 +214,10 @@ func (s *Setup) claim(ctx context.Context, client *jellyfin.Client, password cor
 	return err
 }
 
-// remember keeps an answer that will not change by asking again.
-func (s *Setup) remember(password core.Secret, err error) error {
+func (s *Setup) remember(serverID string, password core.Secret, err error) error {
 	for _, final := range []error{ErrWrongPassword, ErrSetupTaken, core.ErrNotAdmin, core.ErrForbidden} {
 		if errors.Is(err, final) {
-			s.refused, s.refusal = password, err
+			s.refused = refusal{serverID, password, err}
 		}
 	}
 	return err

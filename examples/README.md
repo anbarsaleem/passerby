@@ -59,8 +59,9 @@ docker compose exec passerby /passerby list
 The card for the guest shows the address inside the container network, `http://jellyfin:8096`. Send your guest the address that
 they can reach instead.
 
-**Until the setup is finished, anyone who reaches the server can make themselves its administrator.** That takes a few seconds, but
-do not open the server to the internet before. With the guard below, nobody gets through to it in that time.
+**Until the setup is finished, anyone who reaches the server can make themselves its administrator.** That takes a few seconds if
+all goes well. If something is wrong, such as the password file's mode, it lasts until you have corrected it. So do not open the
+server to the internet before the log says "connected to the server". With the guard below, nobody gets through to it in that time.
 
 ### With a tool for infrastructure as code
 
@@ -74,7 +75,8 @@ containers. The settings do not change between the first start and later ones:
   are right. If they are not, it says so and does not try them again before the file changes or passerby restarts.
 - If you delete passerby's key in the dashboard, it does not make another by itself. To allow that, run
   `docker compose exec passerby /passerby server remove jellyfin`.
-- If you replace Jellyfin by an empty server on purpose, do the same. Until then, passerby refuses the new one, as its ID differs.
+- If you replace Jellyfin by an empty server on purpose, do the same right away. Until then, passerby refuses the new one, as its ID
+  differs, and its setup wizard is open.
 
 Where the server's ID is known already, `PASSERBY_SERVER_ID` makes passerby check it before the password is sent.
 

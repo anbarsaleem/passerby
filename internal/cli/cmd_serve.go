@@ -250,8 +250,8 @@ type target struct {
 	setup         *app.Setup // Nil unless the environment asks for one.
 }
 
-// openLink finds the server without contacting it. A setup that is asked for in the
-// environment is completed from there. Without one, the server must be set up already.
+// openLink finds the server without contacting it. The setup is completed from the
+// environment, if that asks for one, and not used otherwise.
 func openLink(deps *Deps, name string, setup *app.Setup) (target, error) {
 	if usesEnvironment(deps) {
 		if name != "" {
@@ -377,17 +377,10 @@ func setupServer(deps *Deps, setup *app.Setup) (target, error) {
 		return target{}, err
 	}
 	found := target{hint: setupHint, from: "environment variables, with setup", setup: setup}
-	var source app.Source
-	if setup == nil {
-		if source, err = app.SavedServer(store, app.SetupServer); errors.Is(err, config.ErrUnknownServer) {
-			err = errors.New("the server is not set up yet: \"passerby serve\" does that")
-		}
-	} else {
-		setup.Store, setup.Clock, setup.Version = store, deps.Clock, deps.Version.Version
-		setup.URL, setup.AllowInsecure, setup.ServerID = url, allowHTTP, deps.Getenv(envServerID)
-		setup.Admin, setup.PasswordFile = cmp.Or(deps.Getenv(envSetupUser), defaultSetupUser), passwordFile
-		source, err = setup.Source()
-	}
+	setup.Store, setup.Clock, setup.Version = store, deps.Clock, deps.Version.Version
+	setup.URL, setup.AllowInsecure, setup.ServerID = url, allowHTTP, deps.Getenv(envServerID)
+	setup.Admin, setup.PasswordFile = cmp.Or(deps.Getenv(envSetupUser), defaultSetupUser), passwordFile
+	source, err := setup.Source()
 	if err != nil {
 		return target{}, err
 	}
@@ -400,6 +393,8 @@ func setupServer(deps *Deps, setup *app.Setup) (target, error) {
 func setupHint(err error) error {
 	const again = "run \"passerby server remove " + app.SetupServer + "\" with the same settings folder, and passerby sets it up again"
 	switch {
+	case errors.Is(err, app.ErrNotSetUp):
+		return fmt.Errorf("%w: \"passerby serve\" does that", err)
 	case errors.Is(err, core.ErrInsecureURL):
 		return environmentHint(err)
 	case errors.Is(err, core.ErrServerMismatch):
@@ -433,7 +428,7 @@ func environmentHint(err error) error {
 // connectOnce is connect for commands that run unattended. It also compares the
 // clocks and accepts a server from the environment.
 func connectOnce(ctx context.Context, deps *Deps, name string) (app.Connection, error) {
-	target, err := openLink(deps, name, nil)
+	target, err := openLink(deps, name, &app.Setup{SavedOnly: true})
 	if err != nil {
 		return app.Connection{}, err
 	}

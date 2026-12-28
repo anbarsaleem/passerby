@@ -72,7 +72,8 @@ sign in once, and does not save it. That sign-in ends as soon as there is an API
 cannot be saved, passerby deletes it on the server again.
 
 **An open wizard belongs to whoever comes first.** Jellyfin lets everyone use it who reaches the server, until it is finished. So
-passerby finishes it as soon as Jellyfin answers, and the guard stays closed until then. If someone else was faster, passerby
+passerby finishes it as soon as Jellyfin answers, and the guard stays closed until then. If passerby cannot do that, for example
+because it may not read the password file, the wizard stays open: its log says why. If someone else was faster, passerby
 notices that its password does not fit, changes nothing and says so. Then start over with an empty server.
 
 **It does not take over a server.** Jellyfin does not let the wizard change a first user who has a password, and passerby does not
@@ -207,6 +208,7 @@ Some things work in Jellyfin 12.4 for every user, whatever their permissions, or
 | Watch a film to its end that was already being sent as one file when the time was over | guests | closed |
 | Reach the converted film of someone else with the random ID of their playback | everyone, without a sign-in | closed, but for playback that did not start through the guard ([more](guard.md#play-sessions)) |
 | Restart Jellyfin | everyone on the local network, or everyone if Jellyfin takes a proxy's visitors for local ones | closed |
+| Use the setup wizard, and with it become the administrator | everyone, until it is finished | closed |
 | See posters and other images whose address is known | everyone, without a sign-in | open |
 | Fetch the original file of what they may watch, without the permission to download | users | closed for guests without that permission |
 | Read the names and permissions of all accounts | users | closed for guests |

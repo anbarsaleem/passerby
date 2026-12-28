@@ -62,7 +62,7 @@ func (e *setupEnv) restart() {
 	if err != nil {
 		e.t.Fatal(err)
 	}
-	e.Store, e.refused, e.refusal = store, core.Secret{}, nil
+	e.Store, e.refused = store, refusal{}
 }
 
 func (e *setupEnv) link() *Link {
@@ -194,6 +194,65 @@ func TestSetupLeavesSomeoneElsesServerAlone(t *testing.T) {
 		t.Errorf("the user is called %q now", u.Name)
 	}
 	e.keys()
+}
+
+// A new server starts with nothing refused, even while passerby goes on.
+func TestSetupOfAReplacedServer(t *testing.T) {
+	e := newSetupEnv(t)
+	id := e.fake.AddUser("casey", "theirs", true)
+	link := e.link()
+	for range 2 {
+		if _, err := link.Check(t.Context()); !errors.Is(err, ErrSetupTaken) {
+			t.Fatal(err)
+		}
+	}
+	if n := e.asked("POST", "/Users/AuthenticateByName"); n != 1 {
+		t.Errorf("the password was sent %d times", n)
+	}
+	e.fake.RemoveUser(id)
+	info := e.fake.Info()
+	info.ID = "0123456789abcdef0123456789abcdef"
+	e.fake.SetInfo(info)
+	if _, err := link.Check(t.Context()); err != nil {
+		t.Fatal(err)
+	}
+	e.keys("passerby")
+}
+
+func TestSetupSavedOnly(t *testing.T) {
+	e := newSetupEnv(t)
+	e.SavedOnly = true
+	e.fails(ErrNotSetUp)
+	if n := len(e.fake.Requests()); n != 0 {
+		t.Errorf("%d requests", n)
+	}
+	e.SavedOnly = false
+	e.works()
+	first, _, err := e.Store.Load(SetupServer)
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	// It works at a new address, but leaves the settings alone.
+	e.SavedOnly, e.HealthURL = true, ""
+	e.URL = strings.Replace(e.fake.URL(), "127.0.0.1", "localhost", 1)
+	if checked := e.works(); checked.Server.URL != e.URL || checked.Server.HealthURL != first.HealthURL {
+		t.Errorf("used %+v", checked.Server)
+	}
+	if now, _, err := e.Store.Load(SetupServer); err != nil || now != first {
+		t.Errorf("saved %+v, %v", now, err)
+	}
+
+	// The key goes to no other server.
+	e.ServerID = "another"
+	e.fails(core.ErrServerMismatch)
+	e.ServerID = ""
+	other := fakejellyfin.New(t)
+	e.URL = other.URL()
+	e.fails(core.ErrServerMismatch)
+	if n := len(other.Requests()); n != 1 {
+		t.Errorf("%d requests to the wrong server", n)
+	}
 }
 
 func TestSetupOfAServerThatIsSetUp(t *testing.T) {
