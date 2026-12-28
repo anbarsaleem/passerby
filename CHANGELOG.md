@@ -6,7 +6,8 @@ What matters to users of passerby, newest first. The format follows
 
 ## [1.0.0]
 
-The first release.
+The first release. A human had the idea, directed the planning and reviewed the changes. Most of the code was written by AI
+coding agents. See the [disclaimer](https://github.com/anbarsaleem/passerby/blob/main/DISCLAIMER.md).
 
 ### Added
 

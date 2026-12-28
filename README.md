@@ -23,6 +23,9 @@ managing the server, and when its time is over it is signed out and removed. Jel
 passerby is an unofficial tool that works with Jellyfin. It is not made, approved or supported by the
 [Jellyfin project](https://jellyfin.org).
 
+A human had the idea, directed the planning and reviewed the changes. Most of the code was written by AI coding agents. See
+the [disclaimer](DISCLAIMER.md).
+
 - [What a guest can and cannot do](#what-a-guest-can-and-cannot-do)
 - [Install](#install)
 - [First steps](#first-steps), or [the same with commands](#the-same-with-commands)

@@ -40,6 +40,8 @@ archives:
         info: *file
       - src: CHANGELOG.md
         info: *file
+      - src: DISCLAIMER.md
+        info: *file
       - src: build/THIRD_PARTY_LICENSES.txt
         strip_parent: true
         info: *file
