@@ -314,6 +314,27 @@ func TestSetupDeletesAKeyThatItCannotSave(t *testing.T) {
 	}
 }
 
+func TestSetupTakesNoOtherKey(t *testing.T) {
+	e := newSetupEnv(t)
+	e.fake.Before("POST", "/Auth/Keys", func() { e.fake.AddAPIKey() }) // Another program, just now.
+	e.works()
+	_, first, err := e.Store.Load(SetupServer)
+	if name := e.fake.APIKeyName(first.Token); err != nil || name != "passerby" {
+		t.Errorf("took the key of %q, %v", name, err)
+	}
+
+	// With the settings lost, the old key may belong to another passerby by now.
+	if err := e.Store.Remove(SetupServer); err != nil {
+		t.Fatal(err)
+	}
+	e.works()
+	_, second, err := e.Store.Load(SetupServer)
+	if err != nil || second.Token.Equal(first.Token) {
+		t.Errorf("took an old key, %v", err)
+	}
+	e.keys("test", "passerby", "passerby")
+}
+
 func TestSetupSaysThatAKeyMayBeLeft(t *testing.T) {
 	e := newSetupEnv(t)
 	e.fake.Before("POST", "/Auth/Keys", func() { e.fake.Fail("GET", "/Auth/Keys", 503) })

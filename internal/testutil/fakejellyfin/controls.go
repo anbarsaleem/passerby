@@ -123,6 +123,18 @@ func (s *Server) APIKeys() []string {
 	return apps
 }
 
+// APIKeyName returns the name of the program that a key was made for.
+func (s *Server) APIKeyName(key core.Secret) string {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	for _, k := range s.apiKeys {
+		if k.token == key.Reveal() {
+			return k.app
+		}
+	}
+	return ""
+}
+
 // RevokeAPIKeys deletes all keys.
 func (s *Server) RevokeAPIKeys() {
 	s.mu.Lock()
